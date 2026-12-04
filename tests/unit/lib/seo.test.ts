@@ -86,7 +86,7 @@ describe("紹介ページの検索向けの文", () => {
     const data = buildLpJsonLd({ description: LP_META.description, faq: LP_FAQ, features: [], awards: [LP_AWARD.schemaText] })
     const graph = data["@graph"] as Array<Record<string, unknown>>
     for (const type of ["Organization", "WebApplication"]) {
-      expect(graph.find((node) => node["@type"] === type)?.award).toEqual(["JAPAN AX Player AWARD 2026 LINE特別スクール賞"])
+      expect(graph.find((node) => node["@type"] === type)?.award).toEqual(["JAPAN AX Player AWARD 2026 LINEスクール特別賞"])
     }
     expect(LP_META.description).toContain(LP_AWARD.schemaText)
     const withoutAwards = buildLpJsonLd({ description: "", faq: [], features: [] })["@graph"] as Array<Record<string, unknown>>

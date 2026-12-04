@@ -28,7 +28,7 @@ export const SEO_KEYWORDS = [
   "交通事故 多い場所",
   "見守りアプリ 無料",
   "JAPAN AX Player AWARD 2026",
-  "LINE特別スクール賞",
+  "LINEスクール特別賞",
 ] as const
 
 /** 公開ページの描画に必要な公開読み取り専用APIは許可し、それ以外の /api/ は robots.txt でブロックする */

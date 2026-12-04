@@ -130,9 +130,9 @@ describe("LPセクションのレンダリング", () => {
     expect(screen.getByTestId("lupe")).toBeInTheDocument()
   })
 
-  it("LpAward が受賞(JAPAN AX Player AWARD 2026 LINE特別スクール賞)と表彰式の日・会場・主催を出す", () => {
+  it("LpAward が受賞(JAPAN AX Player AWARD 2026 LINEスクール特別賞)と表彰式の日・会場・主催を出す", () => {
     render(<LpAward />)
-    expect(screen.getByRole("heading", { level: 2, name: /JAPAN AX Player AWARD 2026.*LINE特別スクール賞/ })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 2, name: /JAPAN AX Player AWARD 2026.*LINEスクール特別賞/ })).toBeInTheDocument()
     expect(screen.getByText(LP_AWARD.dateLabel)).toHaveAttribute("datetime", "2026-11-29")
     expect(screen.getByText(/港区立産業振興センター/)).toBeInTheDocument()
     expect(screen.getByText("一般社団法人 日本DX地域創生応援団")).toBeInTheDocument()

@@ -3,7 +3,7 @@
 import { Award } from "lucide-react"
 import { LP_AWARD } from "@/lib/lp-content"
 
-/** 受賞のお知らせ(JAPAN AX Player AWARD 2026 LINE特別スクール賞)。ヒーローのすぐ下で信頼の裏付けとして見せる */
+/** 受賞のお知らせ(JAPAN AX Player AWARD 2026 LINEスクール特別賞)。ヒーローのすぐ下で信頼の裏付けとして見せる */
 export function LpAward() {
   return (
     <section id="award" aria-labelledby="lp-award-heading" className="bg-[#F3EFE4] py-20 md:py-28">
