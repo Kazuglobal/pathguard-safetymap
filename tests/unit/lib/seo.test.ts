@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import robots from "@/app/robots"
 import sitemap from "@/app/sitemap"
 import { isProtectedPath, PROTECTED_PREFIXES } from "@/lib/auth/protected-paths"
-import { LP_FAQ, LP_FEATURES, LP_HERO, LP_META } from "@/lib/lp-content"
+import { LP_AWARD, LP_FAQ, LP_FEATURES, LP_HERO, LP_META } from "@/lib/lp-content"
 import { getAllArticles } from "@/lib/safe-magazine"
 import { getAllNewsItems } from "@/lib/school-route-news"
 import { SITE_URL, buildLpJsonLd, jsonLdString } from "@/lib/seo"
@@ -80,6 +80,17 @@ describe("紹介ページの検索向けの文", () => {
     const app = graph.find((node) => node["@type"] === "WebApplication") as { offers: { price: string }; featureList: string[] }
     expect(app.offers.price).toBe("0")
     expect(app.featureList).toEqual(LP_FEATURES.map((f) => f.title))
+  })
+
+  it("受賞歴を運営とウェブアプリの award に入れ、説明文にも書く", () => {
+    const data = buildLpJsonLd({ description: LP_META.description, faq: LP_FAQ, features: [], awards: [LP_AWARD.schemaText] })
+    const graph = data["@graph"] as Array<Record<string, unknown>>
+    for (const type of ["Organization", "WebApplication"]) {
+      expect(graph.find((node) => node["@type"] === type)?.award).toEqual(["JAPAN AX Player AWARD 2026 LINE特別スクール賞"])
+    }
+    expect(LP_META.description).toContain(LP_AWARD.schemaText)
+    const withoutAwards = buildLpJsonLd({ description: "", faq: [], features: [] })["@graph"] as Array<Record<string, unknown>>
+    expect(withoutAwards.some((node) => "award" in node)).toBe(false)
   })
 
   it("JSON-LD を <script> に埋めても閉じタグで抜け出せない", () => {
