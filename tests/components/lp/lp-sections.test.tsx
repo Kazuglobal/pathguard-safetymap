@@ -14,8 +14,10 @@ import { LpTrust } from "@/components/lp/lp-trust"
 import { LpCtaFooter } from "@/components/lp/lp-cta-footer"
 import { LpHeader } from "@/components/lp/lp-header"
 import { LpSpotlight } from "@/components/lp/lp-spotlight"
+import { LpAward } from "@/components/lp/lp-award"
 import { AuthContextProvider } from "@/components/providers/auth-context"
 import {
+  LP_AWARD,
   LP_FAQ,
   LP_FEATURES,
   LP_FEATURE_TOUR,
@@ -126,6 +128,15 @@ describe("LPセクションのレンダリング", () => {
     expect(screen.getAllByText(/^準備 [12]$/)).toHaveLength(2)
     expect(screen.getByText("毎朝")).toBeInTheDocument()
     expect(screen.getByTestId("lupe")).toBeInTheDocument()
+  })
+
+  it("LpAward が受賞(JAPAN AX Player AWARD 2026 LINEスクール特別賞)と表彰式の日・会場・主催を出す", () => {
+    render(<LpAward />)
+    expect(screen.getByRole("heading", { level: 2, name: /JAPAN AX Player AWARD 2026.*LINEスクール特別賞/ })).toBeInTheDocument()
+    expect(screen.getByText(LP_AWARD.dateLabel)).toHaveAttribute("datetime", "2026-11-29")
+    expect(screen.getByText(/港区立産業振興センター/)).toBeInTheDocument()
+    expect(screen.getByText("一般社団法人 日本DX地域創生応援団")).toBeInTheDocument()
+    expect(screen.getByText("総務省・デジタル庁")).toBeInTheDocument()
   })
 
   it("LpTrust が安心への配慮4項目を表示する(ARの速さによるお知らせの停止を含む。UIUX改装 項目45)", () => {

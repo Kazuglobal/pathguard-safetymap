@@ -27,6 +27,8 @@ export const SEO_KEYWORDS = [
   "ハザードマップ",
   "交通事故 多い場所",
   "見守りアプリ 無料",
+  "JAPAN AX Player AWARD 2026",
+  "LINEスクール特別賞",
 ] as const
 
 /** 公開ページの描画に必要な公開読み取り専用APIは許可し、それ以外の /api/ は robots.txt でブロックする */
@@ -74,7 +76,14 @@ export interface FaqEntry {
 }
 
 /** 紹介ページの構造化データ(WebSite・運営・ウェブアプリ・よくある質問) */
-export function buildLpJsonLd(input: { description: string; faq: readonly FaqEntry[]; features: readonly string[] }) {
+export function buildLpJsonLd(input: {
+  description: string
+  faq: readonly FaqEntry[]
+  features: readonly string[]
+  /** 受賞歴(画面の受賞の節と同じ文)。schema.org の award に入れる */
+  awards?: readonly string[]
+}) {
+  const award = input.awards && input.awards.length > 0 ? { award: [...input.awards] } : {}
   const site = { "@type": "WebSite", "@id": `${SITE_URL}/#website`, url: absoluteUrl("/lp"), name: BRAND.name, alternateName: BRAND.descriptor, inLanguage: "ja-JP" }
   const organization = {
     "@type": "Organization",
@@ -83,6 +92,7 @@ export function buildLpJsonLd(input: { description: string; faq: readonly FaqEnt
     url: SITE_URL,
     logo: absoluteUrl("/icon-512.png"),
     sameAs: [BRAND.instagram.url],
+    ...award,
   }
   const application = {
     "@type": "WebApplication",
@@ -96,6 +106,7 @@ export function buildLpJsonLd(input: { description: string; faq: readonly FaqEnt
     isAccessibleForFree: true,
     offers: { "@type": "Offer", price: "0", priceCurrency: "JPY" },
     featureList: input.features,
+    ...award,
     publisher: { "@id": `${SITE_URL}/#organization` },
   }
   const faq = {

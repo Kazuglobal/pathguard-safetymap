@@ -3,8 +3,8 @@
 import Link from "next/link"
 import Image from "next/image"
 import { motion } from "framer-motion"
-import { ChevronDown } from "lucide-react"
-import { LP_HERO } from "@/lib/lp-content"
+import { Award, ChevronDown } from "lucide-react"
+import { LP_AWARD, LP_HERO } from "@/lib/lp-content"
 import { PhoneFrame } from "@/components/lp/device-frame"
 
 const ease = [0.22, 1, 0.36, 1] as const
@@ -94,6 +94,19 @@ export function LpHero() {
           >
             {LP_HERO.note}
           </motion.p>
+
+          <motion.a
+            href="#award"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 1, delay: 1.2 }}
+            className="mt-4 inline-flex items-center gap-2 rounded-full border border-[#E8A33D]/60 bg-[#26221E]/60 px-4 py-2 text-xs font-bold text-[#F6C46E] backdrop-blur transition-colors hover:border-[#E8A33D] hover:text-[#FFD98F]"
+          >
+            <Award className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              {LP_AWARD.awardName} <span className="whitespace-nowrap">{LP_AWARD.prize} 受賞</span>
+            </span>
+          </motion.a>
         </div>
 
         {/* 実アプリのスマホモック */}

@@ -11,7 +11,7 @@ export const LP_META = {
   // 検索で「通学路 危険」「通学路 安全マップ」などに当たるよう、言葉をタイトルの前に置く(app/lp/page.tsx で absolute にする)
   title: `通学路の危険(キケン)が分かる安全マップ・見守りアプリ｜${BRAND.name}(無料)`,
   description:
-    "通学路の危険箇所を地図で見える化する無料の見守りアプリ。地域のヒヤリハット報告、警察庁データの事故多発地点、洪水・津波のハザードマップ、不審者アラート、ARで見る通学路のキケン、子どもと遊べる危険さがしまで。インストール不要で今日から使えます。",
+    "通学路の危険箇所を地図で見える化する無料の見守りアプリ。JAPAN AX Player AWARD 2026 LINEスクール特別賞受賞。地域のヒヤリハット報告、警察庁データの事故多発地点、洪水・津波のハザードマップ、不審者アラート、ARで見る通学路のキケン、子どもと遊べる危険さがしまで。インストール不要で今日から使えます。",
   ogImage: "/images/lp/og-share.png",
 } as const
 
@@ -54,6 +54,28 @@ export const LP_PROBLEM = {
       body: "不審者や事故の情報は、回覧板やニュースで知る頃には何日も経っています。ほしいのは、もっと早く届く情報です。",
       color: "green",
     },
+  ],
+} as const
+
+/**
+ * 受賞歴(2026-11-29 表彰式)。画面の文言と構造化データ(lib/seo.ts の award)は、ここから同じ文を読む。
+ * 賞の名前は「LINEスクール特別賞」(依頼者の指定表記)。
+ */
+export const LP_AWARD = {
+  eyebrow: "AWARD",
+  awardName: "JAPAN AX Player AWARD 2026",
+  prize: "LINEスクール特別賞",
+  /** 構造化データ(schema.org award)に入れる1行 */
+  schemaText: "JAPAN AX Player AWARD 2026 LINEスクール特別賞",
+  date: "2026-11-29",
+  dateLabel: "2026年11月29日(日)",
+  venue: "港区立産業振興センター",
+  headline: ["JAPAN AX Player AWARD 2026で", "LINEスクール特別賞を受賞しました。"],
+  body: "総務省・デジタル庁後援、LINEヤフー共創パートナー、一般社団法人 日本DX地域創生応援団主催の「JAPAN AX Player AWARD 2026」表彰式にて、通学路の危険を見える化する見守りアプリ PathGuardian が LINEスクール特別賞をいただきました。",
+  organizers: [
+    { label: "主催", value: "一般社団法人 日本DX地域創生応援団" },
+    { label: "後援", value: "総務省・デジタル庁" },
+    { label: "共創パートナー", value: "LINEヤフー" },
   ],
 } as const
 
