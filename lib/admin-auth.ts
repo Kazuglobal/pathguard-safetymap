@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase-server'
-import { isAdminEmail } from '@/lib/admin'
+import { isAdminUser } from '@/lib/admin'
 import { loginPathFor } from '@/lib/auth/login-path'
 
 export type AdminStatus = {
@@ -16,11 +16,7 @@ export async function getCurrentUserAdminStatus(): Promise<AdminStatus> {
     return { isAuthenticated: false, isAdmin: false }
   }
 
-  if (isAdminEmail(user.email)) {
-    return { isAuthenticated: true, isAdmin: true }
-  }
-
-  return { isAuthenticated: true, isAdmin: false }
+  return { isAuthenticated: true, isAdmin: isAdminUser(user) }
 }
 
 /**

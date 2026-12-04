@@ -24,6 +24,7 @@ vi.mock('@/lib/db/repos/gamification.repo', () => ({
 vi.mock('@/lib/gemini-hazard', () => ({ analyzeImagePipeline: mocks.analyze }))
 vi.mock('@/lib/upstash-rate-limiter', () => ({
   checkApiRateLimit: mocks.rateLimit,
+  checkHazardAnalysisUploadRateLimit: mocks.rateLimit,
   checkPaidApiRateLimit: mocks.rateLimit,
   rateLimitedResponse: () => new Response(null, { status: 429 }),
 }))
@@ -129,16 +130,35 @@ describe('safety quest D1 API routes', () => {
     expect(mocks.recordAttempt).not.toHaveBeenCalled()
   })
 
-  it('persists an awarded attempt through the atomic D1 operation', async () => {
+  it('keeps private practice separate from public sample attempts', async () => {
     const { POST } = await import('@/app/api/safety-quest/attempts/route')
     const response = await POST(makeJsonRequest('http://localhost/api/safety-quest/attempts', {
       challengeId: 'sample-crossing-1',
-      mode: 'hazard',
+      mode: 'private-practice',
+      userMarkers: [],
+    }))
+    expect(response.status).toBe(400)
+    expect(mocks.recordAttempt).not.toHaveBeenCalled()
+  })
+
+  it('only awards the completed quiz through the atomic D1 operation', async () => {
+    const { POST } = await import('@/app/api/safety-quest/attempts/route')
+    const attempt = {
+      challengeId: 'sample-crossing-1',
       durationMs: 30_000,
       userMarkers: [
         { id: 'm1', x: 0.23, y: 0.27, width: 0.16, height: 0.16, label: 'hazard', category: 'hazard', timestamp: 1 },
         { id: 'm2', x: 0.64, y: 0.36, width: 0.16, height: 0.16, label: 'hazard', category: 'hazard', timestamp: 2 },
+        { id: 'm3', x: 0.48, y: 0.56, width: 0.16, height: 0.16, label: 'hazard', category: 'hazard', timestamp: 3 },
       ],
+    }
+    const url = 'http://localhost/api/safety-quest/attempts'
+    const practice = await POST(makeJsonRequest(url, { ...attempt, mode: 'hazard' }))
+    expect(practice.status).toBe(200)
+    expect((await practice.json()).result).toMatchObject({ pointsAwarded: 0, rewardKeys: [] })
+
+    const response = await POST(makeJsonRequest(url, {
+      ...attempt, mode: 'quiz-battle', answerPayload: { answer: 'danger' },
     }))
     const body = await response.json()
 
@@ -148,8 +168,33 @@ describe('safety quest D1 API routes', () => {
     expect(mocks.recordAttempt).toHaveBeenCalledWith(
       actor,
       expect.objectContaining({ kind: 'service' }),
-      expect.objectContaining({ challengeId: 'sample-crossing-1', pointsAwarded: expect.any(Number) }),
+      expect.objectContaining({ challengeId: 'sample-crossing-1', mode: 'quiz-battle', pointsAwarded: body.result.pointsAwarded }),
     )
+  })
+
+  it.each([
+    { mode: 'hazard', answer: 'danger', points: 0, storedAnswer: null },
+    { mode: 'quiz-battle', answer: 'watch', points: 0, storedAnswer: { answer: 'watch', correct: false } },
+    { mode: 'quiz-battle', answer: undefined, points: 0, storedAnswer: null },
+    { mode: 'quiz-battle', answer: 'danger', points: 0, storedAnswer: { answer: 'danger', correct: true } },
+  ])('uses the selected answer and mode to determine quiz points ($mode, $answer)', async ({
+    mode, answer, points, storedAnswer,
+  }) => {
+    const { POST } = await import('@/app/api/safety-quest/attempts/route')
+    const response = await POST(makeJsonRequest('http://localhost/api/safety-quest/attempts', {
+      challengeId: 'sample-crossing-1',
+      mode,
+      userMarkers: [],
+      answerPayload: { answer, correct: points === 0 },
+    }))
+
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.result.pointsAwarded).toBe(points)
+    expect(body.next.dailyMissionDelta.quizCorrect).toBe(storedAnswer?.correct ? 1 : 0)
+    expect(mocks.recordAttempt).toHaveBeenCalledWith(actor, expect.objectContaining({ kind: 'service' }), expect.objectContaining({
+      answerPayload: storedAnswer, pointsAwarded: points,
+    }))
   })
 
   it('clears points and reward keys when D1 identifies a replay', async () => {
@@ -157,9 +202,12 @@ describe('safety quest D1 API routes', () => {
     const { POST } = await import('@/app/api/safety-quest/attempts/route')
     const response = await POST(makeJsonRequest('http://localhost/api/safety-quest/attempts', {
       challengeId: 'sample-crossing-1',
-      mode: 'hazard',
+      mode: 'quiz-battle',
+      answerPayload: { answer: 'danger' },
       userMarkers: [
         { id: 'm1', x: 0.23, y: 0.27, width: 0.16, height: 0.16, label: 'hazard', category: 'hazard', timestamp: 1 },
+        { id: 'm2', x: 0.64, y: 0.36, width: 0.16, height: 0.16, label: 'hazard', category: 'hazard', timestamp: 2 },
+        { id: 'm3', x: 0.48, y: 0.56, width: 0.16, height: 0.16, label: 'hazard', category: 'hazard', timestamp: 3 },
       ],
     }))
     const body = await response.json()
@@ -194,7 +242,7 @@ describe('safety quest D1 API routes', () => {
     })
     const { POST } = await import('@/app/api/safety-quest/private-practice/route')
     const response = await POST(makeJsonRequest('http://localhost/api/safety-quest/private-practice', {
-      imageBase64: 'data:image/png;base64,abc', userMarkers: [],
+      imageBase64: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2eQAAAAASUVORK5CYII=', userMarkers: [],
     }))
     const body = await response.json()
     expect(response.status).toBe(200)

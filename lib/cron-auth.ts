@@ -1,10 +1,11 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { type NextRequest, NextResponse } from 'next/server'
 
 import { getMaintenanceMode } from '@/lib/maintenance'
 
 /**
  * CRON_SECRET bearer token 認証チェック。
- * 失敗した場合は 401 レスポンスを返す。成功した場合は null を返す。
+ * メンテナンス中は 503、シークレットが未設定または不一致なら 401 を返す。
  */
 export function verifyCronSecret(req: NextRequest): NextResponse | null {
   if (getMaintenanceMode() === 'read_only') {
@@ -14,11 +15,15 @@ export function verifyCronSecret(req: NextRequest): NextResponse | null {
     )
   }
 
-  const cronSecret = process.env.CRON_SECRET
-  if (!cronSecret && process.env.NODE_ENV !== 'production') return null
+  const cronSecret = process.env.CRON_SECRET?.trim()
   const authHeader = req.headers.get('authorization')
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: '認証が必要です' }, { status: 401 })
+  const bearerPrefix = 'Bearer '
+  const token = authHeader?.startsWith(bearerPrefix) ? authHeader.slice(bearerPrefix.length).trim() : undefined
+  if (cronSecret && token) {
+    const provided = createHash('sha256').update(token).digest()
+    const expected = createHash('sha256').update(cronSecret).digest()
+    if (timingSafeEqual(provided, expected)) return null
   }
-  return null
+
+  return NextResponse.json({ error: '認証が必要です' }, { status: 401 })
 }

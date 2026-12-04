@@ -39,8 +39,34 @@ describe('web-push with D1 subscriptions', () => {
     const { sendPushToUser } = await import('@/lib/web-push')
 
     await expect(sendPushToUser('u2', { title: '危険', body: '注意' }, 'danger_reports')).resolves.toBe(1)
-    expect(error).toHaveBeenCalledWith('[web-push] Failed to record delivery time', 'D1 unavailable')
+    expect(error).toHaveBeenCalledWith('web-push.recordDeliveries', {
+      name: 'OperationError', message: 'Server operation failed',
+    })
     error.mockRestore()
+  })
+
+  it('配信失敗時は原因の分類だけを記録する', async () => {
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = 'public'
+    process.env.VAPID_PRIVATE_KEY = 'private'
+    const endpoint = 'https://push.example.test/private-subscription'
+    mocks.send.mockRejectedValue(Object.assign(new Error(`quota exceeded for ${endpoint}`), {
+      statusCode: 429,
+      endpoint,
+      body: 'private-response-body',
+    }))
+    const { sendPushNotification } = await import('@/lib/web-push')
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      await expect(sendPushNotification({
+        id: 's1', user_id: 'u1', endpoint, p256dh: 'p', auth: 'a',
+        notification_preferences: {}, last_notified_at: null,
+      }, { title: '危険', body: '注意' })).resolves.toEqual({ success: false })
+      expect(error.mock.calls).toEqual([['web-push.sendNotification', {
+        name: 'RateLimitError', message: 'Upstream quota or rate limit reached', status: 429,
+      }]])
+    } finally {
+      error.mockRestore()
+    }
   })
 
   it('removes expired subscriptions after a 410 response', async () => {

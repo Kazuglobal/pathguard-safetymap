@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
 const mocks = vi.hoisted(() => ({
@@ -18,11 +18,21 @@ const request = (secret = 'secret') => new NextRequest('http://localhost/api/cro
 describe('push-danger-reports cron on D1', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    process.env.CRON_SECRET = 'secret'
+    vi.stubEnv('CRON_SECRET', 'secret')
   })
+  afterEach(() => vi.unstubAllEnvs())
 
   it('rejects an invalid cron secret', async () => {
     expect((await GET(request('wrong'))).status).toBe(401)
+  })
+
+  it('rejects calls without a configured secret in development before querying D1', async () => {
+    vi.stubEnv('NODE_ENV', 'development')
+    vi.stubEnv('CRON_SECRET', undefined)
+
+    expect((await GET(new NextRequest('http://localhost/api/cron/push-danger-reports'))).status).toBe(401)
+    expect(mocks.listPending).not.toHaveBeenCalled()
+    expect(mocks.dispatch).not.toHaveBeenCalled()
   })
 
   it('dispatches repository-filtered rows and skips rows no longer eligible', async () => {

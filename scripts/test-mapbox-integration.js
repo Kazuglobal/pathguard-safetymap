@@ -97,8 +97,7 @@ async function testMapboxIntegration() {
     'lib/mapbox-config.ts',
     'lib/mapbox-logger.ts',
     'lib/rate-limiter.ts',
-    'components/map/mapbox-error-boundary.tsx',
-    'app/api/debug/mapbox/route.ts'
+    'components/map/mapbox-error-boundary.tsx'
   ]
   
   for (const file of requiredFiles) {
@@ -136,9 +135,8 @@ async function testMapboxIntegration() {
   console.log('\n🎉 All tests passed! Mapbox integration is working correctly.')
   console.log('\nNext steps:')
   console.log('1. Deploy the application to production')
-  console.log('2. Test the debug endpoint: /api/debug/mapbox')
-  console.log('3. Monitor the application logs for any issues')
-  console.log('4. Verify all map components load correctly')
+  console.log('2. Monitor the application logs for any issues')
+  console.log('3. Verify all map components load correctly')
 }
 
 testMapboxIntegration().catch(error => {

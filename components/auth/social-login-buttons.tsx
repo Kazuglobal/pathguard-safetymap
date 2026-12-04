@@ -15,7 +15,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   line_state_mismatch: "LINEログインの有効期限が切れました。もう一度お試しください。",
   line_login_failed: "LINEログインに失敗しました。時間をおいて再試行してください。",
   line_email_in_use:
-    "このLINEアカウントのメールアドレスは、すでに別の方法で登録されています。メールアドレスとパスワードでログインしてください。",
+    "このアカウントのLINE連携を確認できませんでした。以前の方法でログインするか、ログインできない場合はお問い合わせください。",
 }
 
 function GoogleIcon() {

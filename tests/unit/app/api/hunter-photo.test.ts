@@ -94,6 +94,17 @@ describe('hunter photo D1 + R2 routes', () => {
     expect(mocks.getPhoto).not.toHaveBeenCalled()
   })
 
+  it.each([GET_PHOTO, DELETE])('rejects path separators in photo IDs before D1 or storage access', async (handler) => {
+    const response = await handler(request('http://localhost/api/hunter/photo/invalid'), {
+      params: Promise.resolve({ id: 'invalid/photo-id' }),
+    })
+    expect(response.status).toBe(400)
+    expect(mocks.getWithDetections).not.toHaveBeenCalled()
+    expect(mocks.getPhoto).not.toHaveBeenCalled()
+    expect(mocks.deleteObjects).not.toHaveBeenCalled()
+    expect(mocks.mediaUrl).not.toHaveBeenCalled()
+  })
+
   it('conceals missing or unauthorized photos as 404', async () => {
     mocks.getPhoto.mockRejectedValueOnce(new Error('Forbidden'))
     const response = await DELETE(request(`http://localhost/api/hunter/photo/${PHOTO_ID}`, 'DELETE'), {

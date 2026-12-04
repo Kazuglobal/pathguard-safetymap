@@ -18,6 +18,44 @@ interface NavigationWrapperProps {
   children: React.ReactNode
 }
 
+function NavigationWithAdminStatus({
+  authenticatedUserId,
+  ...navigationProps
+}: Omit<React.ComponentProps<typeof Navigation>, "isAdmin"> & { authenticatedUserId: string | null }) {
+  const [result, setResult] = React.useState({ userId: authenticatedUserId, isAdmin: false })
+  const isCurrentUser = result.userId === authenticatedUserId
+
+  if (!isCurrentUser) {
+    // Reset on every identity change, including a return to the same account after logout.
+    setResult({ userId: authenticatedUserId, isAdmin: false })
+  }
+
+  React.useEffect(() => {
+    if (!authenticatedUserId) return
+    const controller = new AbortController()
+
+    async function loadAdminStatus() {
+      try {
+        const response = await fetch("/api/auth/admin-status", { cache: "no-store", signal: controller.signal })
+        const status = response.ok ? await response.json() : null
+        if (!controller.signal.aborted) {
+          setResult({
+            userId: authenticatedUserId,
+            isAdmin: status?.isAuthenticated === true && status.isAdmin === true,
+          })
+        }
+      } catch {
+        if (!controller.signal.aborted) setResult({ userId: authenticatedUserId, isAdmin: false })
+      }
+    }
+
+    void loadAdminStatus()
+    return () => controller.abort()
+  }, [authenticatedUserId])
+
+  return <Navigation {...navigationProps} isAdmin={isCurrentUser && result.isAdmin} />
+}
+
 export function NavigationWrapper({
   user,
   authStatus,
@@ -31,6 +69,7 @@ export function NavigationWrapper({
   // ナビゲーションを表示しないページ（ランディングは表示対象）
   const noNavPages = ['/login', '/register', '/forgot-password', '/reset-password', '/safety-quest', '/lp']
   const showNavigation = !noNavPages.some(page => pathname.startsWith(page))
+  const authenticatedUserId = authStatus === "authenticated" || authStatus === undefined ? user?.id ?? null : null
 
   // ランディングページか判定（トップナビはモバイルで非表示、デスクトップで表示）
   const isLandingPage = pathname === '/landing'
@@ -51,7 +90,8 @@ export function NavigationWrapper({
     )}>
       {/* ナビゲーション（デスクトップヘッダーはmainより前に配置） */}
       {showNavigation && (
-        <Navigation
+        <NavigationWithAdminStatus
+          authenticatedUserId={authenticatedUserId}
           user={user}
           authStatus={authStatus}
           displayName={displayName}

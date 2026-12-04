@@ -13,6 +13,7 @@ import {
   markPushSubscriptionsNotified,
 } from '@/lib/db/repos/push.repo'
 import type { NotificationPreferences, PushPayload } from '@/lib/notifications/builders'
+import { logServerError } from '@/lib/server-error-log'
 
 // VAPID設定
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
@@ -46,7 +47,7 @@ async function recordDeliveries(ids: readonly string[]): Promise<void> {
   try {
     await markPushSubscriptionsNotified(getServiceActor(), ids, new Date().toISOString())
   } catch (error) {
-    console.error('[web-push] Failed to record delivery time', error instanceof Error ? error.message : 'unknown')
+    logServerError('web-push.recordDeliveries', error)
   }
 }
 
@@ -113,11 +114,11 @@ export async function sendPushNotification(
       try {
         await deletePushSubscriptionById(getServiceActor(), sub.id)
       } catch (deleteErr) {
-        console.error('[web-push] Failed to delete expired subscription', deleteErr)
+        logServerError('web-push.deleteExpiredSubscription', deleteErr)
       }
       return { success: false, removed: true }
     }
-    console.error('[web-push] sendNotification error', err)
+    logServerError('web-push.sendNotification', err)
     return { success: false }
   }
 }

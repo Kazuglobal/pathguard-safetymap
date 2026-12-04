@@ -19,7 +19,6 @@ import {
 import { motion, useReducedMotion } from "framer-motion"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { isAdminUser } from "@/lib/admin"
 import { isProtectedPath } from "@/lib/auth/protected-paths"
 import { ReportBottomSheet } from "@/components/report/report-bottom-sheet"
 import { REPORT_SHEET_TITLE } from "@/lib/report-entry"
@@ -31,6 +30,7 @@ const C = tankenTokens.color
 
 interface NavigationProps {
   user?: any
+  isAdmin?: boolean
   /** 省略時は user の有無から決める(テストや単体利用向け) */
   authStatus?: AuthStatus
   /** 表示名(lib/user-display-name.ts)。未設定なら名前は出さない */
@@ -99,6 +99,7 @@ function LupeFace({ size = 34 }: { size?: number }) {
 
 export function Navigation({
   user,
+  isAdmin = false,
   authStatus,
   displayName = null,
   onLogout,
@@ -108,7 +109,6 @@ export function Navigation({
   hideBottomNavMobile = false,
 }: NavigationProps) {
   const pathname = usePathname()
-  const isAdmin = isAdminUser(user)
   const [isReportOpen, setIsReportOpen] = React.useState(false)
   const reduce = useReducedMotion()
   const isMobile = useIsMobile()

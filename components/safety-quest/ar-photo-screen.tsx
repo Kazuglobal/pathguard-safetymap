@@ -2,10 +2,14 @@
 
 import { useState } from "react"
 import { Camera, Check, Image as ImageIcon, Sparkles, Star, Upload } from "lucide-react"
+import { compressImage } from "@/lib/image-utils"
 import { readFileAsDataUrl } from "@/lib/read-file-as-data-url"
 import { GameHeader, StatusPill } from "@/components/safety-quest/quest-primitives"
 import { DangerCloud, Mascot } from "@/components/safety-quest/quest-characters"
 import { StreetPhotoScene } from "@/components/safety-quest/street-photo-scene"
+
+// Base64 に変換しても解析 API の 12 MiB の JSON 制限に収まるサイズ。
+const MAX_PRACTICE_PHOTO_BYTES = 8 * 1024 * 1024
 
 export function ArPhotoScreen({ onBack }: { onBack: () => void }) {
   const [practicePhotoName, setPracticePhotoName] = useState<string | null>(null)
@@ -18,7 +22,12 @@ export function ArPhotoScreen({ onBack }: { onBack: () => void }) {
     if (typeof fetch !== "function") return
 
     try {
-      const imageBase64 = await readFileAsDataUrl(file)
+      const photo = file.size > MAX_PRACTICE_PHOTO_BYTES ? await compressImage(file) : file
+      if (photo.size > MAX_PRACTICE_PHOTO_BYTES) {
+        setPracticeStatus("写真が大きすぎます。小さい写真を選んでください。")
+        return
+      }
+      const imageBase64 = await readFileAsDataUrl(photo)
       const response = await fetch("/api/safety-quest/private-practice", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

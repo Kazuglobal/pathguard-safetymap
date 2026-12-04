@@ -105,7 +105,7 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const rateLimit = await checkApiRateLimit(`generate-prompts:${user.id}`)
+    const rateLimit = await checkApiRateLimit(`generate-prompts:${user.id}`, { requireBackend: true })
     if (!rateLimit.success) return rateLimitedResponse(rateLimit.reset)
 
     const contentType = req.headers.get("content-type") || ""

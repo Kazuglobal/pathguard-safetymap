@@ -104,17 +104,59 @@ describe("checkImageGenerationRateLimit", () => {
     delete process.env.UPSTASH_REDIS_REST_URL
     delete process.env.UPSTASH_REDIS_REST_TOKEN
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined)
-    const { checkImageGenerationRateLimit } = await import(
+    const { checkApiRateLimit } = await import(
       "@/lib/upstash-rate-limiter"
     )
 
-    await expect(checkImageGenerationRateLimit("user-1")).resolves.toEqual({
+    await expect(checkApiRateLimit("user-1")).resolves.toEqual({
       success: true,
     })
     expect(mocks.limit).not.toHaveBeenCalled()
     expect(consoleError).toHaveBeenCalledTimes(1)
     await vi.waitFor(() => expect(mocks.captureMessage).toHaveBeenCalledTimes(1))
     consoleError.mockRestore()
+  })
+
+  it("fails closed for paid and photo-upload limits without Upstash outside production", async () => {
+    vi.stubEnv("NODE_ENV", "development")
+    delete process.env.UPSTASH_REDIS_REST_URL
+    delete process.env.UPSTASH_REDIS_REST_TOKEN
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const {
+      checkApiRateLimit,
+      checkGeminiRateLimit,
+      checkHazardAnalysisUploadRateLimit,
+      checkImageGenerationRateLimit,
+    } = await import("@/lib/upstash-rate-limiter")
+
+    await expect(checkApiRateLimit("generate-prompts:user-1", { requireBackend: true })).resolves.toEqual({ success: false })
+    await expect(checkGeminiRateLimit("user-1")).resolves.toEqual({ success: false })
+    await expect(checkImageGenerationRateLimit("user-1")).resolves.toEqual({ success: false })
+    await expect(checkHazardAnalysisUploadRateLimit("user-1")).resolves.toEqual({ success: false })
+    expect(mocks.limit).not.toHaveBeenCalled()
+  })
+
+  it("counts photo-upload attempts in their own namespace without charging provider usage", async () => {
+    process.env.RATE_LIMIT_NAMESPACE = "preview:pr-190"
+    const { checkHazardAnalysisUploadRateLimit } = await import("@/lib/upstash-rate-limiter")
+
+    await expect(checkHazardAnalysisUploadRateLimit("user-1")).resolves.toEqual({ success: true })
+    expect(mocks.prefixes).toEqual(["preview:pr-190:hazard-analysis-upload"])
+    expect(mocks.slidingWindow).toHaveBeenCalledWith(20, "60 s")
+    expect(mocks.limit).toHaveBeenCalledWith("user-1")
+    expect(mocks.eval).not.toHaveBeenCalled()
+  })
+
+  it("fails closed on paid limiter backend errors and timeouts outside production", async () => {
+    vi.stubEnv("NODE_ENV", "development")
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    mocks.limit
+      .mockRejectedValueOnce(new Error("Redis unavailable"))
+      .mockResolvedValueOnce({ success: true, reset: 0, reason: "timeout" } as never)
+    const { checkGeminiRateLimit, checkImageGenerationRateLimit } = await import("@/lib/upstash-rate-limiter")
+
+    await expect(checkGeminiRateLimit("user-1")).resolves.toEqual({ success: false, unavailable: true })
+    await expect(checkImageGenerationRateLimit("user-1")).resolves.toEqual({ success: false, unavailable: true })
   })
 
   it("fails closed for every limiter in production when Upstash is not configured", async () => {
@@ -366,14 +408,37 @@ describe("checkPaidApiRateLimit", () => {
       ['1', '30', String(Date.parse('2026-09-05T15:00:00Z'))])
   })
 
-  it('preserves allow-all outside production when unconfigured without invoking either backend', async () => {
-    vi.stubEnv('NODE_ENV', 'test')
+  it.each(['ai', 'mapbox', 'image-processing'] as const)('fails closed for %s in development without Upstash', async (kind) => {
+    vi.stubEnv('NODE_ENV', 'development')
     delete process.env.UPSTASH_REDIS_REST_URL
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const { checkPaidApiRateLimit } = await import('@/lib/upstash-rate-limiter')
-    expect(await checkPaidApiRateLimit('ai', 'user-1')).toEqual({ success: true })
+    expect(await checkPaidApiRateLimit(kind, 'user-1')).toEqual({ success: false })
     expect(mocks.limit).not.toHaveBeenCalled()
     expect(mocks.eval).not.toHaveBeenCalled()
+  })
+
+  it('fails closed outside production when Upstash returns a timeout allowance', async () => {
+    vi.stubEnv('NODE_ENV', 'development')
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    mocks.limit.mockResolvedValueOnce({ success: true, reset: 0, reason: 'timeout' } as never)
+    const { checkPaidApiRateLimit } = await import('@/lib/upstash-rate-limiter')
+    await expect(checkPaidApiRateLimit('mapbox', 'user-1')).resolves.toMatchObject({
+      success: false,
+      unavailable: true,
+    })
+    expect(mocks.eval).not.toHaveBeenCalled()
+  })
+
+  it('fails closed outside production when the daily counter fails', async () => {
+    vi.stubEnv('NODE_ENV', 'development')
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    mocks.eval.mockRejectedValueOnce(new Error('Redis unavailable'))
+    const { checkPaidApiRateLimit } = await import('@/lib/upstash-rate-limiter')
+    await expect(checkPaidApiRateLimit('ai', 'user-1')).resolves.toMatchObject({
+      success: false,
+      unavailable: true,
+    })
   })
 
   it('does not call Redis for a batch larger than the entire daily budget', async () => {

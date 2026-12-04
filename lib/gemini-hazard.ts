@@ -261,23 +261,12 @@ Bounding Box 座標の具体例(この画像の大きさで):
  */
 export function getPipelinePromptByType(
   promptType: PromptType,
-  userMarkers?: readonly UserMarker[],
   accidentContext?: string,
   pixelSize?: ImageSize,
 ): string {
   const accidentSuffix = accidentContext && accidentContext.trim().length > 0
     ? `\n\n${accidentContext.trim()}`
     : ''
-  const markerPosition = (m: UserMarker) =>
-    pixelSize
-      ? `[x1, y1, x2, y2] = [${Math.round(m.x * pixelSize.width)}, ${Math.round(m.y * pixelSize.height)}, ${Math.round((m.x + m.width) * pixelSize.width)}, ${Math.round((m.y + m.height) * pixelSize.height)}](ピクセル)`
-      : `(x:${m.x.toFixed(2)}, y:${m.y.toFixed(2)}, w:${m.width.toFixed(2)}, h:${m.height.toFixed(2)})`
-  const userSuffix = userMarkers?.length
-    ? `\n\n【ユーザーマーキング情報】\nユーザーは以下の${userMarkers.length}箇所を事前に危険と判断しました:\n${userMarkers.map((m, i) =>
-        `${i + 1}. カテゴリ: ${m.category}, ラベル: ${m.label}, 位置: ${markerPosition(m)}`
-      ).join('\n')}\nユーザーがマーキングした領域を注意深く確認し、その付近にある危険を正確にbboxで記述してください。\nまた、ユーザーが見逃した危険箇所も積極的に検出してください。\nユーザーのbboxに影響されず、AIとして独自に正確なbboxを算出すること。`
-    : ''
-
   const commonSchema = `
 以下のJSON形式で出力してください。説明文や前置きは不要。
 ${pixelSize ? toPixelPositionsExample(PIPELINE_JSON_SCHEMA, pixelSize) : PIPELINE_JSON_SCHEMA}
@@ -309,7 +298,7 @@ ${pixelSize ? pixelBboxRules(pixelSize) : NORMALIZED_BBOX_RULES}
 2. countとpositions配列の要素数が一致しているか
 3. ${pixelSize ? `bboxの座標が画像の範囲内(x は 0〜${pixelSize.width}、y は 0〜${pixelSize.height})か` : "bboxの座標が0.00-1.00の範囲内か"}
 4. 各bboxが実際の物体の位置・サイズに対応しているか
-${userSuffix}${accidentSuffix}
+${accidentSuffix}
 必ずJSONのみを出力。`
 
   switch (promptType) {
@@ -520,7 +509,7 @@ export async function analyzeImagePipeline(
   const claude = preferClaude
     ? await requestPipelineWithClaude(
         imageBase64OrDataUrl,
-        (pixelSize) => getPipelinePromptByType(promptType, userMarkers, accidentContext, pixelSize),
+        (pixelSize) => getPipelinePromptByType(promptType, accidentContext, pixelSize),
         onClaudeUsage,
       )
     : null
@@ -529,7 +518,7 @@ export async function analyzeImagePipeline(
     : extractFirstJson(
         await callGeminiVision(
           imageBase64OrDataUrl,
-          getPipelinePromptByType(promptType, userMarkers, accidentContext),
+          getPipelinePromptByType(promptType, accidentContext),
           undefined,
           visionModelDefault,
         ),
@@ -542,6 +531,7 @@ export async function analyzeImagePipeline(
   }
 
   const baseScore = calculateSafetyScore(visionWithTiming, think)
+  // Markers are untrusted annotations and are used only for local comparison.
 
   let comparison: ComparisonResult | undefined
   if (userMarkers && userMarkers.length > 0) {

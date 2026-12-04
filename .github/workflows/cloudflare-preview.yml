@@ -83,6 +83,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Check application types
         run: pnpm exec tsc --noEmit --incremental false
+      - name: Verify request and authorization security regressions
+        run: pnpm test:security
       - name: Verify analysis, uploads, previews and sharing
         run: pnpm exec vitest run tests/unit/lib/claude-vision.test.ts tests/unit/lib/claude-vision-transport.test.ts tests/unit/app/api/vlm-analyze-hazard.test.ts tests/unit/hooks/use-danger-report-submit-images.test.tsx tests/unit/lib/report-generation/family-share-card.test.ts tests/components/danger-report/submitted-report-preview.test.tsx tests/components/danger-report/vlm-analysis-panel.test.tsx tests/unit/lib/vlm-analysis.test.ts tests/unit/lib/gemini-prompts.test.ts tests/components/report-page.test.tsx tests/components/route-manager-share.test.tsx tests/unit/app/api/image-process-auth-and-type.test.ts --maxWorkers=1
 
@@ -104,7 +106,6 @@ jobs:
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
       NEXT_PUBLIC_MEDIA_BASE_URL: ${{ secrets.NEXT_PUBLIC_MEDIA_BASE_URL }}
       NEXT_PUBLIC_SITE_URL: https://pathguardian-pr-${{ github.event.pull_request.number }}.${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}.workers.dev
-      RATE_LIMIT_NAMESPACE: preview:pr-${{ github.event.pull_request.number }}
       UPSTASH_REDIS_REST_URL: ${{ secrets.PREVIEW_UPSTASH_REDIS_REST_URL }}
       UPSTASH_REDIS_REST_TOKEN: ${{ secrets.PREVIEW_UPSTASH_REDIS_REST_TOKEN }}
       CRON_SECRET: ${{ secrets.PREVIEW_CRON_SECRET }}

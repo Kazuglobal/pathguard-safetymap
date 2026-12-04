@@ -79,11 +79,6 @@ vi.mock('@/components/report/report-bottom-sheet', () => ({
   ReportBottomSheet: ({ open }: any) => open ? <div data-testid="report-bottom-sheet" /> : null,
 }))
 
-// Mock admin check
-vi.mock('@/lib/admin', () => ({
-  isAdminUser: () => false,
-}))
-
 const mockUser = {
   id: 'test-user-id',
   email: 'test@example.com',
