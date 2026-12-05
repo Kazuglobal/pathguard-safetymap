@@ -70,6 +70,9 @@ export const LP_AWARD = {
   date: "2026-11-29",
   dateLabel: "2026年11月29日(日)",
   venue: "港区立産業振興センター",
+  /** 主催・アワードの公式サイト */
+  url: "https://japanax.jp/",
+  urlLabel: "JAPAN AX 公式サイトを見る",
   headline: ["JAPAN AX Player AWARD 2026で", "LINEスクール特別賞を受賞しました。"],
   body: "総務省・デジタル庁後援、LINEヤフー共創パートナー、一般社団法人 日本DX地域創生応援団主催の「JAPAN AX Player AWARD 2026」表彰式にて、通学路の危険を見える化する見守りアプリ PathGuardian が LINEスクール特別賞をいただきました。",
   organizers: [

@@ -1,6 +1,6 @@
 "use client"
 
-import { Award } from "lucide-react"
+import { Award, ExternalLink } from "lucide-react"
 import { LP_AWARD } from "@/lib/lp-content"
 
 /** 受賞のお知らせ(JAPAN AX Player AWARD 2026 LINEスクール特別賞)。ヒーローのすぐ下で信頼の裏付けとして見せる */
@@ -49,6 +49,17 @@ export function LpAward() {
                   </div>
                 ))}
               </dl>
+
+              <a
+                href={LP_AWARD.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-lp-display mt-6 inline-flex items-center gap-2 rounded-full border-2 border-[#2B2723] bg-[#E8A33D] px-6 py-3 text-sm font-black text-[#2B2723] shadow-[4px_4px_0_#2B2723] transition-transform hover:-translate-y-0.5 active:scale-[0.98]"
+              >
+                {LP_AWARD.urlLabel}
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                <span className="sr-only">(新しいタブで開きます)</span>
+              </a>
             </div>
           </div>
         </div>
