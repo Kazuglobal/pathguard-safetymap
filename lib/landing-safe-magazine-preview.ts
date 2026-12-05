@@ -12,6 +12,28 @@ export interface LandingSafeMagazinePreviewItem {
 
 const LANDING_SAFE_MAGAZINE_PREVIEW_ITEMS: LandingSafeMagazinePreviewItem[] = [
   {
+    id: "2026-12-05-winter-break-car-ride-safety",
+    slug: "winter-break-car-ride-safety",
+    title: "【冬休みの帰省】後席シートベルト45.8%——子どもが座る席の数字",
+    excerpt: "一般道を走る車の後部座席でシートベルトを締めている人は45.8%でした（警察庁・JAF合同調査、2025年10〜11月）。運転席99.1%、助手席96.5%に対し、締めていない人のほうが多い席は後部座席だけです。帰省で子どもが座るのはその席。令和7年中の後席死者84人中44人が非着用でした。5歳・助手席・ベルトの通し方という3つの穴と、出発前30秒の保存版チェックリストをまとめます。",
+    categoryLabel: "安全対策",
+    categoryColor: "#3B82F6",
+    categoryIcon: "Shield",
+    publishedDate: "2026-12-05",
+    thumbnailUrl: "/images/safe-magazine/thumbnails/winter-break-car-ride-safety.jpg",
+  },
+  {
+    id: "2026-12-05-twilight-december-highbeam",
+    slug: "twilight-december-highbeam",
+    title: "【10〜12月が最多】薄暮の死亡事故の半分は車×歩行者——ハイビームの使い方",
+    excerpt: "警察庁の分析で、薄暮時間帯（日の入りの前後1時間）の死亡事故は10月〜12月にかけて最も多く発生していることが確認できます。令和3〜7年の5年間で薄暮の死亡事故1,555件のうち771件（50%）が自動車×歩行者。1日2時間の時間帯に、11時間ある昼間の約6割の件数が集中しています。歩く側の反射材に対して、車の側でできる操作＝前照灯の上向き（40m対100m）の根拠と使い方をまとめます。",
+    categoryLabel: "危険度情報",
+    categoryColor: "#F97316",
+    categoryIcon: "BarChart2",
+    publishedDate: "2026-12-05",
+    thumbnailUrl: "/images/safe-magazine/thumbnails/twilight-december-highbeam.jpg",
+  },
+  {
     id: "2026-11-21-kyousoku-child-walking-rules",
     slug: "kyousoku-child-walking-rules",
     title: "【保存版】国が定めた通学路の歩き方——教則「子供の安全」10項目",
