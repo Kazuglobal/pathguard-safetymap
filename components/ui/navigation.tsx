@@ -329,7 +329,11 @@ export function Navigation({
                     </Button>
                   </Link>
                   <Link href="/register">
-                    <Button variant="gradient" size="sm">
+                    <Button
+                      size="sm"
+                      className="rounded-full font-bold text-white"
+                      style={{ background: C.primary }}
+                    >
                       新規登録
                     </Button>
                   </Link>
@@ -366,7 +370,7 @@ export function Navigation({
                   key={item.key}
                   type="button"
                   className={cn(
-                    "relative flex min-w-0 flex-1 flex-col items-center justify-end gap-0.5 pb-1.5 text-[12px] font-black leading-tight",
+                    "relative flex min-w-0 flex-1 flex-col items-center justify-end gap-0.5 pb-2 text-[11.5px] font-black leading-tight",
                     tankenTokens.cls.focus
                   )}
                   style={{ color: C.inkSoft }}
@@ -376,7 +380,7 @@ export function Navigation({
                   <motion.span
                     whileTap={reduce ? undefined : { scale: 0.9, y: 3 }}
                     transition={tankenTokens.spring}
-                    className="absolute -top-5 flex h-[3.75rem] w-[3.75rem] items-center justify-center rounded-full border-2"
+                    className="absolute -top-6 flex h-[3.5rem] w-[3.5rem] items-center justify-center rounded-full border-2"
                     style={{
                       background: C.sun,
                       borderColor: "rgba(67,57,43,.22)",
