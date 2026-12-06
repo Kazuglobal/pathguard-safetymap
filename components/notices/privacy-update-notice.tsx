@@ -48,13 +48,16 @@ export function PrivacyUpdateNotice() {
   const close = () => {
     markNoticeSeen()
     setOpen(false)
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("pg:privacy-notice-closed"))
+    }
   }
 
   return (
     <section
       role="status"
       aria-labelledby="privacy-update-notice-title"
-      className="fixed inset-x-4 top-20 z-50 mx-auto max-w-md rounded-2xl border bg-card p-4 pr-12 shadow-lg"
+      className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom,0px)+6.5rem)] z-50 mx-auto max-w-md rounded-2xl border bg-card p-4 pr-12 shadow-lg md:bottom-6 md:left-auto md:right-6 md:mx-0"
       data-testid="privacy-update-notice"
     >
       <button
