@@ -137,6 +137,7 @@ describe("LPセクションのレンダリング", () => {
     expect(screen.getByText(/港区立産業振興センター/)).toBeInTheDocument()
     expect(screen.getByText("一般社団法人 日本DX地域創生応援団")).toBeInTheDocument()
     expect(screen.getByText("総務省・デジタル庁")).toBeInTheDocument()
+    for (const photo of LP_AWARD.photos) expect(screen.getByAltText(photo.alt)).toHaveAttribute("src", photo.src)
     const link = screen.getByRole("link", { name: /JAPAN AX 公式サイト/ })
     expect(link).toHaveAttribute("href", "https://japanax.jp/")
     expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"))

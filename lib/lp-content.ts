@@ -73,6 +73,17 @@ export const LP_AWARD = {
   /** 主催・アワードの公式サイト */
   url: "https://japanax.jp/",
   urlLabel: "JAPAN AX 公式サイトを見る",
+  /** 表彰式の写真(public/images/lp/award/。どちらも 1400x933) */
+  photos: [
+    {
+      src: "/images/lp/award/award-plaque.webp",
+      alt: "JAPAN AX Player AWARD 2026 の表彰式で、「LINEスクール特別賞」のパネルを持って登壇した PathGuardian の運営者",
+    },
+    {
+      src: "/images/lp/award/award-ceremony.webp",
+      alt: "JAPAN AX Player AWARD 2026 の表彰式の集合写真。受賞者と審査員・関係者が賞状を手にステージに並んでいる",
+    },
+  ],
   headline: ["JAPAN AX Player AWARD 2026で", "LINEスクール特別賞を受賞しました。"],
   body: "総務省・デジタル庁後援、LINEヤフー共創パートナー、一般社団法人 日本DX地域創生応援団主催の「JAPAN AX Player AWARD 2026」表彰式にて、通学路の危険を見える化する見守りアプリ PathGuardian が LINEスクール特別賞をいただきました。",
   organizers: [
