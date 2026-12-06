@@ -119,7 +119,7 @@ export default function MapPageClient() {
         onBusyChange={handleMapBusyChange}
       />
 
-      <div data-guide="map-help" className="map-help-fab fixed left-3 z-40 bottom-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] md:left-auto md:bottom-4 md:right-4">
+      <div data-guide="map-help" className="map-help-fab fixed left-3 z-40 bottom-[calc(env(safe-area-inset-bottom,0px)+7.25rem)] md:left-auto md:bottom-8 md:right-16">
         <Button
           type="button"
           variant="outline"

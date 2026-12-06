@@ -56,7 +56,7 @@ export default function MapFloatingControls({
   isEmptyAreaNoticeVisible = false,
 }: MapFloatingControlsProps) {
   const isSelecting = !!isSelectingLocation
-  const showPrimaryCta = !isMobile
+  const showPrimaryCta = !isMobile && !isEmptyAreaNoticeVisible
   // 地図では下部タブバーを出さないので、ボタン列は画面の一番下に置く
   const mobileBottomNavClearance = MOBILE_MAP_DOCK_BOTTOM
   const [isMenuOpen, setIsMenuOpen] = useState(false)
