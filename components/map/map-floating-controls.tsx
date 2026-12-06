@@ -135,7 +135,7 @@ export default function MapFloatingControls({
                 type="button"
                 onClick={onReportAtCurrentLocation}
                 disabled={isAcquiringGPS || !isMapReady}
-                className={`chunky-press flex h-11 items-center justify-center gap-1.5 rounded-full border-2 bg-white text-[13px] font-black disabled:opacity-50 ${tankenTokens.cls.focus}`}
+                className={`chunky-press flex h-11 items-center justify-center gap-1 rounded-full border-2 bg-white px-1 text-[11px] sm:text-[12px] font-black whitespace-nowrap disabled:opacity-50 ${tankenTokens.cls.focus}`}
                 style={{ borderColor: "rgba(21,158,114,.35)", color: C.primaryStrong, boxShadow: tankenTokens.shadow.pressPaper }}
                 aria-label={isAcquiringGPS ? "位置取得中" : "現在地で報告"}
               >
@@ -146,8 +146,8 @@ export default function MapFloatingControls({
                   </>
                 ) : (
                   <>
-                    <MapPinPlus className="h-4 w-4" strokeWidth={2.6} />
-                    現在地
+                    <MapPinPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={2.6} />
+                    現在地報告
                   </>
                 )}
               </button>
