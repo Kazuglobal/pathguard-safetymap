@@ -947,6 +947,13 @@ export default function MapContainer({
     }
   }, [awaitingLocationSelection, isReportFormOpen, isHelpDismissed]);
 
+  // 報告フォームを開いたときは「くわしい表示」をたたみ、フォームと重ならないようにする
+  useEffect(() => {
+    if (!isReportFormOpen) return;
+    setActiveTopPanel(null);
+    setFoldTopDetailsSignal((prev) => prev + 1);
+  }, [isReportFormOpen]);
+
   // --- Marker Rendering ---
   // 危険レポートの地図マーカー描画。挙動はそのままフックへ抽出。
   useDangerMarkers({
