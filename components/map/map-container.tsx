@@ -680,6 +680,13 @@ export default function MapContainer({
         center: initialMapView.center,
         zoom: initialMapView.zoom,
         attributionControl: true,
+        locale: {
+          "NavigationControl.ZoomIn": "拡大",
+          "NavigationControl.ZoomOut": "縮小",
+          "NavigationControl.ResetBearing": "北を上にする",
+          "GeolocateControl.FindMyLocation": "現在地へ移動",
+          "GeolocateControl.LocationNotAvailable": "現在地を取得できません",
+        },
       });
 
       map.current.on("error", (e) => {

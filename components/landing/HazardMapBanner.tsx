@@ -68,7 +68,6 @@ export function HazardMapBanner() {
               style={{ background: C.sun, boxShadow: "0 3px 0 #E2A812" }}
             >
               <ChevronRight className="h-6 w-6" style={{ color: C.ink }} aria-hidden="true" />
-              <span className="sr-only">地図をひらく</span>
             </span>
           </div>
 

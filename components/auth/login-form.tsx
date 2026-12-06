@@ -29,7 +29,8 @@ export default function LoginForm({
   const router = useRouter()
   const { supabase } = useSupabase()
   const { toast } = useToast()
-  const [isLoading, setIsLoading] = useState(false)
+  const [loadingMode, setLoadingMode] = useState<"idle" | "password" | "demo">("idle")
+  const isLoading = loadingMode !== "idle"
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [formError, setFormError] = useState<string | null>(null)
@@ -73,7 +74,7 @@ export default function LoginForm({
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
-    setIsLoading(true)
+    setLoadingMode("password")
     setFormError(null)
 
     try {
@@ -99,12 +100,12 @@ export default function LoginForm({
     } catch (error) {
       showError(error, "ログインできませんでした。時間をおいて、もう一度お試しください。")
     } finally {
-      setIsLoading(false)
+      setLoadingMode("idle")
     }
   }
 
   const handleDemoLogin = async () => {
-    setIsLoading(true)
+    setLoadingMode("demo")
     setFormError(null)
 
     try {
@@ -131,7 +132,7 @@ export default function LoginForm({
     } catch (error) {
       showError(error, "デモユーザーでログインできませんでした。時間をおいて、もう一度お試しください。")
     } finally {
-      setIsLoading(false)
+      setLoadingMode("idle")
     }
   }
 
@@ -184,7 +185,7 @@ export default function LoginForm({
           </CardContent>
           <CardFooter className="flex flex-col space-y-2">
             <Button type="submit" className="min-h-11 w-full" disabled={isLoading}>
-              {isLoading ? "ログイン中..." : "ログイン"}
+              {loadingMode === "password" ? "ログイン中..." : "ログイン"}
             </Button>
             <SocialLoginButtons nextPath={nextPath} />
             <div className="mt-2 text-center text-sm">
@@ -209,7 +210,7 @@ export default function LoginForm({
           <li>{PRODUCT_FACTS.demo.shared}</li>
         </ul>
         <Button type="button" variant="outline" className="mt-3 min-h-11 w-full" onClick={handleDemoLogin} disabled={isLoading}>
-          デモユーザーで試す
+          {loadingMode === "demo" ? "デモでログイン中..." : "デモユーザーで試す"}
         </Button>
       </section>
     </div>
