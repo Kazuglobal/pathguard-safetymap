@@ -229,7 +229,7 @@ export function Navigation({
             </div>
 
             {/* デスクトップ用ナビゲーション */}
-            <div className="hidden lg:flex items-center gap-1">
+            <div className="hidden md:flex items-center gap-0.5 lg:gap-1">
               {desktopNavItems.map((item) => {
                 const Icon = item.icon
                 const active = isActivePath(item)
@@ -237,7 +237,7 @@ export function Navigation({
                   <Link key={item.href} href={item.href} rel={isProtectedPath(item.href) ? "nofollow" : undefined}>
                     <span
                       className={cn(
-                        "relative inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-bold transition-colors",
+                        "relative inline-flex h-10 items-center gap-1.5 rounded-full px-2.5 lg:px-4 text-xs lg:text-sm font-bold transition-colors whitespace-nowrap",
                         active ? "" : "hover:bg-[rgba(67,57,43,.06)]"
                       )}
                       style={{
@@ -266,7 +266,7 @@ export function Navigation({
                 type="button"
                 onClick={() => setIsReportOpen(true)}
                 className={cn(
-                  "chunky-press ml-2 inline-flex h-10 items-center gap-2 rounded-full border-2 px-4 text-sm font-black text-white",
+                  "chunky-press ml-1 lg:ml-2 inline-flex h-10 items-center gap-1.5 lg:gap-2 rounded-full border-2 px-3 lg:px-4 text-xs lg:text-sm font-black text-white whitespace-nowrap",
                   tankenTokens.cls.focus
                 )}
                 style={{
@@ -343,7 +343,7 @@ export function Navigation({
       {/* モバイルボトムナビ(たんけんノートの持ち手) */}
       {!hideBottomNavMobile && (
       <nav
-        className="fixed inset-x-0 bottom-0 z-50 border-t lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-50 border-t md:hidden"
         style={{
           background: "rgba(255,253,247,.94)",
           backdropFilter: "blur(14px)",

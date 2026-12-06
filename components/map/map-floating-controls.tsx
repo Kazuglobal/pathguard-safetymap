@@ -202,6 +202,22 @@ export default function MapFloatingControls({
           className="absolute left-1/2 z-20 flex -translate-x-1/2 transform items-center gap-2"
           style={ctaBottomStyle}
         >
+          {onToggleSidebar && (
+            <button
+              type="button"
+              onClick={onToggleSidebar}
+              className={`chunky-press flex h-12 items-center justify-center gap-2 rounded-full border-2 px-4 text-sm font-black ${tankenTokens.cls.focus}`}
+              style={{
+                ...floatPill,
+                borderColor: "rgba(67,57,43,.14)",
+                color: C.inkSoft,
+              }}
+              aria-label="危険地点一覧を開く"
+            >
+              <List className="h-4 w-4" strokeWidth={2.6} aria-hidden="true" />
+              一覧・絞り込み
+            </button>
+          )}
           {onReportAtCurrentLocation && (
             <button
               type="button"
