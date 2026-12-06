@@ -16,13 +16,17 @@ describe("school route news release readiness regressions", () => {
     const latestSlugs = latestNews.map((item) => item.slug)
     expect(latestSlugs).toHaveLength(5)
     expect(latestSlugs).toEqual(expect.arrayContaining([
+      "setagaya-funabashi-school-start-time-asked-20261203",
+      "kawagoe-mikubo-exposure-chased-20261201",
+      "kagoshima-somuta-bicycle-stop-sign-crossing-20261201",
+      "iga-uenonishi-year-end-street-guidance-20261201",
       "yamagata-nakasakurada-dangerous-driving-indictment-20261204",
+    ]))
+    expect(allNewsItems.map((item) => item.slug)).toEqual(expect.arrayContaining([
       "sango-tatsunokita-get-in-the-car-voice-call-20261202",
       "suginami-wada-stomach-hit-on-way-home-20261203",
       "tokushima-kawauchi-tsurushima-voice-call-20261202",
       "maebashi-bear-sandbags-removed-bait-set-20261204",
-    ]))
-    expect(allNewsItems.map((item) => item.slug)).toEqual(expect.arrayContaining([
       "shimizucho-fushimi-no-signal-crosswalk-girl-20261203",
       "arakawa-minamisenju-wrist-grabbed-voice-call-20261130",
       "maebashi-bear-trap-installed-20261203",
