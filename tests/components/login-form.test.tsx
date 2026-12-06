@@ -83,6 +83,18 @@ describe("LoginForm", () => {
     expect(mocks.replace).toHaveBeenCalledWith("/landing")
   })
 
+  it("respects explicit next=/map on demo login instead of forcing /landing", async () => {
+    const user = userEvent.setup()
+
+    render(<LoginForm nextPath="/map" hasExplicitNext />)
+
+    await user.click(screen.getByRole("button", { name: "デモユーザーで試す" }))
+
+    await waitFor(() => {
+      expect(mocks.replace).toHaveBeenCalledWith("/map")
+    })
+  })
+
   it("デモの説明(登録不要・何が見られるか・データは見本・共用なので自分の情報を入れない)を出す(項目3)", () => {
     render(<LoginForm />)
 

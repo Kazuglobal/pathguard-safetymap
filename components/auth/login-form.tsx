@@ -19,7 +19,13 @@ import { resolveAuthErrorMessage } from "@/lib/auth/error-messages"
 import { EMAIL_PLACEHOLDER } from "@/lib/auth/form-copy"
 import { PRODUCT_FACTS } from "@/lib/product-facts"
 
-export default function LoginForm({ nextPath = "/map" }: { nextPath?: string }) {
+export default function LoginForm({
+  nextPath = "/map",
+  hasExplicitNext = false,
+}: {
+  nextPath?: string
+  hasExplicitNext?: boolean
+}) {
   const router = useRouter()
   const { supabase } = useSupabase()
   const { toast } = useToast()
@@ -121,7 +127,7 @@ export default function LoginForm({ nextPath = "/map" }: { nextPath?: string }) 
         description: PRODUCT_FACTS.demo.shared,
       })
 
-      router.replace(nextPath === "/map" ? "/landing" : nextPath)
+      router.replace(hasExplicitNext ? nextPath : nextPath === "/map" ? "/landing" : nextPath)
     } catch (error) {
       showError(error, "デモユーザーでログインできませんでした。時間をおいて、もう一度お試しください。")
     } finally {
