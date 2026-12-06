@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import { Award, ExternalLink } from "lucide-react"
 import { LP_AWARD } from "@/lib/lp-content"
 
@@ -61,6 +62,22 @@ export function LpAward() {
                 <span className="sr-only">(新しいタブで開きます)</span>
               </a>
             </div>
+          </div>
+
+          {/* 表彰式の写真(実際の会場の写真) */}
+          <div className="mt-10 grid gap-4 md:grid-cols-2">
+            {LP_AWARD.photos.map((photo) => (
+              <figure key={photo.src} className="overflow-hidden rounded-2xl border-2 border-[#2B2723] bg-[#2B2723]">
+                <Image
+                  src={photo.src}
+                  alt={photo.alt}
+                  width={1400}
+                  height={933}
+                  sizes="(max-width: 768px) 100vw, 448px"
+                  className="h-auto w-full"
+                />
+              </figure>
+            ))}
           </div>
         </div>
       </div>
