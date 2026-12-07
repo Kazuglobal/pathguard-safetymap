@@ -5,12 +5,39 @@
 
 import { PROTECTED_PREFIXES } from "./auth/protected-paths"
 import { BRAND } from "./brand"
+import type { Metadata } from "next"
 
 /** 公開URLの基点。本番は NEXT_PUBLIC_SITE_URL(CI で https://path-guardian.com を渡す) */
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || BRAND.siteUrl).replace(/\/+$/, "")
 
 export function absoluteUrl(path: string): string {
-  return `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`
+  return new URL(path, `${SITE_URL}/`).href
+}
+
+export const DEFAULT_SHARE_IMAGE = "/images/lp/og-share.png"
+
+export function publicPageMetadata(path: string, title: string, description: string): Metadata {
+  const shareTitle = `${title} | ${BRAND.name}`
+  return {
+    title,
+    description,
+    alternates: { canonical: path },
+    openGraph: {
+      title: shareTitle,
+      description,
+      url: path,
+      type: "website",
+      siteName: BRAND.name,
+      locale: "ja_JP",
+      images: [{ url: DEFAULT_SHARE_IMAGE, alt: BRAND.name }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: shareTitle,
+      description,
+      images: [DEFAULT_SHARE_IMAGE],
+    },
+  }
 }
 
 /** 紹介ページでねらう言葉(タイトル・説明・FAQ の見えている文に入れる) */
@@ -64,7 +91,6 @@ export const STATIC_SITEMAP_PAGES: readonly StaticSitemapPage[] = [
   { path: "/landing", changeFrequency: "daily", priority: 0.7 },
   { path: "/accidents", changeFrequency: "monthly", priority: 0.7 },
   { path: "/safety-quest", changeFrequency: "monthly", priority: 0.6 },
-  { path: "/register", changeFrequency: "yearly", priority: 0.5 },
   { path: "/contact", changeFrequency: "yearly", priority: 0.3 },
   { path: "/privacy", changeFrequency: "yearly", priority: 0.2 },
   { path: "/terms", changeFrequency: "yearly", priority: 0.2 },

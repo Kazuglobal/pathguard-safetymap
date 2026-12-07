@@ -83,6 +83,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Check application types
         run: pnpm exec tsc --noEmit --incremental false
+      - name: Verify search metadata and sitemaps
+        run: pnpm exec vitest run tests/unit/lib/seo.test.ts --maxWorkers=1
       - name: Verify request and authorization security regressions
         run: pnpm test:security
       - name: Verify analysis, uploads, previews and sharing

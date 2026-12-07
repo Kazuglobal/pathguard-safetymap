@@ -8,6 +8,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     title: '事故地点の詳細',
     description: '警察庁の交通事故オープンデータに基づく、指定地点の事故件数・時間帯・状況の詳細ページです。',
     alternates: { canonical: `/accidents/locations/${encodeURIComponent(id)}` },
+    robots: { index: false, follow: true },
   }
 }
 
