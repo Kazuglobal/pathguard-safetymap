@@ -16,6 +16,7 @@ import { X } from "lucide-react"
 import { shouldShowTutorial } from "@/lib/tutorial-storage"
 
 export const NAME_REMOVAL_NOTICE_KEY = "pg:notice:name-removal:v1"
+export const PRIVACY_NOTICE_CLOSED_EVENT = "pg:privacy-notice-closed"
 
 function hasSeenNotice(): boolean {
   try {
@@ -49,7 +50,7 @@ export function PrivacyUpdateNotice() {
     markNoticeSeen()
     setOpen(false)
     if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("pg:privacy-notice-closed"))
+      window.dispatchEvent(new Event(PRIVACY_NOTICE_CLOSED_EVENT))
     }
   }
 
