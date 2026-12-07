@@ -20,7 +20,8 @@ export function LpHero() {
             src="/images/lp/hero-spring-route.webp"
             alt=""
             fill
-            priority
+            loading="eager"
+            fetchPriority="high"
             sizes="(max-width: 768px) 100vw, 134vw"
             className="object-cover object-[70%_center] md:object-center"
           />
@@ -33,43 +34,28 @@ export function LpHero() {
 
       <div className="relative mx-auto flex min-h-[100svh] max-w-6xl flex-col justify-center px-5 pb-24 pt-28 md:flex-row md:items-center md:justify-between md:gap-12 md:px-8">
         <div className="max-w-2xl">
-          <motion.p
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, delay: 0.15, ease }}
+          <p
             className="font-lp-display mb-6 inline-flex -rotate-2 items-center gap-2 rounded-full bg-[#E8A33D] px-5 py-2 text-sm font-black tracking-wider text-[#2B2723] shadow-[4px_4px_0_rgba(0,0,0,0.35)]"
           >
             <span className="h-2 w-2 rounded-full bg-[#2FA36B]" />
             {LP_HERO.eyebrow}
-          </motion.p>
+          </p>
 
           <h1 className="font-lp-display text-[clamp(1.4rem,7.2vw,1.8rem)] font-black leading-[1.35] tracking-tight text-white md:text-[3.1rem] md:leading-[1.25] lg:text-[3.4rem]">
-            {LP_HERO.headline.map((line, i) => (
-              <motion.span
-                key={line}
-                initial={{ opacity: 0, y: 32 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.9, delay: 0.3 + i * 0.15, ease }}
-                className="block whitespace-nowrap"
-              >
+            {LP_HERO.headline.map((line) => (
+              <span key={line} className="block whitespace-nowrap">
                 {line}
-              </motion.span>
+              </span>
             ))}
           </h1>
 
-          <motion.p
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.9, delay: 0.7, ease }}
+          <p
             className="mt-6 max-w-md text-base leading-relaxed text-white/75 md:text-lg"
           >
             {LP_HERO.sub}
-          </motion.p>
+          </p>
 
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.9, delay: 0.85, ease }}
+          <div
             className="mt-9 flex flex-wrap items-center gap-4"
           >
             <Link
@@ -84,29 +70,19 @@ export function LpHero() {
             >
               {LP_HERO.ctaSecondary.label}
             </a>
-          </motion.div>
+          </div>
 
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 1, delay: 1.1 }}
-            className="mt-5 text-xs text-white/70"
-          >
-            {LP_HERO.note}
-          </motion.p>
+          <p className="mt-5 text-xs text-white/70">{LP_HERO.note}</p>
 
-          <motion.a
+          <a
             href="#award"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 1, delay: 1.2 }}
             className="mt-4 inline-flex items-center gap-2 rounded-full border border-[#E8A33D]/60 bg-[#26221E]/60 px-4 py-2 text-xs font-bold text-[#F6C46E] backdrop-blur transition-colors hover:border-[#E8A33D] hover:text-[#FFD98F]"
           >
             <Award className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
               {LP_AWARD.awardName} <span className="whitespace-nowrap">{LP_AWARD.prize} 受賞</span>
             </span>
-          </motion.a>
+          </a>
         </div>
 
         {/* 実アプリのスマホモック */}
@@ -123,7 +99,6 @@ export function LpHero() {
             <PhoneFrame
               src="/images/lp/mocks/v3/phone-map.webp"
               alt="PathGuardian の危険マップ画面(実際のアプリのスクリーンショット)"
-              priority
             />
           </motion.div>
         </motion.div>

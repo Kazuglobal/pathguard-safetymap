@@ -61,7 +61,7 @@ export function LpVideo() {
             loop
             playsInline
             controls
-            preload="metadata"
+            preload="none"
             aria-label="PathGuardianの30秒紹介動画"
           >
             <track kind="captions" srcLang="ja" label="日本語字幕" src="/videos/lp/pathguardian-intro.ja.vtt" />
