@@ -1,9 +1,9 @@
 "use client"
 
-import { useEffect, useState } from "react"
 import { SquarePlus, X } from "lucide-react"
 import { shouldShowIosInstallGuide } from "@/lib/pwa-install"
 import { IosInstallSteps } from "@/components/pwa/ios-install-steps"
+import { useNotificationPromptVisibility } from "@/hooks/use-notification-prompt-visibility"
 
 const DISMISSED_KEY = "ios_install_prompt_dismissed"
 
@@ -13,27 +13,14 @@ const DISMISSED_KEY = "ios_install_prompt_dismissed"
 // ※iOSの非standaloneでは PushManager が存在せず push state は 'unsupported' に
 //   なるので、両プロンプトが同時に出ることはない。
 export function IosInstallPrompt() {
-  const [visible, setVisible] = useState(false)
-
-  useEffect(() => {
-    if (!shouldShowIosInstallGuide()) return
-    const dismissed = localStorage.getItem(DISMISSED_KEY)
-    if (!dismissed) {
-      setVisible(true)
-    }
-  }, [])
-
-  const handleDismiss = () => {
-    localStorage.setItem(DISMISSED_KEY, "1")
-    setVisible(false)
-  }
+  const { visible, dismiss } = useNotificationPromptVisibility(DISMISSED_KEY, shouldShowIosInstallGuide())
 
   if (!visible) return null
 
   return (
     <div className="fixed bottom-20 left-4 right-4 z-50 mx-auto max-w-sm rounded-xl border bg-card p-4 shadow-lg">
       <button
-        onClick={handleDismiss}
+        onClick={dismiss}
         className="absolute right-3 top-3 rounded p-1 text-muted-foreground hover:text-foreground"
         aria-label="閉じる"
       >

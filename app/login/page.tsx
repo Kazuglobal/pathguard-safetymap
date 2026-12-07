@@ -18,7 +18,8 @@ export default async function LoginPage({
   searchParams: Promise<{ next?: string | string[]; loggedOut?: string | string[]; deleted?: string | string[] }>
 }) {
   const params = await searchParams
-  const nextPath = getSafeNextPath(params.next)
+  const explicitNextPath = getSafeNextPath(params.next, "")
+  const nextPath = explicitNextPath || "/map"
   const justLoggedOut = params.loggedOut === "1"
   // 退会(設定 > アカウントを削除)のあと
   const justDeleted = params.deleted === "1"
@@ -69,7 +70,22 @@ export default async function LoginPage({
           {justDeleted ? "アカウントを削除しました。ご利用ありがとうございました。" : "ログアウトしました"}
         </p>
       )}
-      <LoginForm nextPath={nextPath} />
+      {!justLoggedOut && !justDeleted && explicitNextPath && (
+        <p
+          role="status"
+          className="mb-4 rounded-xl border px-4 py-3 text-center text-sm font-bold"
+          style={{
+            background: tankenTokens.color.primarySoft,
+            borderColor: tankenTokens.border.soft,
+            color: tankenTokens.color.primaryStrong,
+          }}
+        >
+          {nextPath.split(/[?#]/, 1)[0] === "/map"
+            ? "地図を見るにはログインが必要です。登録せずに試すこともできます。"
+            : "このページを見るにはログインが必要です。登録せずに試すこともできます。"}
+        </p>
+      )}
+      <LoginForm nextPath={nextPath} hasExplicitNext={Boolean(explicitNextPath)} />
     </AuthShell>
   )
 }

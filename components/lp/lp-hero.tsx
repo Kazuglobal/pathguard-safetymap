@@ -70,6 +70,12 @@ export function LpHero() {
             >
               {LP_HERO.ctaSecondary.label}
             </a>
+            <Link
+              href="/landing"
+              className="text-sm font-bold text-white/85 underline underline-offset-4 transition-colors hover:text-white"
+            >
+              登録せずにアプリを見る →
+            </Link>
           </div>
 
           <p className="mt-5 text-xs text-white/70">{LP_HERO.note}</p>

@@ -1427,7 +1427,9 @@ export default function DangerReportForm({
                         ちずに ピンを たてたよ
                       </p>
                       <p className="mt-0.5 text-[12px] font-bold leading-snug" style={{ color: C.inkSoft }}>
-                        ばしょを かえたいときは「地点を変更」からね
+                        {isMobileFullscreen
+                          ? "ばしょを かえたいときは「地点を変更」からね"
+                          : "ばしょを かえたいときは ちずを クリックしてね"}
                       </p>
                     </div>
                   </PaperCard>
@@ -1821,7 +1823,9 @@ export default function DangerReportForm({
                   </div>
                   {!selectedLocation && (
                     <p className="text-[12px] font-black" style={{ color: C.danger }}>
-                      ばしょが えらばれていないよ。「地点を変更」から えらんでね。
+                      {isMobileFullscreen
+                        ? "ばしょが えらばれていないよ。「地点を変更」から えらんでね。"
+                        : "ばしょが えらばれていないよ。ちずを クリックして えらんでね。"}
                     </p>
                   )}
                 </PaperCard>

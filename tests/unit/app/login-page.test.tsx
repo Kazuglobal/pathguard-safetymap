@@ -52,6 +52,24 @@ describe("ログイン画面", () => {
     expect(screen.getByRole("status")).toHaveTextContent("ログアウトしました")
   })
 
+  it("有効な地図の戻り先があるときはログイン案内を表示する", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: null }, error: null })
+
+    await renderPage({ next: "/map?view=reports" })
+
+    expect(screen.getByRole("status")).toHaveTextContent("地図を見るにはログインが必要です")
+    expect(screen.getByTestId("login-form")).toHaveAttribute("data-next", "/map?view=reports")
+  })
+
+  it("無効な戻り先では通常のログイン画面を表示する", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: null }, error: null })
+
+    await renderPage({ next: "invalid" })
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument()
+    expect(screen.getByTestId("login-form")).toHaveAttribute("data-next", "/map")
+  })
+
   it("ロゴ・「PathGuardianとは」(紹介HPへ)・1行の紹介・「無料・インストール不要」・ルペを出す(項目1・15・32)", async () => {
     mockGetUser.mockResolvedValue({ data: { user: null }, error: { message: "Auth session missing!" } })
 

@@ -193,6 +193,7 @@ describe("LPセクションのレンダリング", () => {
     }
     expect(screen.getByText(LP_HERO.sub)).toBeVisible()
     expect(screen.getByRole("link", { name: LP_HERO.ctaPrimary.label })).toHaveAttribute("href", "/register")
+    expect(screen.getByRole("link", { name: /登録せずにアプリを見る/ })).toHaveAttribute("href", "/landing")
     expect(screen.getByText(LP_HERO.note)).toBeInTheDocument()
   })
 

@@ -113,6 +113,8 @@ export default function MapSidebar({
           size="icon"
           className="absolute -right-4 top-2 z-10 h-8 w-8 rounded-full border border-gray-200 bg-white shadow-sm"
           onClick={() => setIsCollapsed(!isCollapsed)}
+          aria-label={isCollapsed ? "報告一覧を開く" : "報告一覧を閉じる"}
+          aria-expanded={!isCollapsed}
         >
           {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
         </Button>
