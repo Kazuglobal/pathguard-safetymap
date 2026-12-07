@@ -189,8 +189,9 @@ describe("LPセクションのレンダリング", () => {
   it("LpHero が見出し・CTA・注記を表示し/registerへ誘導する", () => {
     render(<LpHero />)
     for (const line of LP_HERO.headline) {
-      expect(screen.getByText(line)).toBeInTheDocument()
+      expect(screen.getByText(line)).toBeVisible()
     }
+    expect(screen.getByText(LP_HERO.sub)).toBeVisible()
     expect(screen.getByRole("link", { name: LP_HERO.ctaPrimary.label })).toHaveAttribute("href", "/register")
     expect(screen.getByText(LP_HERO.note)).toBeInTheDocument()
   })
@@ -210,6 +211,7 @@ describe("LPセクションのレンダリング", () => {
       expect(video).not.toBeNull()
       expect(video).toHaveAttribute("src", LP_VIDEO.src)
       expect(video).toHaveAttribute("poster", LP_VIDEO.poster)
+      expect(video).toHaveAttribute("preload", "none")
       const track = container.querySelector('track[kind="captions"]')
       expect(track).toHaveAttribute("src", "/videos/lp/pathguardian-intro.ja.vtt")
       expect(observe).toHaveBeenCalledTimes(1)
@@ -238,6 +240,7 @@ describe("LPセクションのレンダリング", () => {
       const { container } = render(<LpFeatureTour />)
       const video = container.querySelector("video")
       expect(video).toHaveAttribute("src", LP_FEATURE_TOUR.src)
+      expect(video).toHaveAttribute("preload", "none")
       expect(LP_FEATURE_TOUR.src).toBe("/videos/lp/pathguardian-features-v3.mp4")
     } finally {
       vi.unstubAllGlobals()
