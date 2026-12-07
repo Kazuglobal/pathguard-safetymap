@@ -7,7 +7,7 @@ import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import type { Metadata } from "next"
 import { BRAND } from "@/lib/brand"
-import { absoluteUrl, jsonLdString } from "@/lib/seo"
+import { DEFAULT_SHARE_IMAGE, absoluteUrl, jsonLdString } from "@/lib/seo"
 
 const CATEGORY_ICONS = {
   "AlertTriangle": AlertTriangle,
@@ -28,6 +28,7 @@ export async function generateMetadata({ params }: NewsDetailPageProps): Promise
   const item = getNewsItemBySlug(slug)
   if (!item) return { title: "記事が見つかりません", robots: { index: false } }
   const path = `/school-route-news/${item.slug}`
+  const shareImage = item.thumbnailUrl || DEFAULT_SHARE_IMAGE
   return {
     title: item.title,
     description: item.excerpt,
@@ -37,11 +38,13 @@ export async function generateMetadata({ params }: NewsDetailPageProps): Promise
       title: item.title,
       description: item.excerpt,
       url: path,
+      siteName: BRAND.name,
+      locale: "ja_JP",
       type: "article",
       publishedTime: item.publishedDate,
-      images: item.thumbnailUrl ? [{ url: item.thumbnailUrl, alt: item.title }] : undefined,
+      images: [{ url: shareImage, alt: item.thumbnailUrl ? item.title : BRAND.name }],
     },
-    twitter: { card: "summary_large_image", title: item.title, description: item.excerpt },
+    twitter: { card: "summary_large_image", title: item.title, description: item.excerpt, images: [shareImage] },
   }
 }
 
@@ -60,7 +63,6 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
     headline: item.title,
     description: item.excerpt,
     datePublished: item.publishedDate,
-    dateModified: item.verifiedAt ?? item.publishedDate,
     image: item.thumbnailUrl ? [absoluteUrl(item.thumbnailUrl)] : undefined,
     mainEntityOfPage: absoluteUrl(`/school-route-news/${item.slug}`),
     inLanguage: "ja-JP",
@@ -127,7 +129,7 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
           </div>
           <div className="flex items-center gap-1 text-xs text-gray-500">
             <Clock className="w-3.5 h-3.5" />
-            {formatNewsDate(item.publishedDate)}
+            <time dateTime={item.publishedDate}>{formatNewsDate(item.publishedDate)}</time>
           </div>
         </div>
 

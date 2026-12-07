@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: "新規登録",
   description: "PathGuardian(通学路みまもりアプリ)の無料アカウント登録ページです。インストール不要で今日から使えます。",
   alternates: { canonical: "/register" },
+  robots: { index: false, follow: true },
 }
 
 export default async function RegisterPage() {

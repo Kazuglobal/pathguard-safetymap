@@ -314,6 +314,10 @@ async function runScheduledRoutes(
 const worker = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
+    if (url.hostname === 'path-guardian.com' && url.protocol === 'http:') {
+      url.protocol = 'https:'
+      return Response.redirect(url, 308)
+    }
     if (url.pathname === '/api/traffic-accidents/__health') {
       return handleTrafficAccidentsHealth(request, env)
     }
