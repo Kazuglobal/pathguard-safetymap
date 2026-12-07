@@ -66,7 +66,7 @@ export function ArticleContent({ article }: ArticleContentProps) {
           </div>
           <div className="flex items-center gap-1 text-sm text-gray-500">
             <Clock className="w-4 h-4" />
-            {formatDate(article.publishedDate)}
+            <time dateTime={article.publishedDate}>{formatDate(article.publishedDate)}</time>
           </div>
         </div>
 

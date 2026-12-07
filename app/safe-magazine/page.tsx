@@ -1,20 +1,10 @@
-import type { Metadata } from "next"
 import { BRAND } from "@/lib/brand"
+import { publicPageMetadata } from "@/lib/seo"
 
 const DESCRIPTION =
   "通学路の交通安全・防犯対策・ヒヤリハット事例・子どもと学ぶ安全習慣をわかりやすくまとめた特集記事一覧です。"
 
-export const metadata: Metadata = {
-  title: BRAND.magazine,
-  description: DESCRIPTION,
-  alternates: { canonical: "/safe-magazine" },
-  openGraph: {
-    title: `${BRAND.magazine} | ${BRAND.name}`,
-    description: DESCRIPTION,
-    url: "/safe-magazine",
-    type: "website",
-  },
-}
+export const metadata = publicPageMetadata("/safe-magazine", `通学路の交通安全・防犯特集 | ${BRAND.magazine}`, DESCRIPTION)
 
 import Link from "next/link"
 import Image from "next/image"

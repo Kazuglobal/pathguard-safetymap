@@ -162,12 +162,12 @@ describe("NavigationWrapper の管理者向けリンク", () => {
 })
 
 describe("Navigation の下部ナビ", () => {
-  it("タブレット幅(md)でも消えないよう lg 以上でだけ隠す", () => {
+  it("デスクトップナビが表示される md 幅から下部ナビを隠す", () => {
     const { container } = render(<Navigation user={user} authStatus="authenticated" onLogout={vi.fn()} />)
     const bottomNav = container.querySelector("nav.fixed.bottom-0")
 
     expect(bottomNav).not.toBeNull()
-    expect(bottomNav?.className).toContain("lg:hidden")
-    expect(bottomNav?.className).not.toContain("md:hidden")
+    expect(bottomNav).toHaveClass("md:hidden")
+    expect(container.querySelector(".hidden.md\\:flex")).toBeInTheDocument()
   })
 })

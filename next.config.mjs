@@ -176,6 +176,21 @@ const nextConfig = {
     },
   },
 
+  redirects() {
+    return [
+      {
+        source: '/safe-magazine/articles/nagara-mimamori-guide',
+        destination: '/safe-magazine/nagara-mimamori-guide',
+        permanent: true,
+      },
+      {
+        source: '/safe-magazine/articles/suspicious-person-statistics',
+        destination: '/safe-magazine/suspicious-person-statistics',
+        permanent: true,
+      },
+    ]
+  },
+
   // セキュリティヘッダー
   async headers() {
     return [

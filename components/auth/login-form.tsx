@@ -128,7 +128,7 @@ export default function LoginForm({
         description: PRODUCT_FACTS.demo.shared,
       })
 
-      router.replace(hasExplicitNext ? nextPath : nextPath === "/map" ? "/landing" : nextPath)
+      router.replace(!hasExplicitNext && nextPath === "/map" ? "/landing" : nextPath)
     } catch (error) {
       showError(error, "デモユーザーでログインできませんでした。時間をおいて、もう一度お試しください。")
     } finally {

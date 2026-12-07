@@ -6,8 +6,9 @@ import { getMaintenanceMode } from '@/lib/maintenance'
 import { BRAND } from '@/lib/brand'
 import { GoogleAnalytics } from '@/components/analytics/google-analytics'
 import { GA_MEASUREMENT_ID } from '@/lib/google-analytics'
+import { DEFAULT_SHARE_IMAGE, SITE_URL } from '@/lib/seo'
 
-const metadataBase = new URL(process.env.NEXT_PUBLIC_SITE_URL || BRAND.siteUrl)
+const metadataBase = new URL(SITE_URL)
 const googleSiteVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim() || undefined
 
 // 各ページはページ名だけを書く(例: "マイページ" → 「マイページ | PathGuardian」)。UIUX改装 項目1・3
@@ -20,7 +21,7 @@ export const metadata: Metadata = {
   authors: [{ name: BRAND.name }],
   creator: BRAND.name,
   publisher: BRAND.name,
-  robots: "index, follow",
+  robots: { index: true, follow: true, "max-image-preview": "large" },
   // Google Search Console の所有権の確認(HTML タグ方式)。値がないときは出さない
   ...(googleSiteVerification ? { verification: { google: googleSiteVerification } } : {}),
   openGraph: {
@@ -29,13 +30,13 @@ export const metadata: Metadata = {
     siteName: BRAND.name,
     title: BRAND.defaultTitle,
     description: BRAND.description,
-    images: [{ url: "/images/lp/og-share.png", alt: BRAND.defaultTitle }],
+    images: [{ url: DEFAULT_SHARE_IMAGE, alt: BRAND.defaultTitle }],
   },
   twitter: {
     card: "summary_large_image",
     title: BRAND.defaultTitle,
     description: BRAND.description,
-    images: ["/images/lp/og-share.png"],
+    images: [DEFAULT_SHARE_IMAGE],
   },
   // iOSホーム画面追加時の表示名・ステータスバー(app/manifest.ts と対で使う)
   appleWebApp: {

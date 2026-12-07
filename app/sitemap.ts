@@ -21,13 +21,15 @@ function latestDate(dates: Array<Date | undefined>): Date | undefined {
 export default function sitemap(): MetadataRoute.Sitemap {
   const news: MetadataRoute.Sitemap = getAllNewsItems().map((item) => ({
     url: absoluteUrl(`/school-route-news/${item.slug}`),
-    lastModified: toDate(item.verifiedAt ?? item.publishedDate),
+    lastModified: toDate(item.publishedDate),
+    images: item.thumbnailUrl ? [absoluteUrl(item.thumbnailUrl)] : undefined,
     changeFrequency: "monthly",
     priority: 0.6,
   }))
   const magazine: MetadataRoute.Sitemap = getAllArticles().map((article) => ({
     url: absoluteUrl(`/safe-magazine/${article.slug}`),
     lastModified: toDate(article.publishedDate),
+    images: article.thumbnailUrl ? [absoluteUrl(article.thumbnailUrl)] : undefined,
     changeFrequency: "monthly",
     priority: 0.6,
   }))

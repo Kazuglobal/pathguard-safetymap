@@ -8,6 +8,7 @@ import type { RankedLocation, RankingsResponse } from '@/lib/accidents/query'
 import SourceNotices from './source-notices'
 import DataCredit from './data-credit'
 import { BrandLogo } from '@/components/brand/brand-logo'
+import { AccidentExplorerIntro } from './explorer-intro'
 const AccidentMap = dynamic(() => import('./map'), { ssr: false })
 const control = 'min-h-11 rounded-xl border border-border bg-card px-3 text-base focus-visible:outline focus-visible:outline-2 focus-visible:outline-forest-strong'
 interface Area { code: string; name: string }
@@ -61,8 +62,7 @@ export default function AccidentExplorer() {
   return <main className="min-h-screen bg-paper text-ink px-4 py-6 sm:px-8">
     <div className="mx-auto max-w-6xl">
       <header className="mb-2 flex items-center justify-between"><Link href="/landing" aria-label="PathGuardian のホーム" className="flex min-h-11 items-center gap-2"><BrandLogo size="md" /></Link><button className="min-h-11 px-3 text-forest-strong" aria-label="地図へ切り替え" onClick={()=>change({view:'map'})}><Map/></button></header>
-      <h1 className="text-2xl font-bold sm:text-3xl">あなたの街の事故を調べる</h1>
-      <p className="mt-2 mb-4 leading-6">地域や移動の種類を選んで、<br className="sm:hidden"/>事故の多い場所を確認できます。</p>
+      <AccidentExplorerIntro />
       <section aria-label="検索条件" className="max-w-xl space-y-3">
         <details className="rounded-xl border border-border bg-card"><summary className="flex min-h-16 cursor-pointer items-center gap-3 px-4 py-2"><MapPin className="shrink-0"/><span className="flex-1"><span className="block text-sm">地域を選ぶ</span><span className="block font-semibold">{regionLabel}</span></span><ChevronDown className="shrink-0"/></summary><div className="flex gap-2 border-t border-border p-3">
           <label className="flex-1"><span className="sr-only">都道府県</span><select value={prefecture} className={`${control} w-full`} onChange={e=>change({prefecture:e.target.value,municipality:''})}><option value="">全国</option>{prefectures.map(a=><option key={a.code} value={a.code}>{a.name}</option>)}</select></label>

@@ -1,20 +1,16 @@
 import type { Metadata } from "next"
-import { SITE_URL as SEO_SITE_URL, jsonLdString } from "@/lib/seo"
+import { DEFAULT_SHARE_IMAGE, absoluteUrl, jsonLdString } from "@/lib/seo"
 import { notFound } from "next/navigation"
+import { BRAND } from "@/lib/brand"
 
 import { getArticleBySlug } from "@/lib/safe-magazine"
 import {
   generateSEOTitle,
   generateMetaDescription,
   extractKeywords,
-  generateArticleSchema,
-  generateFAQSchema,
-  generateHowToSchema
+  generateArticleSchema
 } from "@/lib/seo-generator"
 import { ArticleContent } from "./ArticleContent"
-
-// 環境変数がないときも本番のドメインにする(以前は example.com になり、正規URLが誤る恐れがあった)
-const SITE_URL = SEO_SITE_URL
 
 interface PageProps {
   params: Promise<{
@@ -38,10 +34,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const title = generateSEOTitle(article)
   const description = generateMetaDescription(article)
   const keywords = extractKeywords(article)
-  const articleUrl = `${SITE_URL}/safe-magazine/${slug}`
-  const imageUrl = article.thumbnailUrl
-    ? `${SITE_URL}${article.thumbnailUrl}`
-    : `${SITE_URL}/images/safe-magazine/default-thumbnail.png`
+  const articleUrl = absoluteUrl(`/safe-magazine/${article.slug}`)
+  const imageUrl = absoluteUrl(article.thumbnailUrl || DEFAULT_SHARE_IMAGE)
 
   return {
     title,
@@ -52,13 +46,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       title,
       description,
       url: articleUrl,
-      siteName: "PathGuardian",
+      siteName: BRAND.name,
       images: [
         {
           url: imageUrl,
-          width: 1200,
-          height: 630,
-          alt: article.title
+          alt: article.thumbnailUrl ? article.title : BRAND.name
         }
       ],
       locale: "ja_JP",
@@ -99,13 +91,7 @@ export default async function ArticleDetailPage({ params }: PageProps) {
   }
 
   // 構造化データを生成
-  const articleSchema = generateArticleSchema(article)
-  const faqSchema = generateFAQSchema(article)
-  const howToSchema = generateHowToSchema(article)
-
-  const structuredData: object[] = [articleSchema]
-  if (faqSchema) structuredData.push(faqSchema)
-  if (howToSchema) structuredData.push(howToSchema)
+  const structuredData = generateArticleSchema(article)
 
   return (
     <>
