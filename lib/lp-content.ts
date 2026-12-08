@@ -62,6 +62,7 @@ export const LP_PROBLEM = {
  * 賞の名前は「LINEスクール特別賞」(依頼者の指定表記)。
  */
 export const LP_AWARD = {
+  articlePath: "/lp/japan-ax-award-2026",
   eyebrow: "AWARD",
   awardName: "JAPAN AX Player AWARD 2026",
   prize: "LINEスクール特別賞",

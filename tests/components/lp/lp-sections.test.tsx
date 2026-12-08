@@ -14,7 +14,7 @@ import { LpTrust } from "@/components/lp/lp-trust"
 import { LpCtaFooter } from "@/components/lp/lp-cta-footer"
 import { LpHeader } from "@/components/lp/lp-header"
 import { LpSpotlight } from "@/components/lp/lp-spotlight"
-import { LpAward } from "@/components/lp/lp-award"
+import JapanAxAwardPage from "@/app/lp/japan-ax-award-2026/page"
 import { AuthContextProvider } from "@/components/providers/auth-context"
 import {
   LP_AWARD,
@@ -130,9 +130,11 @@ describe("LPセクションのレンダリング", () => {
     expect(screen.getByTestId("lupe")).toBeInTheDocument()
   })
 
-  it("LpAward が受賞(JAPAN AX Player AWARD 2026 LINEスクール特別賞)と表彰式の日・会場・主催を出す", () => {
-    render(<LpAward />)
-    expect(screen.getByRole("heading", { level: 2, name: /JAPAN AX Player AWARD 2026.*LINEスクール特別賞/ })).toBeInTheDocument()
+  it("受賞記事ページに本文・表彰式の詳細・写真を表示する", () => {
+    render(<JapanAxAwardPage />)
+    expect(screen.getByRole("heading", { level: 1, name: /JAPAN AX Player AWARD 2026.*LINEスクール特別賞/ })).toBeInTheDocument()
+    expect(screen.getByText(LP_AWARD.body)).toBeVisible()
+    expect(screen.getByRole("link", { name: "PathGuardianの紹介ページに戻る" })).toHaveAttribute("href", "/lp")
     expect(screen.getByText(LP_AWARD.dateLabel)).toHaveAttribute("datetime", "2026-11-29")
     expect(screen.getByText(/港区立産業振興センター/)).toBeInTheDocument()
     expect(screen.getByText("一般社団法人 日本DX地域創生応援団")).toBeInTheDocument()
@@ -195,6 +197,7 @@ describe("LPセクションのレンダリング", () => {
     expect(screen.getByRole("link", { name: LP_HERO.ctaPrimary.label })).toHaveAttribute("href", "/register")
     expect(screen.getByRole("link", { name: /登録せずにアプリを見る/ })).toHaveAttribute("href", "/landing")
     expect(screen.getByText(LP_HERO.note)).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /LINEスクール特別賞 受賞.*記事を読む/ })).toHaveAttribute("href", "/lp/japan-ax-award-2026")
   })
 
   it("LpVideo が動画・ポスター・日本語字幕トラックを配線し、IntersectionObserverを解放する", () => {

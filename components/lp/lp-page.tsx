@@ -3,7 +3,6 @@
 import { useRef } from "react"
 import { LpHeader } from "@/components/lp/lp-header"
 import { LpHero } from "@/components/lp/lp-hero"
-import { LpAward } from "@/components/lp/lp-award"
 import { LpMarquee } from "@/components/lp/lp-marquee"
 import { LpProblem } from "@/components/lp/lp-problem"
 import { LpPhotoAi } from "@/components/lp/lp-photo-ai"
@@ -27,7 +26,6 @@ export function LpPage() {
       <LpHeader />
       <LpHero />
       <LpMarquee />
-      <LpAward />
       <LpProblem />
       <LpPhotoAi />
       <LpFeatures />

@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next"
+import { LP_AWARD } from "@/lib/lp-content"
 import { getAllArticles } from "@/lib/safe-magazine"
 import { getAllNewsItems } from "@/lib/school-route-news"
 import { STATIC_SITEMAP_PAGES, absoluteUrl } from "@/lib/seo"
@@ -50,5 +51,5 @@ export default function sitemap(): MetadataRoute.Sitemap {
     changeFrequency: page.changeFrequency,
     priority: page.priority,
   }))
-  return [...pages, ...news, ...magazine]
+  return [...pages, { url: absoluteUrl(LP_AWARD.articlePath) }, ...news, ...magazine]
 }
