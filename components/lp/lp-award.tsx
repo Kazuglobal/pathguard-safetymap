@@ -1,16 +1,12 @@
-"use client"
-
 import Image from "next/image"
 import { Award, ExternalLink } from "lucide-react"
 import { LP_AWARD } from "@/lib/lp-content"
 
-/** 受賞のお知らせ(JAPAN AX Player AWARD 2026 LINEスクール特別賞)。ヒーローのすぐ下で信頼の裏付けとして見せる */
 export function LpAward() {
   return (
-    <section id="award" aria-labelledby="lp-award-heading" className="bg-[#F3EFE4] py-20 md:py-28">
+    <article aria-labelledby="lp-award-heading">
       <div className="mx-auto max-w-5xl px-5 md:px-8">
         <div
-          data-reveal
           className="relative -rotate-[0.6deg] rounded-[2rem] border-2 border-[#2B2723] bg-white p-8 shadow-[8px_8px_0_#2B2723] md:p-12"
         >
           <div className="flex flex-col gap-8 md:flex-row md:items-center md:gap-12">
@@ -24,7 +20,7 @@ export function LpAward() {
 
             <div className="min-w-0">
               <p className="mb-3 text-sm font-semibold tracking-[0.2em] text-[#C2410C]">{LP_AWARD.eyebrow}</p>
-              <h2
+              <h1
                 id="lp-award-heading"
                 className="font-lp-display text-2xl font-black leading-snug text-[#2B2723] md:text-[2.1rem] md:leading-[1.4]"
               >
@@ -33,7 +29,7 @@ export function LpAward() {
                     {line}
                   </span>
                 ))}
-              </h2>
+              </h1>
               <p className="mt-5 text-sm leading-relaxed text-[#2B2723]/80 md:text-base">{LP_AWARD.body}</p>
 
               <dl className="mt-6 grid gap-x-6 gap-y-2 text-sm text-[#2B2723]/80 sm:grid-cols-[auto_1fr]">
@@ -81,6 +77,6 @@ export function LpAward() {
           </div>
         </div>
       </div>
-    </section>
+    </article>
   )
 }
