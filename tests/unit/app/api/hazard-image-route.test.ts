@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -29,7 +30,7 @@ vi.mock('@/lib/db/repos/hazard.repo', () => ({
   upsertCachedHazardImage: mocks.upsertCached,
 }))
 vi.mock('@/lib/gemini-image', () => ({
-  FORCED_GEMINI_IMAGE_MODEL: 'gemini-3.1-flash-lite-image',
+  FORCED_GEMINI_IMAGE_MODEL: 'gemini-nano-banana-3',
   generateImageWithGeminiWithModel: mocks.generateImage,
 }))
 vi.mock('@/lib/upstash-rate-limiter', () => ({
@@ -99,7 +100,7 @@ describe('hazard image D1 + Images + R2 route', () => {
     mocks.rateLimit.mockResolvedValue({ success: true })
     mocks.generateImage.mockResolvedValue({
       images: [{ dataUrl: 'data:image/png;base64,AAAA', mimeType: 'image/png' }],
-      model: 'gemini-3.1-flash-lite-image',
+      model: 'gemini-nano-banana-3',
     })
     mocks.imageInfo.mockResolvedValue({ format: 'image/png' })
     mocks.imageOutput.mockResolvedValue({
@@ -180,14 +181,17 @@ describe('hazard image D1 + Images + R2 route', () => {
   })
 
   it('re-encodes a cache miss into WebP, stores R2, and upserts D1', async () => {
-    mocks.getCached.mockResolvedValue(null)
+    const oldSignature = createHash('md5').update('hazard prompt').digest('hex')
+    mocks.getCached.mockImplementationOnce(async (_actor, key) =>
+      key.promptSignature === oldSignature ? { objectKey: 'legacy.webp' } : null,
+    )
     const { POST } = await import('@/app/api/hazard/image/route')
     const response = await POST(legacyRequest())
     const body = await response.json()
     expect(response.status).toBe(200)
     expect(body.cached).toBe(false)
     expect(mocks.rateLimit).toHaveBeenCalledWith('hazard-image:user-1')
-    expect(mocks.generateImage).toHaveBeenCalledWith({ prompt: 'hazard prompt', model: 'gemini-3.1-flash-lite-image' })
+    expect(mocks.generateImage).toHaveBeenCalledWith({ prompt: 'hazard prompt', model: 'gemini-nano-banana-3' })
     expect(mocks.imageInfo).toHaveBeenCalledTimes(1)
     expect(mocks.r2Put).toHaveBeenCalledWith(
       expect.stringMatching(/^hazard-simulations\/flood-3-riverside-flooded-road-[a-f0-9]+\.webp$/),

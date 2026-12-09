@@ -51,8 +51,7 @@ vi.mock("@/lib/supabase-server", () => ({
 
 vi.mock("@/lib/gemini-image", () => ({
   generateImageWithGeminiWithModel: mocks.mockGenerateImage,
-  FORCED_GEMINI_IMAGE_MODEL: "gemini-3.1-flash-lite-image",
-  REPORT_IMAGE_MODEL: "gemini-nano-banana-3",
+  FORCED_GEMINI_IMAGE_MODEL: "gemini-nano-banana-3",
 }))
 
 vi.mock("@/lib/openai-image", () => ({
@@ -754,7 +753,7 @@ describe("app/api/gemini/generate-image route", () => {
     clearTimeoutSpy.mockRestore()
   })
 
-  it("always uses gemini-3.1-flash-lite-image when generationMode is omitted", async () => {
+  it("uses Nano Banana 3 for standalone image generation when generationMode is omitted", async () => {
     const { POST } = await loadRoute()
     const form = new FormData()
     form.append("prompt", "test prompt")
@@ -766,7 +765,7 @@ describe("app/api/gemini/generate-image route", () => {
 
     expect(res.status).toBe(200)
     expect(mocks.mockGenerateImage).toHaveBeenCalledWith(
-      expect.objectContaining({ model: "gemini-3.1-flash-lite-image" }),
+      expect.objectContaining({ model: "gemini-nano-banana-3" }),
     )
   })
 

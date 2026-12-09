@@ -16,8 +16,7 @@ export type GenerateImageResult = {
 
 const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta"
 import { getSanitizedGeminiApiKey } from "./gemini-util"
-export const FORCED_GEMINI_IMAGE_MODEL = "gemini-3.1-flash-lite-image"
-export const REPORT_IMAGE_MODEL = "gemini-nano-banana-3"
+export const FORCED_GEMINI_IMAGE_MODEL = "gemini-nano-banana-3"
 
 // Security: Allowed domains for file downloads (SSRF protection)
 const ALLOWED_DOWNLOAD_HOSTS = [
@@ -122,13 +121,11 @@ export function getImageModel(): string {
 }
 
 function buildGenerateContentRequestBody({
-  model,
   promptText,
   imageBase64,
   imageMimeType,
   imageOnly,
 }: {
-  model: string
   promptText: string
   imageBase64?: string
   imageMimeType?: string | null
@@ -151,7 +148,7 @@ function buildGenerateContentRequestBody({
       temperature: 0.4,
       topP: 0.9,
       responseModalities: imageOnly ? ["IMAGE"] : ["IMAGE", "TEXT"],
-      ...(model === REPORT_IMAGE_MODEL && { imageConfig: { imageSize: "1K" } }),
+      imageConfig: { imageSize: "1K" },
     },
   }
 }
@@ -343,7 +340,6 @@ export async function generateImageWithGeminiWithModel({
   prompt,
   imageBase64,
   imageMimeType,
-  model: requestedModel,
 }: GenerateImageParams): Promise<GenerateImageResult> {
   const apiKey = getSanitizedGeminiApiKey()
 
@@ -357,8 +353,7 @@ export async function generateImageWithGeminiWithModel({
     }
   }
 
-  const primaryModel = requestedModel === REPORT_IMAGE_MODEL ? REPORT_IMAGE_MODEL : getImageModel()
-  const modelsToTry = [primaryModel]
+  const modelsToTry = [getImageModel()]
 
   const text = prompt || "Create an image using the provided reference."
   let lastError: Error | null = null
@@ -422,7 +417,6 @@ export async function generateImageWithGeminiWithModel({
         const callTimeoutMs = getCallTimeoutMs(model)
         lastGenerateTimeoutMs = callTimeoutMs
         const requestBody = buildGenerateContentRequestBody({
-          model,
           promptText: text,
           imageBase64,
           imageMimeType: safeMimeType,

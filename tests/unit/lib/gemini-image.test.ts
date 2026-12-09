@@ -57,7 +57,7 @@ describe("generateImageWithGeminiWithModel input image validation", () => {
     process.env.GOOGLE_API_KEY = originalKey
   })
 
-  it("requests a 1K report photo from Nano Banana 3 and returns only the final image", async () => {
+  it("requests a 1K image from Nano Banana 3 by default and returns only the final image", async () => {
     const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue(Response.json({
       candidates: [{ content: { parts: [
         { thought: true, inlineData: { mimeType: "image/png", data: "ZHJhZnQ=" } },
@@ -65,7 +65,6 @@ describe("generateImageWithGeminiWithModel input image validation", () => {
       ] } }],
     }))
     const result = await generateImageWithGeminiWithModel({
-      model: "gemini-nano-banana-3",
       imageBase64: VALID_PNG_BASE64,
       imageMimeType: "image/png",
       prompt: "Show the same street after heavy rain.",

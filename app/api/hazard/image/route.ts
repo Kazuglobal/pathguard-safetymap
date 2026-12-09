@@ -47,7 +47,7 @@ interface MediaBucket {
 }
 
 function createPromptSignature(prompt: string): string {
-  return createHash("md5").update(prompt).digest("hex")
+  return createHash("md5").update(JSON.stringify([MODEL_NAME, prompt])).digest("hex")
 }
 
 type ResolvedHazardImageRequest = {
