@@ -19,8 +19,11 @@
  *    自動生成フロー(viz 1回 + シミュレーション最大4回)と
  *    lib/disaster-image-verification.ts(是正再生成は最大1回)より。
  *  - 現行ベースライン: lib/gemini-image.ts の FORCED_GEMINI_IMAGE_MODEL
- *    = gemini-3.1-flash-lite-image、lib/api-cost-calculator.ts より $0.0336/枚。
+ *    = gemini-nano-banana-3、lib/api-cost-calculator.ts より $0.0336/枚。
  */
+
+import { FORCED_GEMINI_IMAGE_MODEL } from "../lib/gemini-image"
+import { estimateImageGenerationCost } from "../lib/api-cost-calculator"
 
 // ---------------------------------------------------------------------------
 // 料金(USD / 1M トークン) — OpenAI 公表値
@@ -51,7 +54,7 @@ const OUTPUT_TOKENS_BY_QUALITY: Record<string, number | null> = {
 }
 
 /** 現行の Gemini 画像生成の実効単価(lib/api-cost-calculator.ts と同値) */
-const GEMINI_LITE_COST_PER_IMAGE_USD = 0.0336
+const GEMINI_COST_PER_IMAGE_USD = estimateImageGenerationCost(FORCED_GEMINI_IMAGE_MODEL)
 
 // ---------------------------------------------------------------------------
 // 可変パラメータ(CLI で上書き可能)
@@ -123,7 +126,7 @@ console.log(`テキスト入力トークン/枚  : ${PARAMS.textInputTokens.toLo
 console.log(`生成回数/報告            : ${PARAMS.generationsPerReport} (--gen-per-report)`)
 console.log(`是正再生成の発生率        : ${(PARAMS.regenerationRate * 100).toFixed(0)}% (--regen)`)
 console.log(`実効生成回数/報告        : ${effectiveGenerationsPerReport.toFixed(2)} 枚`)
-console.log(`現行ベースライン単価      : ${usd(GEMINI_LITE_COST_PER_IMAGE_USD)}/枚 (gemini-3.1-flash-lite-image)`)
+console.log(`現行ベースライン単価      : ${usd(GEMINI_COST_PER_IMAGE_USD)}/枚 (${FORCED_GEMINI_IMAGE_MODEL})`)
 
 // --- 1枚あたり -------------------------------------------------------------
 
@@ -144,7 +147,7 @@ for (const [quality, outTokens] of Object.entries(OUTPUT_TOKENS_BY_QUALITY)) {
   const txtInCost = (PARAMS.textInputTokens * PRICE_PER_MILLION.textInput) / 1_000_000
   const total = outCost + imgInCost + txtInCost
   perImage[quality] = total
-  const ratio = total / GEMINI_LITE_COST_PER_IMAGE_USD
+  const ratio = total / GEMINI_COST_PER_IMAGE_USD
   console.log(
     `${pad(quality, 10)}${padL(outTokens.toLocaleString(), 10)}${padL(usd(outCost), 10)}${padL(usd(imgInCost), 12)}${padL(usd(txtInCost), 12)}${padL(usd(total), 11)}${padL(`${ratio.toFixed(1)}x`, 10)}`,
   )
@@ -157,7 +160,7 @@ console.log(`(viz 1枚 + シミュレーション ${PARAMS.generationsPerReport 
 console.log(`${pad('品質', 10)}${padL('1件あたり$', 14)}${padL('現行比', 10)}${padL('差額$', 12)}`)
 console.log('-'.repeat(78))
 
-const geminiPerReport = GEMINI_LITE_COST_PER_IMAGE_USD * effectiveGenerationsPerReport
+const geminiPerReport = GEMINI_COST_PER_IMAGE_USD * effectiveGenerationsPerReport
 console.log(`${pad('現行(Gemini)', 10)}${padL(usd(geminiPerReport), 14)}${padL('1.0x', 10)}${padL('—', 12)}`)
 
 const perReport: Record<string, number> = {}
@@ -228,7 +231,7 @@ console.log('-'.repeat(78))
 
 const vizPerReport = 1 * (1 + PARAMS.regenerationRate)
 const simPerReport = (PARAMS.generationsPerReport - 1) * (1 + PARAMS.regenerationRate)
-const simCost = GEMINI_LITE_COST_PER_IMAGE_USD * simPerReport
+const simCost = GEMINI_COST_PER_IMAGE_USD * simPerReport
 
 for (const quality of ['low', 'medium', 'high']) {
   const vizCost = perImage[quality] * vizPerReport
@@ -246,7 +249,7 @@ console.log('→ viz だけ high にしても、全枚数 medium とほぼ同額
 section('6) 付随する論点')
 const batchPromptCount = 24
 console.log(`一括生成(24プロンプト)1回の追加コスト:`)
-console.log(`  現行Gemini : ${usd2(GEMINI_LITE_COST_PER_IMAGE_USD * batchPromptCount)}`)
+console.log(`  現行Gemini : ${usd2(GEMINI_COST_PER_IMAGE_USD * batchPromptCount)}`)
 for (const q of ['low', 'medium', 'high']) {
   console.log(`  2.5 ${pad(q, 7)}: ${usd2(perImage[q] * batchPromptCount)}`)
 }
