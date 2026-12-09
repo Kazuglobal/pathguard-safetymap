@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { generateImageWithGeminiWithModel, FORCED_GEMINI_IMAGE_MODEL } from "@/lib/gemini-image"
+import { generateImageWithGeminiWithModel, FORCED_GEMINI_IMAGE_MODEL, REPORT_IMAGE_MODEL } from "@/lib/gemini-image"
 import { generateImageWithOpenAIWithModel, FORCED_OPENAI_IMAGE_MODEL } from "@/lib/openai-image"
 import { verifyOrRegenerateImages } from "@/lib/disaster-image-verification"
 import { SCENE_PRESERVATION_GUARD_SUFFIX } from "@/lib/disaster-image-prompt-fallbacks"
@@ -37,7 +37,6 @@ export const runtime = "nodejs"
 export const maxDuration = 180
 
 const ROUTE_TIMEOUT_MS = 175_000 // maxDuration(180s) - 5s buffer
-const FORCED_IMAGE_MODEL = FORCED_GEMINI_IMAGE_MODEL
 const VERIFICATION_MODEL_FOR_COST = "gemini-2.5-flash"
 const ESTIMATED_VERIFICATION_INPUT_TOKENS = 1400
 const ESTIMATED_VERIFICATION_OUTPUT_TOKENS = 120
@@ -103,7 +102,7 @@ function requestsInundationDepiction(prompt: string): boolean {
 }
 
 export async function POST(req: NextRequest) {
-  let modelName = FORCED_IMAGE_MODEL
+  let modelName: string = FORCED_GEMINI_IMAGE_MODEL
   let apiProvider: "gemini" | "openai" = "gemini"
   let apiRequestCount = 0
   let estimatedCostUsd = 0
@@ -136,6 +135,10 @@ export async function POST(req: NextRequest) {
     const promptRaw = form.get("prompt")
     let prompt = typeof promptRaw === "string" ? promptRaw.trim() : ""
     const generationMode = (form.get("generationMode") as string) || undefined
+    const imageModel = generationMode === "standard" || generationMode === "disaster"
+      ? REPORT_IMAGE_MODEL
+      : FORCED_GEMINI_IMAGE_MODEL
+    modelName = imageModel
     // 日本語テキスト入り素材(教材ラベル・図解・ポスター等)だけ GPT Image 2 で生成する明示フラグ。
     // プロンプト内容からの自動判定はしない(災害画像は「余計な文字禁止」ガードと矛盾するため誤ルーティングが危険)。
     const textInImage = form.get("textInImage") === "true"
@@ -293,7 +296,7 @@ export async function POST(req: NextRequest) {
         prompt: correctiveSuffix ? [basePrompt, correctiveSuffix].filter(Boolean).join("\n\n") : basePrompt,
         imageBase64,
         imageMimeType,
-        model: FORCED_IMAGE_MODEL,
+        model: imageModel,
       })
       modelName = result.model
       return result

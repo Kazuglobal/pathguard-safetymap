@@ -128,8 +128,8 @@ describe('api-cost-calculator', () => {
       expect(estimateImageGenerationCost('gemini-2.5-flash-image', -2)).toBe(0)
     })
 
-    it('returns the Nano Banana 2 Lite per-image price', () => {
-      const cost = estimateImageGenerationCost('gemini-3.1-flash-lite-image')
+    it.each(['gemini-3.1-flash-lite-image', 'gemini-nano-banana-3'])('returns the 1K image price for %s', (model) => {
+      const cost = estimateImageGenerationCost(model)
       expect(cost).toBeCloseTo(0.0336, 6)
     })
   })
