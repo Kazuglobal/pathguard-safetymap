@@ -17,6 +17,7 @@ export type GenerateImageResult = {
 const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta"
 import { getSanitizedGeminiApiKey } from "./gemini-util"
 export const FORCED_GEMINI_IMAGE_MODEL = "gemini-3.1-flash-lite-image"
+export const REPORT_IMAGE_MODEL = "gemini-nano-banana-3"
 
 // Security: Allowed domains for file downloads (SSRF protection)
 const ALLOWED_DOWNLOAD_HOSTS = [
@@ -121,11 +122,13 @@ export function getImageModel(): string {
 }
 
 function buildGenerateContentRequestBody({
+  model,
   promptText,
   imageBase64,
   imageMimeType,
   imageOnly,
 }: {
+  model: string
   promptText: string
   imageBase64?: string
   imageMimeType?: string | null
@@ -148,6 +151,7 @@ function buildGenerateContentRequestBody({
       temperature: 0.4,
       topP: 0.9,
       responseModalities: imageOnly ? ["IMAGE"] : ["IMAGE", "TEXT"],
+      ...(model === REPORT_IMAGE_MODEL && { imageConfig: { imageSize: "1K" } }),
     },
   }
 }
@@ -264,7 +268,7 @@ async function extractImagesFromAny(data: any, apiKey: string): Promise<Generate
   }
 
   const visit = (node: any) => {
-    if (!node || typeof node !== 'object') return
+    if (!node || typeof node !== 'object' || node.thought === true) return
 
     // Imagen format: imageBytes or bytesBase64Encoded
     if (typeof node.imageBytes === 'string' && node.imageBytes.length > 100) {
@@ -339,7 +343,7 @@ export async function generateImageWithGeminiWithModel({
   prompt,
   imageBase64,
   imageMimeType,
-  model: _model,
+  model: requestedModel,
 }: GenerateImageParams): Promise<GenerateImageResult> {
   const apiKey = getSanitizedGeminiApiKey()
 
@@ -353,8 +357,7 @@ export async function generateImageWithGeminiWithModel({
     }
   }
 
-  // Product requirement: always use the forced Gemini image model (see FORCED_GEMINI_IMAGE_MODEL).
-  const primaryModel = getImageModel()
+  const primaryModel = requestedModel === REPORT_IMAGE_MODEL ? REPORT_IMAGE_MODEL : getImageModel()
   const modelsToTry = [primaryModel]
 
   const text = prompt || "Create an image using the provided reference."
@@ -419,6 +422,7 @@ export async function generateImageWithGeminiWithModel({
         const callTimeoutMs = getCallTimeoutMs(model)
         lastGenerateTimeoutMs = callTimeoutMs
         const requestBody = buildGenerateContentRequestBody({
+          model,
           promptText: text,
           imageBase64,
           imageMimeType: safeMimeType,

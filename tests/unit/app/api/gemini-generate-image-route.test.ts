@@ -52,6 +52,7 @@ vi.mock("@/lib/supabase-server", () => ({
 vi.mock("@/lib/gemini-image", () => ({
   generateImageWithGeminiWithModel: mocks.mockGenerateImage,
   FORCED_GEMINI_IMAGE_MODEL: "gemini-3.1-flash-lite-image",
+  REPORT_IMAGE_MODEL: "gemini-nano-banana-3",
 }))
 
 vi.mock("@/lib/openai-image", () => ({
@@ -152,10 +153,10 @@ describe("app/api/gemini/generate-image route", () => {
     mocks.mockFetchNearbyAccidentStats.mockResolvedValue(null)
     mocks.mockBuildAccidentPromptContext.mockReturnValue(null)
     mocks.mockGetPromptById.mockReturnValue(undefined)
-    mocks.mockGenerateImage.mockResolvedValue({
+    mocks.mockGenerateImage.mockImplementation(async ({ model }) => ({
       images: [],
-      model: "gemini-3.1-flash-lite-image",
-    })
+      model,
+    }))
     mocks.mockGenerateImageWithOpenAI.mockResolvedValue({
       images: [{ mimeType: "image/png", dataUrl: "data:image/png;base64,yyyy" }],
       model: "gpt-image-2",
@@ -274,13 +275,13 @@ describe("app/api/gemini/generate-image route", () => {
     expect(body.error).not.toContain("OPENAI_API_KEY")
   })
 
-  it("always uses gemini-3.1-flash-lite-image when generationMode is standard", async () => {
+  it("uses Nano Banana 3 for standard report photos", async () => {
     const { POST } = await loadRoute()
     const res = await POST(buildMultipartRequest("standard") as any)
 
     expect(res.status).toBe(200)
     expect(mocks.mockGenerateImage).toHaveBeenCalledWith(
-      expect.objectContaining({ model: "gemini-3.1-flash-lite-image" }),
+      expect.objectContaining({ model: "gemini-nano-banana-3" }),
     )
   })
 
@@ -707,7 +708,7 @@ describe("app/api/gemini/generate-image route", () => {
     expect(mocks.mockLogApiUsage).toHaveBeenCalledWith(
       expect.objectContaining({
         api_provider: "gemini",
-        model_name: "gemini-3.1-flash-lite-image",
+        model_name: "gemini-nano-banana-3",
         success: true,
       }),
     )
@@ -716,13 +717,13 @@ describe("app/api/gemini/generate-image route", () => {
     expect(loggedEntry.output_tokens).toBeUndefined()
   })
 
-  it("always uses gemini-3.1-flash-lite-image when generationMode is disaster", async () => {
+  it("uses Nano Banana 3 for disaster report photos", async () => {
     const { POST } = await loadRoute()
     const res = await POST(buildMultipartRequest("disaster") as any)
 
     expect(res.status).toBe(200)
     expect(mocks.mockGenerateImage).toHaveBeenCalledWith(
-      expect.objectContaining({ model: "gemini-3.1-flash-lite-image" }),
+      expect.objectContaining({ model: "gemini-nano-banana-3" }),
     )
   })
 
@@ -815,7 +816,7 @@ describe("app/api/gemini/generate-image route", () => {
     const { SCENE_PRESERVATION_GUARD_SUFFIX } = await import("@/lib/disaster-image-prompt-fallbacks")
     mocks.mockGenerateImage.mockResolvedValue({
       images: [{ mimeType: "image/png", dataUrl: "data:image/png;base64,xxxx" }],
-      model: "gemini-3.1-flash-lite-image",
+      model: "gemini-nano-banana-3",
     })
     mocks.mockVerifyOrRegenerate.mockImplementationOnce(
       async ({ regenerate }: { regenerate: (s: string) => Promise<unknown[]> }) => {
