@@ -14,8 +14,10 @@ import { LpTrust } from "@/components/lp/lp-trust"
 import { LpCtaFooter } from "@/components/lp/lp-cta-footer"
 import { LpHeader } from "@/components/lp/lp-header"
 import { LpSpotlight } from "@/components/lp/lp-spotlight"
+import JapanAxAwardPage from "@/app/lp/japan-ax-award-2026/page"
 import { AuthContextProvider } from "@/components/providers/auth-context"
 import {
+  LP_AWARD,
   LP_FAQ,
   LP_FEATURES,
   LP_FEATURE_TOUR,
@@ -128,6 +130,21 @@ describe("LPセクションのレンダリング", () => {
     expect(screen.getByTestId("lupe")).toBeInTheDocument()
   })
 
+  it("受賞記事ページに本文・表彰式の詳細・写真を表示する", () => {
+    render(<JapanAxAwardPage />)
+    expect(screen.getByRole("heading", { level: 1, name: /JAPAN AX Player AWARD 2026.*LINEスクール特別賞/ })).toBeInTheDocument()
+    expect(screen.getByText(LP_AWARD.body)).toBeVisible()
+    expect(screen.getByRole("link", { name: "PathGuardianの紹介ページに戻る" })).toHaveAttribute("href", "/lp")
+    expect(screen.getByText(LP_AWARD.dateLabel)).toHaveAttribute("datetime", "2026-11-29")
+    expect(screen.getByText(/港区立産業振興センター/)).toBeInTheDocument()
+    expect(screen.getByText("一般社団法人 日本DX地域創生応援団")).toBeInTheDocument()
+    expect(screen.getByText("総務省・デジタル庁")).toBeInTheDocument()
+    for (const photo of LP_AWARD.photos) expect(screen.getByAltText(photo.alt)).toHaveAttribute("src", photo.src)
+    const link = screen.getByRole("link", { name: /JAPAN AX 公式サイト/ })
+    expect(link).toHaveAttribute("href", "https://japanax.jp/")
+    expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"))
+  })
+
   it("LpTrust が安心への配慮4項目を表示する(ARの速さによるお知らせの停止を含む。UIUX改装 項目45)", () => {
     render(<LpTrust />)
     expect(screen.getByText("AIと運営スタッフの確認")).toBeInTheDocument()
@@ -174,10 +191,13 @@ describe("LPセクションのレンダリング", () => {
   it("LpHero が見出し・CTA・注記を表示し/registerへ誘導する", () => {
     render(<LpHero />)
     for (const line of LP_HERO.headline) {
-      expect(screen.getByText(line)).toBeInTheDocument()
+      expect(screen.getByText(line)).toBeVisible()
     }
+    expect(screen.getByText(LP_HERO.sub)).toBeVisible()
     expect(screen.getByRole("link", { name: LP_HERO.ctaPrimary.label })).toHaveAttribute("href", "/register")
+    expect(screen.getByRole("link", { name: /登録せずにアプリを見る/ })).toHaveAttribute("href", "/landing")
     expect(screen.getByText(LP_HERO.note)).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /LINEスクール特別賞 受賞.*記事を読む/ })).toHaveAttribute("href", "/lp/japan-ax-award-2026")
   })
 
   it("LpVideo が動画・ポスター・日本語字幕トラックを配線し、IntersectionObserverを解放する", () => {
@@ -195,6 +215,7 @@ describe("LPセクションのレンダリング", () => {
       expect(video).not.toBeNull()
       expect(video).toHaveAttribute("src", LP_VIDEO.src)
       expect(video).toHaveAttribute("poster", LP_VIDEO.poster)
+      expect(video).toHaveAttribute("preload", "none")
       const track = container.querySelector('track[kind="captions"]')
       expect(track).toHaveAttribute("src", "/videos/lp/pathguardian-intro.ja.vtt")
       expect(observe).toHaveBeenCalledTimes(1)
@@ -223,6 +244,7 @@ describe("LPセクションのレンダリング", () => {
       const { container } = render(<LpFeatureTour />)
       const video = container.querySelector("video")
       expect(video).toHaveAttribute("src", LP_FEATURE_TOUR.src)
+      expect(video).toHaveAttribute("preload", "none")
       expect(LP_FEATURE_TOUR.src).toBe("/videos/lp/pathguardian-features-v3.mp4")
     } finally {
       vi.unstubAllGlobals()

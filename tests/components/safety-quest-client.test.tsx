@@ -3,6 +3,12 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import SafetyQuestClient from "@/app/safety-quest/safety-quest-client"
+import { compressImage } from "@/lib/image-utils"
+
+vi.mock("@/lib/image-utils", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/image-utils")>(),
+  compressImage: vi.fn(),
+}))
 
 const postedChallenge = {
   id: "report-1",
@@ -126,8 +132,9 @@ describe("SafetyQuestClient", () => {
     expect(body).toMatchObject({
       challengeId: "report-1",
       mode: "quiz-battle",
-      answerPayload: { answer: "danger", correct: true },
+      answerPayload: { answer: "danger" },
     })
+    expect(body.answerPayload).not.toHaveProperty("correct")
     expect(body.userMarkers).toHaveLength(3)
   })
 
@@ -209,9 +216,12 @@ describe("SafetyQuestClient", () => {
     expect(screen.getByText("練習写真を準備しました")).toBeInTheDocument()
   })
 
-  it("runs uploaded private practice photos through the private analysis API", async () => {
+  it.each([
+    { scenario: "a small photo", large: false, mime: "png" },
+    { scenario: "a large photo after compression", large: true, mime: "webp" },
+  ])("runs $scenario through the private analysis API", async ({ large, mime }) => {
     const user = userEvent.setup()
-    const fetchMock = vi.fn((url) => {
+    const fetchMock = vi.fn((url, _options?: RequestInit) => {
       if (url === "/api/safety-quest/private-practice") {
         return Promise.resolve({
           ok: true,
@@ -227,11 +237,13 @@ describe("SafetyQuestClient", () => {
     vi.stubGlobal("fetch", fetchMock)
     render(<SafetyQuestClient />)
 
+    const file = new File(["route-photo"], "practice-route.png", { type: "image/png" })
+    if (large) {
+      Object.defineProperty(file, "size", { value: 9 * 1024 * 1024 })
+      vi.mocked(compressImage).mockResolvedValue(new File(["optimized"], "small.webp", { type: "image/webp" }))
+    }
     await user.click(screen.getByRole("button", { name: /ARフォト/ }))
-    await user.upload(
-      screen.getByLabelText("練習写真をアップロード"),
-      new File(["route-photo"], "practice-route.png", { type: "image/png" }),
-    )
+    await user.upload(screen.getByLabelText("練習写真をアップロード"), file)
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
@@ -243,8 +255,9 @@ describe("SafetyQuestClient", () => {
     const privatePracticeCall = fetchMock.mock.calls.find(([url]) => url === "/api/safety-quest/private-practice")
     expect(privatePracticeCall).toBeDefined()
     const body = JSON.parse(String(privatePracticeCall?.[1]?.body))
-    expect(body.imageBase64).toMatch(/^data:image\/png;base64,/)
+    expect(body.imageBase64).toContain(`data:image/${mime};base64,`)
     expect(body.userMarkers).toEqual([])
+    if (large) expect(compressImage).toHaveBeenCalledWith(file)
   })
 
   it("unlocks collection items returned by the attempts API as rewardKeys", async () => {

@@ -1,30 +1,31 @@
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { isAdminEmail, isAdminUser } from "@/lib/admin"
+import { isAdminUser } from "@/lib/admin"
+
+const email_confirmed_at = "2026-01-01T00:00:00.000Z"
 
 describe("admin helpers", () => {
   afterEach(() => {
-    delete process.env.ADMIN_EMAILS
+    vi.unstubAllEnvs()
   })
 
-  it("authorizes only configured admin emails", () => {
-    process.env.ADMIN_EMAILS = "globalbunny77@gmail.com, second@example.com"
+  it("authorizes only confirmed, configured admin emails", () => {
+    vi.stubEnv("ADMIN_EMAILS", "admin@example.com, second@example.com")
 
-    expect(isAdminEmail("globalbunny77@gmail.com")).toBe(true)
-    expect(isAdminEmail("SECOND@example.com")).toBe(true)
-    expect(isAdminEmail("member@example.com")).toBe(false)
-    // ALLOW_TEST_ADMIN のオプトインなしではローカル管理者もリスト外
-    expect(isAdminEmail("admin@test.com")).toBe(false)
+    expect(isAdminUser({ email: "admin@example.com", email_confirmed_at })).toBe(true)
+    expect(isAdminUser({ email: "SECOND@example.com", email_confirmed_at })).toBe(true)
+    expect(isAdminUser({ email: "admin@example.com" })).toBe(false)
+    expect(isAdminUser({ email: "member@example.com", email_confirmed_at })).toBe(false)
   })
 
   it("does not treat caller-controlled role values as admin authority", () => {
-    process.env.ADMIN_EMAILS = "globalbunny77@gmail.com"
+    vi.stubEnv("ADMIN_EMAILS", "admin@example.com")
     const callerControlledProfile = {
       email: "member@example.com",
+      email_confirmed_at,
       role: "admin",
     }
 
     expect(isAdminUser(callerControlledProfile)).toBe(false)
-    expect(isAdminUser({ email: "globalbunny77@gmail.com" })).toBe(true)
   })
 })

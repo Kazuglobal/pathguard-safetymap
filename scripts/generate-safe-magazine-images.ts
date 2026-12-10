@@ -46,6 +46,137 @@ Technical specifications:
 // 記事ごとの画像設定（高品質プロンプト）
 const ARTICLE_IMAGES: ImageConfig[] = [
   {
+    articleId: "2026-12-05-winter-break-car-ride-safety",
+    articleSlug: "winter-break-car-ride-safety",
+    category: "safety-tips",
+    title: "冬休みの帰省——子どもが座る後部座席の安全",
+    thumbnailPrompt: `Create a warm Japanese editorial illustration about a family checking everyone's seat belts and the child seat before setting off on a winter holiday drive to the grandparents' house.
+
+Composition: a single illustration. A compact Japanese family car is parked in the driveway of a quiet residential street in early winter, seen from a three-quarter rear angle with the rear door open so the back seat is clearly visible.
+
+Main focus (the open rear door):
+- A parent leans in from outside and reaches toward the back seat, checking the belt of a Japanese elementary school child who is already seated and buckled, with the lap belt sitting low across the hips and the shoulder belt crossing the middle of the shoulder
+- Beside the child, an empty booster-style child seat is strapped in place, drawn clearly enough that its seat belt routing is visible
+- The child's yellow school cap and randoseru backpack rest on the floor of the car, not worn, because this is a holiday trip
+- A thick winter down jacket is folded on the seat rather than worn under the belt, hinting that the belt goes against the body
+
+Background:
+- A Japanese residential street in December: bare trees, low winter sun, a zebra crosswalk and a guardrail further down the road, a school zone sign at the corner
+- Boxes and a travel bag wait on the ground next to the car, still to be loaded after the seats are settled
+
+Mood: Calm, careful, affectionate, unhurried. This is a family taking thirty seconds before departure, not an emergency. Nobody is being scolded, no crash, no injury, no emergency vehicle.
+Style: Japanese manga/anime inspired editorial illustration, soft low winter light, clean lines, gentle shading
+Color palette: Cool winter blues and greys outside warmed by amber light inside the car, with a blue accent to match the safety-tips category colour
+Avoid (negative prompt): photographic realistic faces, identifiable real people, recognisable real locations, reconstruction of a real crash site, depiction of a collision or injury, airbag deployment, real car brand logos or badges, text overlays, any readable lettering on signage, boxes or labels
+${QUALITY_SUFFIX}`,
+    contentImages: [
+      {
+        id: "belt-fits-hips-and-shoulder",
+        prompt: `Create a clear Japanese educational infographic showing the difference between a seat belt that fits a child correctly and one that does not, so a parent can judge whether a booster seat is still needed.
+
+Layout: two panels side by side, the same rear car seat drawn twice from the same side-on angle, with a child of about five or six years old seated in each.
+
+LEFT PANEL - marked with a large red diagonal prohibition bar: the child sits directly on the car seat with no booster. The lap belt rides up high across the soft belly instead of the hips, and the shoulder belt cuts across the neck and jaw. Thin red arrows point to the belly and the neck to mark the two problem points. The child's feet dangle well above the floor.
+
+RIGHT PANEL - marked with a green circle approval symbol: the same child sits on a booster-style child seat that is strapped in place. The lap belt sits low and flat across the hip bones, and the shoulder belt passes through the booster's shoulder belt guide and crosses the middle of the shoulder and the centre of the chest. Thin green arrows point to the hip bones and the mid-shoulder.
+
+Both panels: the child wears ordinary winter clothes with the bulky jacket removed and folded beside them. Simple flat drawing of the car interior, no clutter, generous white space, strong contrast so the belt lines read clearly at small sizes.
+
+Mood: Instructional and matter-of-fact, like a leaflet from a public safety office. No fear, no injury, no crash.
+Style: Clean flat vector-style Japanese educational infographic with light anime-inspired character drawing, high readability
+Color palette: White and light grey background, muted grey-blue car interior, red only for the prohibition bar and problem arrows, green only for the approval symbol and correct arrows, blue accent for the safety-tips category
+Avoid (negative prompt): photographic realistic faces, identifiable real children, real car brand logos, depiction of a collision or injury, blood, airbag deployment, text overlays, any readable lettering or numbers anywhere in the image
+${QUALITY_SUFFIX}`,
+        description: "子どもの体格にシートベルトが合っているかの見分け方。左＝補助装置なしで腰ベルトがお腹、肩ベルトが首にかかっているNGの状態、右＝学童用シートで腰ベルトが腰骨、肩ベルトが肩の真ん中を通るOKの状態",
+      },
+      {
+        id: "decide-seats-before-luggage",
+        prompt: `Create a friendly Japanese educational infographic about the order of loading a car for a family trip: decide where the children and the child seat go first, then fit the luggage around them.
+
+Layout: two numbered steps shown as two panels stacked or side by side, the same car interior seen from above in a simple cut-away plan view (like a diagram, not a photo).
+
+PANEL 1, labelled as step one with a large numeral shape only and no words: the plan view shows the rear bench with a child seat already fixed on one side and a clear seating space marked on the other, drawn with a soft highlight. The boot and the floor beside the car still hold boxes and bags waiting outside the vehicle. A green circle approval symbol sits in the corner.
+
+PANEL 2, labelled as step two: the same plan view now has the boxes and bags packed into the boot and the footwells around the already-settled seats, with the child seat and the child's space untouched. A green circle approval symbol sits in the corner.
+
+Add a small side note area showing a front passenger seat drawn with a red diagonal prohibition bar over a child seat placed there, indicating that the front passenger seat is not the place for the child seat.
+
+Mood: Practical, tidy, reassuring — a packing diagram, not a warning poster.
+Style: Clean flat vector-style Japanese educational infographic, simple cut-away plan view of a car, soft shadows, generous white space
+Color palette: White and light grey background, muted grey-blue car body, warm amber highlight for the children's seating area, green for approval symbols, red only for the single prohibition bar, blue accent for the safety-tips category
+Avoid (negative prompt): photographic realism, identifiable real people, real car brand logos, depiction of a collision or injury, airbag deployment, text overlays, any readable lettering or numbers anywhere in the image
+${QUALITY_SUFFIX}`,
+        description: "帰省の積み込みは「席を決めてから荷物」の順。1＝チャイルドシートと子どもの席を先に決める、2＝荷物はそのあと周りに積む。助手席にチャイルドシートを置くのはNG",
+      },
+    ],
+  },
+  {
+    articleId: "2026-12-05-twilight-december-highbeam",
+    articleSlug: "twilight-december-highbeam",
+    category: "danger-ranking",
+    title: "薄暮時間帯の死亡事故と前照灯の上向き",
+    thumbnailPrompt: `Create a Japanese editorial illustration about the twilight hour on a school route in December, showing both sides of the same moment: a child walking home and a driver using the headlights properly.
+
+Composition: a single wide illustration of a quiet Japanese residential street at the moment just after sunset, the sky still orange at the horizon and deep blue above.
+
+Street scene:
+- A Japanese elementary school child in a yellow school cap with a randoseru backpack walks home on the inside of the road, reflective tape on the backpack and shoes catching the light and glowing softly
+- The child is about to cross at a zebra crosswalk that sits under a working street lamp, standing in the pool of light rather than in the dark stretch beyond it
+- A green belt road edge marking runs along the shoulder, with a guardrail and a school zone sign nearby
+- Further along, one car approaches at low speed with its headlights on, the upward beam drawn as a soft widening cone of pale light that reaches far down the road and picks out the child's reflective tape from a distance
+- Bare winter trees, a few lit house windows, no snow needed
+
+Mood: Quiet, cinematic, hopeful. The point is that the light reaches the child in time. No crash, no injury, no emergency vehicle, nobody running or panicking.
+Style: Japanese manga/anime inspired editorial illustration, dramatic but gentle twilight lighting, clean lines, soft gradients in the sky
+Color palette: Deep twilight blues and violets with a warm orange horizon, pale yellow headlight beam and street lamp pool, high-visibility yellow-green accents on the child's reflective material, orange accent to match the danger-ranking category colour
+Avoid (negative prompt): photographic realistic faces, identifiable real people, recognisable real locations, reconstruction of a real crash site, depiction of a collision or injury, emergency vehicles, blood, real car brand logos, text overlays, any readable lettering on signage
+${QUALITY_SUFFIX}`,
+    contentImages: [
+      {
+        id: "highbeam-reaches-100m",
+        prompt: `Create a clear Japanese educational infographic comparing how far a driver can see with the headlights on low beam versus high beam on a dark road, using the official performance standard distances of forty metres and one hundred metres.
+
+Layout: two horizontal bands stacked one above the other, each showing the same dark road at night drawn from directly behind a car, in simple side-on perspective.
+
+TOP BAND - low beam: the car's headlights are drawn as a short, downward-angled cone of pale light that fades out close to the car. A pedestrian figure stands well beyond the edge of the light and is drawn in dark silhouette, barely distinguishable from the night. A measuring bar runs along the bottom of the band from the car to where the light ends, divided into evenly spaced tick marks so the shorter reach is obvious.
+
+BOTTOM BAND - high beam: the same car, now with the light drawn as a long, level cone of pale light reaching far down the road, more than twice as far as the top band. The same pedestrian figure now stands inside the light and is clearly visible, with reflective material on their clothing glowing. A measuring bar runs along the bottom with the same tick spacing, extending more than twice as far.
+
+The two measuring bars must be directly comparable, aligned at the car end, so the difference in reach reads instantly.
+
+Mood: Instructional, clean, like a diagram from a public safety leaflet. No crash, no injury, no near-miss drama.
+Style: Clean flat vector-style Japanese educational infographic, simple night road, crisp light cones with soft edges
+Color palette: Dark navy night background, pale warm yellow light cones, light grey road and tick marks, high-visibility yellow-green for the pedestrian's reflective material, orange accent for the danger-ranking category
+Avoid (negative prompt): photographic realism, identifiable real people, real car brand logos, depiction of a collision or injury, emergency vehicles, text overlays, any readable lettering or numbers anywhere in the image
+${QUALITY_SUFFIX}`,
+        description: "前照灯の保安基準の差。上＝すれ違い用（ロービーム）は前方40mの障害物を確認できる性能で歩行者が光の外、下＝走行用（ハイビーム）は前方100mで歩行者が光の中に入る",
+      },
+      {
+        id: "switch-down-for-oncoming",
+        prompt: `Create a clear Japanese educational infographic showing the three situations in which a driver must switch the headlights back down from high beam, drawn as three simple panels.
+
+Layout: three equal panels in a row, each a simple side-on or slightly overhead view of the same two-lane road at night.
+
+PANEL 1 - an oncoming car: a car approaches from the opposite direction. The near car's beam is drawn short and downward-angled, with a small downward arrow symbol beside it to indicate switching down. A green circle approval symbol marks the behaviour as correct.
+
+PANEL 2 - an oncoming bicycle: a cyclist with a front lamp approaches from the opposite direction on the shoulder. The car's beam is again drawn short and downward-angled with the same downward arrow symbol, and a green circle approval symbol. The cyclist should be drawn clearly as a bicycle, not a motorbike.
+
+PANEL 3 - directly behind another car: the near car follows close behind a leading car, seen from behind so both are in the same lane. The near car's beam is short and downward-angled, with the downward arrow symbol and a green circle approval symbol.
+
+Add a narrow fourth strip or inset at the end showing an empty dark road with no other vehicles, where the beam is drawn long and level with a small upward arrow symbol and a green circle approval symbol, to show when high beam is appropriate.
+
+All vehicles and people are simple stylised shapes. No faces need to be visible.
+
+Mood: Instructional and calm, like a driving-rules leaflet. No crash, no injury, no glare dazzling anybody painfully.
+Style: Clean flat vector-style Japanese educational infographic, consistent panel framing, crisp light cones
+Color palette: Dark navy night background, pale warm yellow light cones, light grey road markings, green only for the approval symbols, orange accent for the danger-ranking category
+Avoid (negative prompt): photographic realism, identifiable real people, real car or bicycle brand logos, depiction of a collision or injury, emergency vehicles, text overlays, any readable lettering or numbers anywhere in the image
+${QUALITY_SUFFIX}`,
+        description: "前照灯を下向きに戻す場面。1＝対向車と行き違うとき、2＝対向車が自転車のときも確実に、3＝ほかの車の直後を通行しているとき。対向車も先行車もいない暗い道では上向きを活用する",
+      },
+    ],
+  },
+  {
     articleId: "2026-11-21-kyousoku-child-walking-rules",
     articleSlug: "kyousoku-child-walking-rules",
     category: "safety-tips",

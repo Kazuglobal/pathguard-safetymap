@@ -4,10 +4,11 @@ import { describe, expect, it } from "vitest"
 import robots from "@/app/robots"
 import sitemap from "@/app/sitemap"
 import { isProtectedPath, PROTECTED_PREFIXES } from "@/lib/auth/protected-paths"
-import { LP_FAQ, LP_FEATURES, LP_HERO, LP_META } from "@/lib/lp-content"
+import { LP_AWARD, LP_FAQ, LP_FEATURES, LP_HERO, LP_META } from "@/lib/lp-content"
 import { getAllArticles } from "@/lib/safe-magazine"
 import { getAllNewsItems } from "@/lib/school-route-news"
-import { SITE_URL, buildLpJsonLd, jsonLdString } from "@/lib/seo"
+import { DEFAULT_SHARE_IMAGE, SITE_URL, absoluteUrl, buildLpJsonLd, jsonLdString, publicPageMetadata } from "@/lib/seo"
+import { generateArticleSchema } from "@/lib/seo-generator"
 
 describe("robots.txt", () => {
   const rules = robots().rules
@@ -43,6 +44,7 @@ describe("sitemap.xml", () => {
 
   it("ログインが要るページを載せない", () => {
     expect(paths.filter((path) => isProtectedPath(path))).toEqual([])
+    expect(paths).not.toContain("/register")
   })
 
   it("紹介ページ・主要公開ページと、すべてのニュース・マガジン記事を絶対URLで載せる", () => {
@@ -58,6 +60,40 @@ describe("sitemap.xml", () => {
     const magazineIndex = entries.find((entry) => new URL(entry.url).pathname === "/safe-magazine")
     expect(newsIndex?.lastModified).toBeInstanceOf(Date)
     expect(magazineIndex?.lastModified).toBeInstanceOf(Date)
+  })
+
+  it("記事にサムネイルがある場合だけ画像と公開日を載せる", () => {
+    const items = [
+      ...getAllNewsItems().map((item) => ({ ...item, section: "school-route-news" })),
+      ...getAllArticles().map((item) => ({ ...item, section: "safe-magazine" })),
+    ]
+    const byUrl = new Map(entries.map((entry) => [entry.url, entry]))
+    for (const item of items) {
+      const entry = byUrl.get(absoluteUrl(`/${item.section}/${item.slug}`))
+      expect(entry?.lastModified).toEqual(new Date(item.publishedDate))
+      expect(entry?.images).toEqual(item.thumbnailUrl ? [absoluteUrl(item.thumbnailUrl)] : undefined)
+    }
+  })
+})
+
+describe("公開ページと記事のメタデータ", () => {
+  it("一覧ページの共有カードにページ固有のタイトルと画像を設定する", () => {
+    const metadata = publicPageMetadata("/safe-magazine", "通学路の交通安全", "子どもの交通安全を学ぶ特集")
+    expect(metadata.alternates?.canonical).toBe("/safe-magazine")
+    expect(metadata.openGraph).toMatchObject({
+      url: "/safe-magazine",
+      title: expect.stringContaining("通学路の交通安全"),
+      images: [{ url: DEFAULT_SHARE_IMAGE }],
+    })
+    expect(metadata.twitter).toMatchObject({ images: [DEFAULT_SHARE_IMAGE] })
+  })
+
+  it("記事の構造化データに共有用の代替画像を流用しない", () => {
+    const [article] = getAllArticles()
+    const noThumbnail = { ...article, thumbnailUrl: undefined }
+    expect(generateArticleSchema(noThumbnail).image).toBeUndefined()
+    const absoluteImage = "https://media.path-guardian.com/test.jpg"
+    expect(generateArticleSchema({ ...article, thumbnailUrl: absoluteImage }).image).toBe(absoluteImage)
   })
 })
 
@@ -80,6 +116,17 @@ describe("紹介ページの検索向けの文", () => {
     const app = graph.find((node) => node["@type"] === "WebApplication") as { offers: { price: string }; featureList: string[] }
     expect(app.offers.price).toBe("0")
     expect(app.featureList).toEqual(LP_FEATURES.map((f) => f.title))
+  })
+
+  it("受賞歴を運営とウェブアプリの award に入れ、説明文にも書く", () => {
+    const data = buildLpJsonLd({ description: LP_META.description, faq: LP_FAQ, features: [], awards: [LP_AWARD.schemaText] })
+    const graph = data["@graph"] as Array<Record<string, unknown>>
+    for (const type of ["Organization", "WebApplication"]) {
+      expect(graph.find((node) => node["@type"] === type)?.award).toEqual(["JAPAN AX Player AWARD 2026 LINEスクール特別賞"])
+    }
+    expect(LP_META.description).toContain(LP_AWARD.schemaText)
+    const withoutAwards = buildLpJsonLd({ description: "", faq: [], features: [] })["@graph"] as Array<Record<string, unknown>>
+    expect(withoutAwards.some((node) => "award" in node)).toBe(false)
   })
 
   it("JSON-LD を <script> に埋めても閉じタグで抜け出せない", () => {

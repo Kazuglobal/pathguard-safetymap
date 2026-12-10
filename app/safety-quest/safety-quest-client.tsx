@@ -173,7 +173,7 @@ export default function SafetyQuestClient() {
         challengeId: selectedChallenge.id,
         mode: "quiz-battle",
         userMarkers,
-        answerPayload: { answer: "danger", correct: true },
+        answerPayload: { answer: quizAnswer },
         durationMs: 45_000,
       }),
     })

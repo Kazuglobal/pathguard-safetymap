@@ -55,7 +55,10 @@ describe.each([
   })
 
   it('管理者なら開ける', async () => {
-    mockGetUser.mockResolvedValueOnce({ data: { user: { id: 'admin-1', email: ADMIN_EMAIL } }, error: null })
+    mockGetUser.mockResolvedValueOnce({
+      data: { user: { id: 'admin-1', email: ADMIN_EMAIL, email_confirmed_at: '2026-01-01T00:00:00.000Z' } },
+      error: null,
+    })
 
     await open()
 

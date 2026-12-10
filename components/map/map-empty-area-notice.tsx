@@ -30,7 +30,7 @@ export function MapEmptyAreaNotice({ onReport, onShowHeatmap, onDismiss }: MapEm
       <section
         role="status"
         aria-labelledby="map-empty-area-title"
-        className="pointer-events-auto relative mx-auto my-auto max-h-full w-full max-w-sm overflow-y-auto rounded-[22px] border p-4 pr-12"
+        className="pointer-events-auto relative mx-auto my-auto max-h-full w-full max-w-sm overflow-y-auto rounded-[22px] border p-4"
         style={{ background: "rgba(255,253,247,.97)", borderColor: t.border.soft, boxShadow: t.shadow.float }}
         data-testid="map-empty-area-notice"
       >
@@ -43,7 +43,7 @@ export function MapEmptyAreaNotice({ onReport, onShowHeatmap, onDismiss }: MapEm
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
-        <h2 id="map-empty-area-title" className="text-base font-black" style={{ color: t.color.ink }}>
+        <h2 id="map-empty-area-title" className="pr-8 text-base font-black" style={{ color: t.color.ink }}>
           この地域の報告はまだありません
         </h2>
         <p className="mt-1 text-sm font-bold" style={{ color: t.color.inkSoft }}>

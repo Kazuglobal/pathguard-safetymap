@@ -3,8 +3,8 @@ import { NextResponse } from 'next/server'
 /**
  * Upstash Redis ベースのサーバーレス対応分散レート制限
  *
- * 環境変数またはSDKが利用できない場合、本番は fail-closed、非本番は
- * allow-all でフォールバックする。
+ * 課金APIは、設定やUpstashを利用できないときはすべての環境で停止する。
+ * その他の制限は本番で停止し、開発時は既存のフォールバックを使う。
  */
 
 /**
@@ -17,7 +17,7 @@ export type PaidApiKind = 'ai' | 'mapbox' | 'image-processing'
 
 let Ratelimit: typeof import('@upstash/ratelimit').Ratelimit | null = null
 let Redis: typeof import('@upstash/redis').Redis | null = null
-const reportedFallbacks = new Set<RateLimitFallbackReason>()
+const reportedFallbacks = new Set<string>()
 
 type RateLimitFallbackReason = 'missing_configuration' | 'module_import_failed' | 'upstash_error'
 type UpstashModules = {
@@ -46,14 +46,17 @@ async function getModules(): Promise<ModuleLoadResult> {
 function fallbackResult(
   reason: RateLimitFallbackReason,
   error?: unknown,
+  requireBackend = false,
 ): RateLimitResult {
-  const failClosed = process.env.NODE_ENV === 'production'
-  if (!reportedFallbacks.has(reason)) {
-    reportedFallbacks.add(reason)
+  const failClosed = requireBackend || process.env.NODE_ENV === 'production'
+  const mode = failClosed ? 'fail_closed' : 'fail_open'
+  const key = `${reason}:${mode}`
+  if (!reportedFallbacks.has(key)) {
+    reportedFallbacks.add(key)
     console.error(JSON.stringify({
       event: 'rate_limit_fallback',
       reason,
-      mode: failClosed ? 'fail_closed' : 'fail_open',
+      mode,
     }))
     void reportFallbackToSentry(reason, failClosed, error)
   }
@@ -115,17 +118,19 @@ function sanitizeUpstashError(error: unknown): { name: string; message: string }
 /**
  * Upstash への問い合わせが失敗したとき(上限超え・認証・通信・時間切れなど)。
  * 例外を外へ投げると呼び出し元のルートが HTTP 500 になるので、設定が無いときと同じ方針
- * (本番は止める・それ以外は通す)で扱う。原因を調べられるよう、失敗のたびに種類と文面をログに出す
+ * で扱う。原因を調べられるよう、失敗のたびに種類と文面をログに出す
  * (利用者の ID・IP・接続先は出さない。Sentry にも同じ伏せた文面だけを渡す)。
  */
-function upstashFailure(where: string, error: unknown): RateLimitResult {
+function upstashFailure(where: string, error: unknown, requireBackend = false): RateLimitResult {
   const safe = sanitizeUpstashError(error)
   console.error(JSON.stringify({
     event: 'rate_limit_upstash_error',
     where,
     error: `${safe.name}: ${safe.message}`,
   }))
-  const result = fallbackResult('upstash_error', Object.assign(new Error(safe.message), { name: safe.name }))
+  const result = fallbackResult(
+    'upstash_error', Object.assign(new Error(safe.message), { name: safe.name }), requireBackend,
+  )
   return result.success ? result : { ...result, unavailable: true }
 }
 
@@ -158,14 +163,14 @@ async function checkLimit(
   identifier: string,
   requests: number,
   windowSeconds: number,
-  cost?: number,
+  { cost, requireBackend = false }: { cost?: number; requireBackend?: boolean } = {},
 ): Promise<RateLimitResult> {
   if (!isConfigured()) {
-    return fallbackResult('missing_configuration')
+    return fallbackResult('missing_configuration', undefined, requireBackend)
   }
 
   const loaded = await getModules()
-  if (!loaded.modules) return fallbackResult('module_import_failed', loaded.error)
+  if (!loaded.modules) return fallbackResult('module_import_failed', loaded.error, requireBackend)
   const { Ratelimit: RL, Redis: R } = loaded.modules
 
   let outcome: { success: boolean; reset: number; reason?: string }
@@ -180,18 +185,23 @@ async function checkLimit(
       ? await ratelimit.limit(identifier)
       : await ratelimit.limit(identifier, { rate: cost })
   } catch (error) {
-    return upstashFailure(prefix, error)
+    return upstashFailure(prefix, error, requireBackend)
   }
   // ratelimit は Upstash が既定 5 秒以内に返事をしないと例外ではなく success: true(reason: 'timeout')を返す。
   // それでは本番でも制限なしになるので、失敗として扱う。
-  if (outcome.reason === 'timeout') return upstashFailure(prefix, new Error('Upstash rate limit timed out'))
+  if (outcome.reason === 'timeout') {
+    return upstashFailure(prefix, new Error('Upstash rate limit timed out'), requireBackend)
+  }
   if (outcome.success) return { success: true }
   return { success: false, reset: outcome.reset }
 }
 
 /** 汎用API: 60リクエスト/分 */
-export async function checkApiRateLimit(identifier: string): Promise<RateLimitResult> {
-  return checkLimit('api', identifier, 60, 60)
+export async function checkApiRateLimit(
+  identifier: string,
+  { requireBackend = false }: { requireBackend?: boolean } = {},
+): Promise<RateLimitResult> {
+  return checkLimit('api', identifier, 60, 60, { requireBackend })
 }
 
 /** お問い合わせ: 5件/10分(未ログインでも送れるので、IP ごとに厳しめに制限する) */
@@ -201,7 +211,12 @@ export async function checkContactRateLimit(identifier: string): Promise<RateLim
 
 /** Gemini API: 10リクエスト/分 */
 export async function checkGeminiRateLimit(identifier: string): Promise<RateLimitResult> {
-  return checkLimit('gemini', identifier, 10, 60)
+  return checkLimit('gemini', identifier, 10, 60, { requireBackend: true })
+}
+
+/** 両方の写真解析ルートで共有する、ボディ読込前の20リクエスト/分。 */
+export async function checkHazardAnalysisUploadRateLimit(userId: string): Promise<RateLimitResult> {
+  return checkLimit('hazard-analysis-upload', userId, 20, 60, { requireBackend: true })
 }
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000
@@ -254,7 +269,7 @@ export async function checkPaidApiRateLimit(
   if (!Number.isSafeInteger(cost) || cost < 1) {
     throw new RangeError('Rate limit cost must be a positive safe integer')
   }
-  if (!isConfigured()) return fallbackResult('missing_configuration')
+  if (!isConfigured()) return fallbackResult('missing_configuration', undefined, true)
 
   const policy = PAID_API_POLICY[kind]
   const dailyLimit = boundedPositiveInteger(
@@ -269,7 +284,7 @@ export async function checkPaidApiRateLimit(
     userId,
     policy.perMinute,
     60,
-    cost,
+    { cost, requireBackend: true },
   )
   if (!minute.success) return minute
 
@@ -277,7 +292,7 @@ export async function checkPaidApiRateLimit(
   const { date, reset: dailyReset } = jstDailyWindow(Date.now())
 
   const loaded = await getModules()
-  if (!loaded.modules) return fallbackResult('module_import_failed', loaded.error)
+  if (!loaded.modules) return fallbackResult('module_import_failed', loaded.error, true)
   let result: [number, number]
   try {
     const redis = new loaded.modules.Redis(redisOptions())
@@ -287,7 +302,7 @@ export async function checkPaidApiRateLimit(
       [String(cost), String(dailyLimit), String(dailyReset)],
     )
   } catch (error) {
-    return upstashFailure(`paid:daily:${kind}`, error)
+    return upstashFailure(`paid:daily:${kind}`, error, true)
   }
 
   return Number(result[0]) === 1
@@ -319,7 +334,7 @@ export async function checkImageGenerationRateLimit(
     300,
     3_600,
   )
-  return checkLimit('image-generation', identifier, requests, windowSeconds)
+  return checkLimit('image-generation', identifier, requests, windowSeconds, { requireBackend: true })
 }
 
 /** レート制限超過時の標準レスポンス */

@@ -1,14 +1,16 @@
 import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
-import { getSupabaseAdmin } from "@/lib/supabase-admin"
+import { findSupabaseAuthUserByEmail, getSupabaseAdmin } from "@/lib/supabase-admin"
 import { createServerClient } from "@/lib/supabase-server"
 import {
   exchangeAndVerifyLineCode,
   getLineCredentials,
   syntheticLineEmail,
 } from "@/lib/auth/line"
+import { LINE_SUBJECT_METADATA_KEY } from "@/lib/auth/line-email"
 import { getSafeNextPath } from "@/lib/auth/safe-next"
 import { buildPersonalMetadataScrub } from "@/lib/privacy/personal-metadata"
+import { logServerError } from "@/lib/server-error-log"
 
 export const dynamic = "force-dynamic"
 
@@ -64,22 +66,15 @@ export async function GET(request: Request) {
       nonce,
     })
 
-    const email = profile.email ?? syntheticLineEmail(profile.userId, credentials.channelSecret)
+    const email = profile.email?.toLowerCase() ?? syntheticLineEmail(profile.userId, credentials.channelSecret)
     const admin = getSupabaseAdmin()
 
-    // 表示名・アイコンは預からない。本人の確認に使う LINE ユーザーIDだけを持つ
-    const metadata = {
-      provider: "line",
-      line_user_id: profile.userId,
-    }
-
     // 既存ユーザーなら email_exists で失敗する(その場合は後段で本人性を検証する)
-    const { error: createError } = await admin.auth.admin.createUser({
+    const { data: created, error: createError } = await admin.auth.admin.createUser({
       email,
       email_confirm: true,
-      user_metadata: metadata,
+      app_metadata: { [LINE_SUBJECT_METADATA_KEY]: profile.userId },
     })
-    const isNewUser = !createError
     if (createError) {
       const isExisting =
         createError.code === "email_exists" ||
@@ -87,27 +82,36 @@ export async function GET(request: Request) {
       if (!isExisting) throw createError
     }
 
-    // magiclinkのtoken_hashを使い、このレスポンスのCookieにセッションを発行する
-    const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
-      type: "magiclink",
-      email,
-    })
-    if (linkError) throw linkError
-
-    // アカウント事前乗っ取り対策:
-    // 既存アカウントに相乗りする場合は、そのアカウントが「同じLINEユーザーとして
-    // 作られたもの」であることを検証する。同じメールの通常登録アカウント等が
-    // 存在する場合は、勝手に紐付けずに明示的なエラーで拒否する。
-    if (!isNewUser) {
-      const existingLineUserId = linkData.user?.user_metadata?.line_user_id
-      if (existingLineUserId !== profile.userId) {
-        console.warn("LINE login blocked: email is already used by a non-LINE account")
+    const account = createError ? await findSupabaseAuthUserByEmail(email) : created?.user
+    if (!account?.id || account.email?.toLowerCase() !== email) {
+      return redirectWithError(url.origin, "line_email_in_use")
+    }
+    const linkedSubject = account.app_metadata?.[LINE_SUBJECT_METADATA_KEY]
+    if (linkedSubject !== profile.userId) {
+      // 旧コールバックはメールを確認済みとして作成していた。検証済み LINE ID から
+      // HMAC で導出した合成メールと一致する確認済みアカウントだけを移行する。
+      if (!createError || profile.email !== undefined || !account.email_confirmed_at || linkedSubject !== undefined) {
+        console.warn("LINE login blocked: no matching verified LINE binding")
         return redirectWithError(url.origin, "line_email_in_use")
+      }
+
+      const { data: updated, error: updateError } = await admin.auth.admin.updateUserById(account.id, {
+        app_metadata: { [LINE_SUBJECT_METADATA_KEY]: profile.userId },
+      })
+      if (updateError || updated?.user?.id !== account.id || updated.user.email !== email ||
+          updated.user.app_metadata?.[LINE_SUBJECT_METADATA_KEY] !== profile.userId) {
+        throw new Error("LINE legacy account binding was not confirmed")
       }
     }
 
+    // generateLink changes the account's recovery token. Call it only after validating the binding.
+    const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({ type: "magiclink", email })
+    if (linkError) throw linkError
     const tokenHash = linkData.properties?.hashed_token
-    if (!tokenHash) throw new Error("magiclink token_hash was not returned")
+    if (!tokenHash || linkData.user?.id !== account.id || linkData.user.email?.toLowerCase() !== email ||
+        linkData.user.app_metadata?.[LINE_SUBJECT_METADATA_KEY] !== profile.userId) {
+      throw new Error("LINE login link could not be verified for the bound account")
+    }
 
     const supabase = await createServerClient()
     const { data: sessionData, error: verifyError } = await supabase.auth.verifyOtp({
@@ -120,14 +124,14 @@ export async function GET(request: Request) {
     const scrub = buildPersonalMetadataScrub(sessionData.user?.user_metadata)
     if (sessionData.user && scrub) {
       const { error: scrubError } = await admin.auth.admin
-        .updateUserById(sessionData.user.id, { user_metadata: { ...metadata, ...scrub } })
+        .updateUserById(sessionData.user.id, { user_metadata: scrub })
         .catch((caught: unknown) => ({ error: caught }))
       if (scrubError) console.error("LINE login: failed to remove stored profile name/icon")
     }
 
     return NextResponse.redirect(new URL(nextPath, url.origin))
   } catch (error) {
-    console.error("LINE login failed:", error)
+    logServerError("auth/line/callback", error)
     return redirectWithError(url.origin, "line_login_failed")
   }
 }

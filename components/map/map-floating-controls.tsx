@@ -56,7 +56,7 @@ export default function MapFloatingControls({
   isEmptyAreaNoticeVisible = false,
 }: MapFloatingControlsProps) {
   const isSelecting = !!isSelectingLocation
-  const showPrimaryCta = !isMobile
+  const showPrimaryCta = !isMobile && !isEmptyAreaNoticeVisible
   // 地図では下部タブバーを出さないので、ボタン列は画面の一番下に置く
   const mobileBottomNavClearance = MOBILE_MAP_DOCK_BOTTOM
   const [isMenuOpen, setIsMenuOpen] = useState(false)
@@ -135,7 +135,7 @@ export default function MapFloatingControls({
                 type="button"
                 onClick={onReportAtCurrentLocation}
                 disabled={isAcquiringGPS || !isMapReady}
-                className={`chunky-press flex h-11 items-center justify-center gap-1.5 rounded-full border-2 bg-white text-[13px] font-black disabled:opacity-50 ${tankenTokens.cls.focus}`}
+                className={`chunky-press flex h-11 items-center justify-center gap-1 rounded-full border-2 bg-white px-1 text-[11px] sm:text-[12px] font-black whitespace-nowrap disabled:opacity-50 ${tankenTokens.cls.focus}`}
                 style={{ borderColor: "rgba(21,158,114,.35)", color: C.primaryStrong, boxShadow: tankenTokens.shadow.pressPaper }}
                 aria-label={isAcquiringGPS ? "位置取得中" : "現在地で報告"}
               >
@@ -146,8 +146,8 @@ export default function MapFloatingControls({
                   </>
                 ) : (
                   <>
-                    <MapPinPlus className="h-4 w-4" strokeWidth={2.6} />
-                    現在地
+                    <MapPinPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={2.6} />
+                    現在地報告
                   </>
                 )}
               </button>
@@ -202,6 +202,22 @@ export default function MapFloatingControls({
           className="absolute left-1/2 z-20 flex -translate-x-1/2 transform items-center gap-2"
           style={ctaBottomStyle}
         >
+          {onToggleSidebar && (
+            <button
+              type="button"
+              onClick={onToggleSidebar}
+              className={`chunky-press flex h-12 items-center justify-center gap-2 rounded-full border-2 px-4 text-sm font-black ${tankenTokens.cls.focus}`}
+              style={{
+                ...floatPill,
+                borderColor: "rgba(67,57,43,.14)",
+                color: C.inkSoft,
+              }}
+              aria-label="危険地点一覧を開く"
+            >
+              <List className="h-4 w-4" strokeWidth={2.6} aria-hidden="true" />
+              一覧・絞り込み
+            </button>
+          )}
           {onReportAtCurrentLocation && (
             <button
               type="button"

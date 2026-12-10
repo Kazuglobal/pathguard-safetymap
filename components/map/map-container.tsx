@@ -680,6 +680,13 @@ export default function MapContainer({
         center: initialMapView.center,
         zoom: initialMapView.zoom,
         attributionControl: true,
+        locale: {
+          "NavigationControl.ZoomIn": "拡大",
+          "NavigationControl.ZoomOut": "縮小",
+          "NavigationControl.ResetBearing": "北を上にする",
+          "GeolocateControl.FindMyLocation": "現在地へ移動",
+          "GeolocateControl.LocationNotAvailable": "現在地を取得できません",
+        },
       });
 
       map.current.on("error", (e) => {
@@ -946,6 +953,13 @@ export default function MapContainer({
       setIsHelpVisible(true);
     }
   }, [awaitingLocationSelection, isReportFormOpen, isHelpDismissed]);
+
+  // 報告フォームを開いたときは「くわしい表示」をたたみ、フォームと重ならないようにする
+  useEffect(() => {
+    if (!isReportFormOpen) return;
+    setActiveTopPanel(null);
+    setFoldTopDetailsSignal((prev) => prev + 1);
+  }, [isReportFormOpen]);
 
   // --- Marker Rendering ---
   // 危険レポートの地図マーカー描画。挙動はそのままフックへ抽出。

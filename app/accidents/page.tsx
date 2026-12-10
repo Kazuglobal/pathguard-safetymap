@@ -1,21 +1,24 @@
-import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import AccidentExplorer from '@/components/accidents/explorer'
-import { BRAND } from '@/lib/brand'
+import { AccidentExplorerIntro } from '@/components/accidents/explorer-intro'
+import { publicPageMetadata } from '@/lib/seo'
 
 const DESCRIPTION =
   '警察庁の交通事故オープンデータをもとに、全国の都道府県・市区町村ごと、歩行者・自転車別に事故の多い交差点や道路を調べられます。'
 
-export const metadata: Metadata = {
-  title: '街の事故を調べる',
-  description: DESCRIPTION,
-  alternates: { canonical: '/accidents' },
-  openGraph: {
-    title: `街の事故を調べる | ${BRAND.name}`,
-    description: DESCRIPTION,
-    url: '/accidents',
-    type: 'website',
-  },
-}
+export const metadata = publicPageMetadata('/accidents', '交通事故が多い場所を地図で調べる', DESCRIPTION)
 
-export default function Page() { return <Suspense fallback={<p className="p-6">読み込み中…</p>}><AccidentExplorer /></Suspense> }
+export default function Page() {
+  return (
+    <Suspense fallback={
+      <main className="min-h-screen bg-paper px-4 py-6 text-ink sm:px-8">
+        <div className="mx-auto max-w-6xl">
+          <AccidentExplorerIntro />
+          <p role="status">読み込み中…</p>
+        </div>
+      </main>
+    }>
+      <AccidentExplorer />
+    </Suspense>
+  )
+}

@@ -280,7 +280,8 @@ export function DangerTypePicker({
 }) {
   const reduce = useReducedMotion()
   return (
-    <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="きけんの しゅるい">
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="きけんの しゅるい">
       {DANGER_TYPES.map((t) => {
         const Icon = t.icon
         const active = value === t.id
@@ -325,6 +326,10 @@ export function DangerTypePicker({
           </motion.button>
         )
       })}
+      </div>
+      <p className="text-[11.5px] font-bold leading-snug" style={{ color: C.inkSoft }}>
+        ※ 不審者情報は「くわしい表示 ＞ 不審者情報」から専用アラートとして共有できます。
+      </p>
     </div>
   )
 }

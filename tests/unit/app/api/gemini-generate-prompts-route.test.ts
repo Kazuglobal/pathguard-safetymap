@@ -153,6 +153,7 @@ describe("app/api/gemini/generate-prompts route", () => {
     expect(response.status).toBe(429)
     expect(mocks.mockCheckApiRateLimit).toHaveBeenCalledWith(
       "generate-prompts:user-1",
+      { requireBackend: true },
     )
     expect(mocks.mockGenerateDisasterPrompts).not.toHaveBeenCalled()
   })

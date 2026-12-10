@@ -19,7 +19,6 @@ import {
 import { motion, useReducedMotion } from "framer-motion"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { isAdminUser } from "@/lib/admin"
 import { isProtectedPath } from "@/lib/auth/protected-paths"
 import { ReportBottomSheet } from "@/components/report/report-bottom-sheet"
 import { REPORT_SHEET_TITLE } from "@/lib/report-entry"
@@ -31,6 +30,7 @@ const C = tankenTokens.color
 
 interface NavigationProps {
   user?: any
+  isAdmin?: boolean
   /** 省略時は user の有無から決める(テストや単体利用向け) */
   authStatus?: AuthStatus
   /** 表示名(lib/user-display-name.ts)。未設定なら名前は出さない */
@@ -99,6 +99,7 @@ function LupeFace({ size = 34 }: { size?: number }) {
 
 export function Navigation({
   user,
+  isAdmin = false,
   authStatus,
   displayName = null,
   onLogout,
@@ -108,7 +109,6 @@ export function Navigation({
   hideBottomNavMobile = false,
 }: NavigationProps) {
   const pathname = usePathname()
-  const isAdmin = isAdminUser(user)
   const [isReportOpen, setIsReportOpen] = React.useState(false)
   const reduce = useReducedMotion()
   const isMobile = useIsMobile()
@@ -229,7 +229,7 @@ export function Navigation({
             </div>
 
             {/* デスクトップ用ナビゲーション */}
-            <div className="hidden lg:flex items-center gap-1">
+            <div className="hidden md:flex items-center gap-0.5 lg:gap-1">
               {desktopNavItems.map((item) => {
                 const Icon = item.icon
                 const active = isActivePath(item)
@@ -237,7 +237,7 @@ export function Navigation({
                   <Link key={item.href} href={item.href} rel={isProtectedPath(item.href) ? "nofollow" : undefined}>
                     <span
                       className={cn(
-                        "relative inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-bold transition-colors",
+                        "relative inline-flex h-10 items-center gap-1.5 rounded-full px-2.5 lg:px-4 text-xs lg:text-sm font-bold transition-colors whitespace-nowrap",
                         active ? "" : "hover:bg-[rgba(67,57,43,.06)]"
                       )}
                       style={{
@@ -266,7 +266,7 @@ export function Navigation({
                 type="button"
                 onClick={() => setIsReportOpen(true)}
                 className={cn(
-                  "chunky-press ml-2 inline-flex h-10 items-center gap-2 rounded-full border-2 px-4 text-sm font-black text-white",
+                  "chunky-press ml-1 lg:ml-2 inline-flex h-10 items-center gap-1.5 lg:gap-2 rounded-full border-2 px-3 lg:px-4 text-xs lg:text-sm font-black text-white whitespace-nowrap",
                   tankenTokens.cls.focus
                 )}
                 style={{
@@ -329,7 +329,11 @@ export function Navigation({
                     </Button>
                   </Link>
                   <Link href="/register">
-                    <Button variant="gradient" size="sm">
+                    <Button
+                      size="sm"
+                      className="rounded-full font-bold text-white"
+                      style={{ background: C.primary }}
+                    >
                       新規登録
                     </Button>
                   </Link>
@@ -343,7 +347,7 @@ export function Navigation({
       {/* モバイルボトムナビ(たんけんノートの持ち手) */}
       {!hideBottomNavMobile && (
       <nav
-        className="fixed inset-x-0 bottom-0 z-50 border-t lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-50 border-t md:hidden"
         style={{
           background: "rgba(255,253,247,.94)",
           backdropFilter: "blur(14px)",
@@ -366,7 +370,7 @@ export function Navigation({
                   key={item.key}
                   type="button"
                   className={cn(
-                    "relative flex min-w-0 flex-1 flex-col items-center justify-end gap-0.5 pb-1.5 text-[12px] font-black leading-tight",
+                    "relative flex min-w-0 flex-1 flex-col items-center justify-end gap-0.5 pb-2 text-[11.5px] font-black leading-tight",
                     tankenTokens.cls.focus
                   )}
                   style={{ color: C.inkSoft }}
@@ -376,7 +380,7 @@ export function Navigation({
                   <motion.span
                     whileTap={reduce ? undefined : { scale: 0.9, y: 3 }}
                     transition={tankenTokens.spring}
-                    className="absolute -top-5 flex h-[3.75rem] w-[3.75rem] items-center justify-center rounded-full border-2"
+                    className="absolute -top-6 flex h-[3.5rem] w-[3.5rem] items-center justify-center rounded-full border-2"
                     style={{
                       background: C.sun,
                       borderColor: "rgba(67,57,43,.22)",

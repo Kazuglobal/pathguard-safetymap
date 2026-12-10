@@ -61,13 +61,6 @@ MAPBOX_ACCESS_TOKEN=pk.eyJ1Ijo...
 
 ## 🔍 Debugging
 
-### Debug Endpoint
-Visit `/api/debug/mapbox` to get detailed information about:
-- Token validation status
-- Style access permissions
-- HTTPS configuration
-- Recent errors
-
 ### Testing Commands
 ```bash
 # Validate environment variables
@@ -192,11 +185,10 @@ For detailed MCP setup instructions, see `MCP_SETUP_GUIDE.md`.
 ## 📝 Support
 
 If you encounter issues:
-1. Check the debug endpoint: `/api/debug/mapbox`
-2. Review application logs
-3. Run the test suite: `npm run test-mapbox`
-4. Check this troubleshooting guide
-5. Contact the development team
+1. Review application logs
+2. Run the test suite: `npm run test-mapbox`
+3. Check this troubleshooting guide
+4. Contact the development team
 
 ## 🏷️ Version Information
 

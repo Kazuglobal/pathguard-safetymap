@@ -5,12 +5,39 @@
 
 import { PROTECTED_PREFIXES } from "./auth/protected-paths"
 import { BRAND } from "./brand"
+import type { Metadata } from "next"
 
 /** 公開URLの基点。本番は NEXT_PUBLIC_SITE_URL(CI で https://path-guardian.com を渡す) */
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || BRAND.siteUrl).replace(/\/+$/, "")
 
 export function absoluteUrl(path: string): string {
-  return `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`
+  return new URL(path, `${SITE_URL}/`).href
+}
+
+export const DEFAULT_SHARE_IMAGE = "/images/lp/og-share.png"
+
+export function publicPageMetadata(path: string, title: string, description: string): Metadata {
+  const shareTitle = `${title} | ${BRAND.name}`
+  return {
+    title,
+    description,
+    alternates: { canonical: path },
+    openGraph: {
+      title: shareTitle,
+      description,
+      url: path,
+      type: "website",
+      siteName: BRAND.name,
+      locale: "ja_JP",
+      images: [{ url: DEFAULT_SHARE_IMAGE, alt: BRAND.name }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: shareTitle,
+      description,
+      images: [DEFAULT_SHARE_IMAGE],
+    },
+  }
 }
 
 /** 紹介ページでねらう言葉(タイトル・説明・FAQ の見えている文に入れる) */
@@ -27,6 +54,8 @@ export const SEO_KEYWORDS = [
   "ハザードマップ",
   "交通事故 多い場所",
   "見守りアプリ 無料",
+  "JAPAN AX Player AWARD 2026",
+  "LINEスクール特別賞",
 ] as const
 
 /** 公開ページの描画に必要な公開読み取り専用APIは許可し、それ以外の /api/ は robots.txt でブロックする */
@@ -62,7 +91,6 @@ export const STATIC_SITEMAP_PAGES: readonly StaticSitemapPage[] = [
   { path: "/landing", changeFrequency: "daily", priority: 0.7 },
   { path: "/accidents", changeFrequency: "monthly", priority: 0.7 },
   { path: "/safety-quest", changeFrequency: "monthly", priority: 0.6 },
-  { path: "/register", changeFrequency: "yearly", priority: 0.5 },
   { path: "/contact", changeFrequency: "yearly", priority: 0.3 },
   { path: "/privacy", changeFrequency: "yearly", priority: 0.2 },
   { path: "/terms", changeFrequency: "yearly", priority: 0.2 },
@@ -74,7 +102,14 @@ export interface FaqEntry {
 }
 
 /** 紹介ページの構造化データ(WebSite・運営・ウェブアプリ・よくある質問) */
-export function buildLpJsonLd(input: { description: string; faq: readonly FaqEntry[]; features: readonly string[] }) {
+export function buildLpJsonLd(input: {
+  description: string
+  faq: readonly FaqEntry[]
+  features: readonly string[]
+  /** 受賞歴(画面の受賞の節と同じ文)。schema.org の award に入れる */
+  awards?: readonly string[]
+}) {
+  const award = input.awards && input.awards.length > 0 ? { award: [...input.awards] } : {}
   const site = { "@type": "WebSite", "@id": `${SITE_URL}/#website`, url: absoluteUrl("/lp"), name: BRAND.name, alternateName: BRAND.descriptor, inLanguage: "ja-JP" }
   const organization = {
     "@type": "Organization",
@@ -83,6 +118,7 @@ export function buildLpJsonLd(input: { description: string; faq: readonly FaqEnt
     url: SITE_URL,
     logo: absoluteUrl("/icon-512.png"),
     sameAs: [BRAND.instagram.url],
+    ...award,
   }
   const application = {
     "@type": "WebApplication",
@@ -96,6 +132,7 @@ export function buildLpJsonLd(input: { description: string; faq: readonly FaqEnt
     isAccessibleForFree: true,
     offers: { "@type": "Offer", price: "0", priceCurrency: "JPY" },
     featureList: input.features,
+    ...award,
     publisher: { "@id": `${SITE_URL}/#organization` },
   }
   const faq = {

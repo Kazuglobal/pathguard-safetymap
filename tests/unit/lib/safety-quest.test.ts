@@ -69,8 +69,8 @@ describe("safety-quest domain logic", () => {
     expect(result.matches).toBe(2)
     expect(result.missed).toBe(1)
     expect(result.accuracy).toBe(67)
-    expect(result.pointsAwarded).toBe(160)
-    expect(result.rewardKeys).toContain("lookout-master")
+    expect(result.pointsAwarded).toBe(0)
+    expect(result.rewardKeys).toEqual([])
   })
 
   it("caps private practice points so repeated uploads cannot farm full rewards", () => {

@@ -32,7 +32,8 @@ test('router has only isolated bindings and no operational production configurat
   assert.equal(config.services[1].service, 'pathguardian-pr-186')
   assert.equal(config.d1_databases[0].database_id, 'preview-id')
   assert.equal(config.r2_buckets[0].bucket_name, 'pg-preview-media-public')
-  for (const key of ['routes', 'triggers', 'workflows', 'secrets', 'vars']) assert.equal(config[key], undefined)
+  for (const key of ['routes', 'triggers', 'workflows', 'secrets']) assert.equal(config[key], undefined)
+  assert.deepEqual(config.vars, { RATE_LIMIT_NAMESPACE: 'preview:pr-186' })
   assert.equal(base.services[0].service, 'pathguardian-core')
 })
 test('backend Worker cannot be accessed directly over workers.dev', () => {
@@ -40,6 +41,7 @@ test('backend Worker cannot be accessed directly over workers.dev', () => {
   assert.equal(config.workers_dev, false)
   assert.equal(config.preview_urls, false)
   assert.equal(config.assets, undefined)
+  assert.deepEqual(config.vars, { RATE_LIMIT_NAMESPACE: 'preview:pr-186' })
 })
 test('production D1 and R2 bindings are rejected', () => {
   assert.throws(() => createPreviewConfig(base, { ...resources, d1_databases: [{ ...resources.d1_databases[0], database_id: 'production-id' }] }, 'pr-186', process.cwd()))

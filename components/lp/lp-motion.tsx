@@ -24,13 +24,13 @@ export function useLpScrollReveal(scopeRef: RefObject<HTMLElement | null>) {
       for (const el of singles) {
         gsap.fromTo(
           el,
-          { autoAlpha: 0, y: 48 },
+          { autoAlpha: 0, y: 32 },
           {
             autoAlpha: 1,
             y: 0,
-            duration: 1,
+            duration: 0.6,
             ease: "power3.out",
-            scrollTrigger: { trigger: el, start: "top 85%", once: true },
+            scrollTrigger: { trigger: el, start: "top 95%", once: true },
           },
         )
       }
@@ -41,16 +41,35 @@ export function useLpScrollReveal(scopeRef: RefObject<HTMLElement | null>) {
         if (items.length === 0) continue
         gsap.fromTo(
           items,
-          { autoAlpha: 0, y: 40 },
+          { autoAlpha: 0, y: 28 },
           {
             autoAlpha: 1,
             y: 0,
-            duration: 0.9,
+            duration: 0.55,
             ease: "power3.out",
-            stagger: 0.12,
-            scrollTrigger: { trigger: group, start: "top 85%", once: true },
+            stagger: 0.08,
+            scrollTrigger: { trigger: group, start: "top 95%", once: true },
           },
         )
+      }
+
+      // ハッシュアンカー移動時は表示領域内・通過済みの要素を即座に表示し、薄い半透明のまま残るのを防ぐ
+      const revealVisibleNow = () => {
+        ScrollTrigger.refresh()
+        const viewportBottom = window.innerHeight
+        const targets = scope.querySelectorAll<HTMLElement>("[data-reveal], [data-reveal-group] > *")
+        for (const el of targets) {
+          if (el.getBoundingClientRect().top <= viewportBottom) {
+            gsap.set(el, { autoAlpha: 1, y: 0 })
+          }
+        }
+      }
+      const onHashChange = () => {
+        window.requestAnimationFrame(revealVisibleNow)
+      }
+      window.addEventListener("hashchange", onHashChange)
+      if (window.location.hash) {
+        window.requestAnimationFrame(revealVisibleNow)
       }
 
       const parallaxItems = gsap.utils.toArray<HTMLElement>(scope.querySelectorAll("[data-parallax]"))
@@ -66,6 +85,9 @@ export function useLpScrollReveal(scopeRef: RefObject<HTMLElement | null>) {
             scrub: true,
           },
         })
+      }
+      return () => {
+        window.removeEventListener("hashchange", onHashChange)
       }
     })
 

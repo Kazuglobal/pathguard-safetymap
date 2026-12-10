@@ -17,10 +17,13 @@ vi.mock('@/lib/supabase-server', () => ({
 
 import { getCurrentUserAdminStatus, verifyAdminRequest } from '@/lib/admin-auth'
 
+const ADMIN_EMAIL = 'admin@example.com'
+const CONFIRMED_AT = '2026-01-01T00:00:00.000Z'
+
 describe('admin-auth', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    process.env.ADMIN_EMAILS = 'globalbunny77@gmail.com'
+    vi.stubEnv('ADMIN_EMAILS', ADMIN_EMAIL)
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     mockFrom.mockReturnValue({ select: mockSelect })
     mockSelect.mockReturnValue({ eq: mockEq })
@@ -28,7 +31,7 @@ describe('admin-auth', () => {
   })
 
   afterEach(() => {
-    delete process.env.ADMIN_EMAILS
+    vi.unstubAllEnvs()
     vi.restoreAllMocks()
   })
 
@@ -49,7 +52,7 @@ describe('admin-auth', () => {
 
   it('管理者メールは role 照会なしで管理者扱いになる', async () => {
     mockGetUser.mockResolvedValueOnce({
-      data: { user: { id: 'u-1', email: 'globalbunny77@gmail.com' } },
+      data: { user: { id: 'u-1', email: ADMIN_EMAIL, email_confirmed_at: CONFIRMED_AT } },
       error: null,
     })
 
@@ -81,25 +84,19 @@ describe('admin-auth', () => {
     expect(mockFrom).not.toHaveBeenCalled()
   })
 
-  it('ローカル管理者は ALLOW_TEST_ADMIN=true のオプトイン時のみ管理者扱いになる', async () => {
-    process.env.ALLOW_TEST_ADMIN = 'true'
-    try {
-      mockGetUser.mockResolvedValueOnce({
-        data: { user: { id: 'u-local-admin', email: 'admin@test.com' } },
-        error: null,
-      })
+  it('旧テスト用フラグが残っていても固定のテストアカウントに権限を付与しない', async () => {
+    vi.stubEnv('ALLOW_TEST_ADMIN', 'true')
+    mockGetUser.mockResolvedValueOnce({
+      data: { user: { id: 'u-test', email: 'admin@test.com', email_confirmed_at: CONFIRMED_AT } },
+      error: null,
+    })
 
-      const status = await getCurrentUserAdminStatus()
-
-      expect(status).toEqual({ isAuthenticated: true, isAdmin: true })
-    } finally {
-      delete process.env.ALLOW_TEST_ADMIN
-    }
+    await expect(verifyAdminRequest()).resolves.toMatchObject({ authorized: false, status: 403 })
   })
 
-  it('ローカル管理者はオプトインなしでは管理者扱いにならない', async () => {
+  it('許可リストのメールでも確認済みのメールがなければ拒否する', async () => {
     mockGetUser.mockResolvedValueOnce({
-      data: { user: { id: 'u-local-admin', email: 'admin@test.com' } },
+      data: { user: { id: 'u-unconfirmed', email: ADMIN_EMAIL } },
       error: null,
     })
 
@@ -159,7 +156,7 @@ describe('admin-auth', () => {
 
   it('verifyAdminRequest は管理者を通す', async () => {
     mockGetUser.mockResolvedValueOnce({
-      data: { user: { id: 'u-5', email: 'globalbunny77@gmail.com' } },
+      data: { user: { id: 'u-5', email: ADMIN_EMAIL, email_confirmed_at: CONFIRMED_AT } },
       error: null,
     })
 

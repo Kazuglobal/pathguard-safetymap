@@ -57,7 +57,7 @@ export function LpFeatureTour() {
             loop
             playsInline
             controls
-            preload="metadata"
+            preload="none"
             aria-label={`PathGuardianの機能ツアー動画(${LP_FEATURE_TOUR.headline})`}
           />
         </div>

@@ -86,7 +86,10 @@ describe('danger report push D1 repository', () => {
       report: { id: status, dangerType: 'other', prefecture: null, latitude: 35, longitude: 139 },
     })
     await expect(repo.claimReport(service, status, 'user-1')).resolves.toEqual({ status: 'already_claimed' })
-    await expect(repo.claimReport(service, status, 'different-user')).resolves.toEqual({ status: 'not_found' })
+    const foreign = await repo.claimReport(service, status, 'different-user')
+    const missing = await repo.claimReport(service, 'missing', 'different-user')
+    expect(foreign).toEqual({ status: 'not_found' })
+    expect(missing).toEqual(foreign)
   })
 
   it('rechecks eligibility at claim time after a listed report is reopened', async () => {

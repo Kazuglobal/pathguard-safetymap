@@ -1,130 +1,78 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
-import { getRoadData, getTrafficData } from '@/lib/api/xroad';
-import { createServerClient } from '@/lib/supabase-server';
+import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { buildXRoadRoadQuery, buildXRoadTrafficQuery, latestXRoadRoadTimestamp } from '@/lib/api/xroad-query'
+import { fetchXRoadUpstream } from '@/lib/api/xroad-upstream'
+import { logServerError } from '@/lib/server-error-log'
+import { createServerClient } from '@/lib/supabase-server'
+import { checkApiRateLimit, rateLimitedResponse } from '@/lib/upstash-rate-limiter'
 
-// 日本の緯度経度範囲バリデーション
 const coordSchema = z.object({
-  latitude: z.number().min(20.0).max(47.0),
-  longitude: z.number().min(122.0).max(154.0),
+  latitude: z.number().min(20).max(47),
+  longitude: z.number().min(122).max(154),
   radius: z.number().int().min(100).max(50000),
-});
+})
 
-/**
- * xROAD API用のプロキシエンドポイント
- * クライアントサイドからAPI呼び出しができるようにするためのサーバーサイドプロキシ
- */
-export async function GET(request: NextRequest) {
-  // 認証チェック
-  const supabase = await createServerClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) {
-    return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
-  }
+const requestKeys = ['method', 'latitude', 'longitude', 'radius', 'from', 'to']
+// Existing traffic-data endpoint uses these observation points.
+const schoolAreaObservationCodes = '1010013,1010025,1010037'
 
+export async function GET(request: Request) {
   try {
-    const { searchParams } = new URL(request.url);
-    const method = searchParams.get('method');
-    const proxyOrigin = new URL(request.url).origin;
-
-    // メソッドに応じて処理を分岐
-    if (method === 'getRoadData') {
-      const parsed = coordSchema.safeParse({
-        latitude: parseFloat(searchParams.get('latitude') || '0'),
-        longitude: parseFloat(searchParams.get('longitude') || '0'),
-        radius: parseInt(searchParams.get('radius') || '1000'),
-      });
-      if (!parsed.success) {
-        return NextResponse.json(
-          { error: '座標または半径のパラメータが無効です', details: parsed.error.flatten() },
-          { status: 400 }
-        );
-      }
-      const { latitude, longitude, radius } = parsed.data;
-
-      // 現在時刻をdateTime形式で作成
-      const now = new Date();
-      const year = now.getFullYear();
-      const month = String(now.getMonth() + 1).padStart(2, '0');
-      const day = String(now.getDate()).padStart(2, '0');
-      const hours = String(now.getHours()).padStart(2, '0');
-      const minutes = String(now.getMinutes()).padStart(2, '0');
-      const dateTime = `${year}${month}${day}${hours}${minutes}`;
-      const roadType = '3'; // 一般国道をデフォルトとする
-
-      const data = await getRoadData(latitude, longitude, radius, dateTime, roadType, { proxyOrigin });
-      return NextResponse.json(data);
+    const supabase = await createServerClient()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    if (authError || !user) {
+      return NextResponse.json({ error: '認証が必要です' }, { status: 401 })
     }
-    else if (method === 'getTrafficData') {
-      const parsed = coordSchema.safeParse({
-        latitude: parseFloat(searchParams.get('latitude') || '0'),
-        longitude: parseFloat(searchParams.get('longitude') || '0'),
-        radius: parseInt(searchParams.get('radius') || '2000'),
-      });
-      if (!parsed.success) {
-        return NextResponse.json(
-          { error: '座標または半径のパラメータが無効です', details: parsed.error.flatten() },
-          { status: 400 }
-        );
-      }
-      const { latitude, longitude, radius } = parsed.data;
-      const from = searchParams.get('from') || '';
-      const to = searchParams.get('to') || '';
 
-      if (!from || !to) {
-        return NextResponse.json(
-          { error: '開始時間と終了時間は必須です' },
-          { status: 400 }
-        );
-      }
+    // Both public xROAD routes draw from the same per-user upstream budget.
+    const limit = await checkApiRateLimit(`xroad-proxy:${user.id}`)
+    if (!limit.success) return rateLimitedResponse(limit.reset)
 
-      const data = await getSchoolAreaTrafficData(latitude, longitude, radius, from, to, proxyOrigin);
-      return NextResponse.json(data);
+    const { searchParams } = new URL(request.url)
+    if (requestKeys.some(key => searchParams.getAll(key).length > 1)) {
+      return NextResponse.json({ error: 'xROAD の検索条件が無効です' }, { status: 400 })
     }
-    else {
-      return NextResponse.json(
-        { error: '無効なメソッドです' },
-        { status: 400 }
-      );
+
+    const method = searchParams.get('method')
+    if (method !== 'getRoadData' && method !== 'getTrafficData') {
+      return NextResponse.json({ error: '無効なメソッドです' }, { status: 400 })
     }
+
+    const parsed = coordSchema.safeParse({
+      latitude: Number(searchParams.get('latitude')),
+      longitude: Number(searchParams.get('longitude')),
+      radius: Number(searchParams.get('radius') ?? (method === 'getRoadData' ? 1000 : 2000)),
+    })
+    if (!parsed.success) {
+      return NextResponse.json({ error: '座標または半径のパラメータが無効です' }, { status: 400 })
+    }
+
+    if (method === 'getTrafficData') {
+      const query = buildXRoadTrafficQuery(
+        'MSTRKCODE', schoolAreaObservationCodes, searchParams.get('from') ?? '', searchParams.get('to') ?? '', false,
+      )
+      const data = await fetchXRoadUpstream(query)
+      if (!data) {
+        return NextResponse.json(
+          { error: '開始時間と終了時間を YYYYMMDDHHMM 形式で正しい順序で指定してください' },
+          { status: 400 },
+        )
+      }
+      return NextResponse.json(data)
+    }
+
+    const { latitude, longitude, radius } = parsed.data
+    const data = await fetchXRoadUpstream(buildXRoadRoadQuery(latitude, longitude, radius, latestXRoadRoadTimestamp(), '3'))
+    if (!data) {
+      return NextResponse.json({ error: 'xROAD の検索条件が無効です' }, { status: 400 })
+    }
+    return NextResponse.json(data)
   } catch (error) {
-    console.error('xROAD API エラー:', error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'xROAD APIでエラーが発生しました' },
-      { status: 500 }
-    );
-  }
-}
-
-/**
- * 小学校周辺の交通量データを取得する関数
- */
-async function getSchoolAreaTrafficData(
-  latitude: number,
-  longitude: number,
-  radius: number,
-  from: string,
-  to: string,
-  proxyOrigin: string
-) {
-  try {
-    const demoObservationPoints = [
-      '1010013',
-      '1010025',
-      '1010037',
-    ];
-
-    const observationCodes = demoObservationPoints.join(',');
-    return await getTrafficData(observationCodes, from, to, false, { proxyOrigin });
-  } catch (error) {
-    console.error('交通量データ取得エラー:', error);
-    throw error;
+    logServerError('xroad.GET', error)
+    return NextResponse.json({ error: 'xROAD APIでエラーが発生しました' }, { status: 502 })
   }
 }
 
 export async function POST() {
-  return NextResponse.json(
-    { error: 'Method not allowed' },
-    { status: 405 }
-  );
+  return NextResponse.json({ error: 'Method not allowed' }, { status: 405 })
 }

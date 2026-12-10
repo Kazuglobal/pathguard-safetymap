@@ -43,7 +43,7 @@ describe("pixel coordinates for the hazard game", () => {
   })
 
   it("builds a pixel-coordinate prompt only when a size is given (Gemini's prompt is unchanged)", () => {
-    const pixel = getPipelinePromptByType("default", undefined, undefined, SIZE)
+    const pixel = getPipelinePromptByType("default", undefined, SIZE)
     expect(pixel).toContain("幅 1000 ピクセル × 高さ 800 ピクセル")
     expect(pixel).toContain('"x1"')
     expect(pixel).not.toContain("0.00-1.00の正規化値")
@@ -79,6 +79,23 @@ describe("analyzeImagePipeline — preferClaude", () => {
     expect(fetchMock).not.toHaveBeenCalled()
     expect(result.analysisModel).toEqual({ provider: "anthropic", model: "claude-haiku-5-5" })
     expect(result.vision.hazards[0].positions[0]).toEqual({ x: 0.72, y: 0.25, width: 0.18, height: 0.4 })
+  })
+
+  it("compares markers locally while sending the image prompt without marker data to either provider", async () => {
+    const userMarkers = [{
+      id: "marker-1", x: 0.72, y: 0.25, width: 0.18, height: 0.4,
+      label: "annotation-fixture", category: "hazard" as const, timestamp: 1,
+    }]
+    vi.mocked(callClaudeVision).mockResolvedValue(claudePipelineJson())
+    const result = await analyzeImagePipeline(PNG, { preferClaude: true, userMarkers })
+    expect(result.comparison?.matches).toHaveLength(1)
+    expect(vi.mocked(callClaudeVision).mock.calls[0][0].prompt)
+      .toBe(getPipelinePromptByType("default", undefined, SIZE))
+
+    vi.mocked(callClaudeVision).mockRejectedValueOnce(new Error("unavailable"))
+    await analyzeImagePipeline(PNG, { preferClaude: true, userMarkers })
+    const geminiRequest = JSON.parse(String(fetchMock.mock.calls[0][1]?.body))
+    expect(geminiRequest.contents[0].parts[1].text).toBe(getPipelinePromptByType("default"))
   })
 
   it("reports Claude's real token usage once per answered call — also when the answer is unusable and Gemini takes over", async () => {

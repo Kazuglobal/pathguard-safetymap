@@ -29,6 +29,7 @@ export function createPreviewConfig(base, resources, id, root, isRouter = false)
     minify: true,
     workers_dev: isRouter,
     preview_urls: false,
+    vars: { RATE_LIMIT_NAMESPACE: `preview:${id}` },
     ...(isRouter ? { assets: { ...base.assets, directory: path.resolve(root, base.assets.directory) } } : {}),
     services: base.services.map((service) => ({ ...service, service: previewName(service.service, id) })),
     d1_databases: resources.d1_databases.map((db) => ({ ...db, migrations_dir: path.resolve(root, db.migrations_dir) })),

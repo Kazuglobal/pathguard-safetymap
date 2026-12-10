@@ -37,7 +37,6 @@ export const runtime = "nodejs"
 export const maxDuration = 180
 
 const ROUTE_TIMEOUT_MS = 175_000 // maxDuration(180s) - 5s buffer
-const FORCED_IMAGE_MODEL = FORCED_GEMINI_IMAGE_MODEL
 const VERIFICATION_MODEL_FOR_COST = "gemini-2.5-flash"
 const ESTIMATED_VERIFICATION_INPUT_TOKENS = 1400
 const ESTIMATED_VERIFICATION_OUTPUT_TOKENS = 120
@@ -103,7 +102,7 @@ function requestsInundationDepiction(prompt: string): boolean {
 }
 
 export async function POST(req: NextRequest) {
-  let modelName = FORCED_IMAGE_MODEL
+  let modelName: string = FORCED_GEMINI_IMAGE_MODEL
   let apiProvider: "gemini" | "openai" = "gemini"
   let apiRequestCount = 0
   let estimatedCostUsd = 0
@@ -293,7 +292,7 @@ export async function POST(req: NextRequest) {
         prompt: correctiveSuffix ? [basePrompt, correctiveSuffix].filter(Boolean).join("\n\n") : basePrompt,
         imageBase64,
         imageMimeType,
-        model: FORCED_IMAGE_MODEL,
+        model: FORCED_GEMINI_IMAGE_MODEL,
       })
       modelName = result.model
       return result

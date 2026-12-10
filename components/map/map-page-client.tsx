@@ -46,8 +46,10 @@ export default function MapPageClient() {
   // 報告や不審者アラートの入力など、地図の上で何かをしている最中か(MapContainer が知らせる)。
   // 最中は案内を出さず、出ていたら引っこめる(見た記録は付けない。つぎの機会に出す)
   const isMapBusyRef = useRef(false)
+  const [isMapBusy, setIsMapBusy] = useState(false)
   const handleMapBusyChange = (isBusy: boolean) => {
     isMapBusyRef.current = isBusy
+    setIsMapBusy(isBusy)
     if (!isBusy) return
     setShowSpotGuide(false)
     setShowDetailsGuide(false)
@@ -119,7 +121,7 @@ export default function MapPageClient() {
         onBusyChange={handleMapBusyChange}
       />
 
-      <div data-guide="map-help" className="map-help-fab fixed left-3 z-40 bottom-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] md:left-auto md:bottom-4 md:right-4">
+      <div data-guide="map-help" className={`map-help-fab fixed left-3 z-40 bottom-[calc(env(safe-area-inset-bottom,0px)+7.25rem)] md:left-auto md:bottom-8 md:right-16 ${isMapBusy ? "hidden" : ""}`}>
         <Button
           type="button"
           variant="outline"

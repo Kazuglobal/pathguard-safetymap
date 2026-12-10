@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useMap } from 'react-map-gl/mapbox';
 import * as xroadApi from '@/lib/api/xroad';
+import { latestXRoadRoadTimestamp } from '@/lib/api/xroad-query';
 
 type XRoadDataType = 'roads' | 'traffic' | 'restrictions';
 
@@ -58,14 +59,6 @@ export function useXRoadData({
             const centerLatRoads = (boundingBox.north + boundingBox.south) / 2;
             const centerLngRoads = (boundingBox.east + boundingBox.west) / 2;
             
-            // dateTime と roadType を準備
-            const nowForRoads = new Date();
-            const yearRoads = nowForRoads.getFullYear();
-            const monthRoads = String(nowForRoads.getMonth() + 1).padStart(2, '0');
-            const dayRoads = String(nowForRoads.getDate()).padStart(2, '0');
-            const hoursRoads = String(nowForRoads.getHours()).padStart(2, '0');
-            const minutesRoads = String(nowForRoads.getMinutes()).padStart(2, '0');
-            const currentDateTimeForRoads = `${yearRoads}${monthRoads}${dayRoads}${hoursRoads}${minutesRoads}`;
             const roadTypeForRoads = '3'; // 一般国道をデフォルトとする
 
             // 修正された getRoadData を呼び出す
@@ -73,7 +66,7 @@ export function useXRoadData({
               centerLatRoads,
               centerLngRoads,
               undefined, // radius は getRoadData のデフォルト値を使用
-              currentDateTimeForRoads,
+              latestXRoadRoadTimestamp(),
               roadTypeForRoads
             );
             break;
@@ -144,21 +137,13 @@ export function useXRoadData({
           const centerLatRefetch = (boundingBox.north + boundingBox.south) / 2;
           const centerLngRefetch = (boundingBox.east + boundingBox.west) / 2;
 
-          // dateTime と roadType を準備
-          const nowForRefetch = new Date();
-          const yearRefetch = nowForRefetch.getFullYear();
-          const monthRefetch = String(nowForRefetch.getMonth() + 1).padStart(2, '0');
-          const dayRefetch = String(nowForRefetch.getDate()).padStart(2, '0');
-          const hoursRefetch = String(nowForRefetch.getHours()).padStart(2, '0');
-          const minutesRefetch = String(nowForRefetch.getMinutes()).padStart(2, '0');
-          const currentDateTimeForRefetch = `${yearRefetch}${monthRefetch}${dayRefetch}${hoursRefetch}${minutesRefetch}`;
           const roadTypeForRefetch = '3'; // 一般国道をデフォルトとする
 
           result = await xroadApi.getRoadData(
             centerLatRefetch,
             centerLngRefetch,
             undefined, // radius は getRoadData のデフォルト値を使用
-            currentDateTimeForRefetch,
+            latestXRoadRoadTimestamp(),
             roadTypeForRefetch
           );
           break;
@@ -190,4 +175,4 @@ export function useXRoadData({
   };
 }
 
-export default useXRoadData; 
+export default useXRoadData;

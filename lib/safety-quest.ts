@@ -4,6 +4,7 @@ import type { DetectionItem, UserMarker } from "@/lib/hazard-game-types"
 export type SafetyQuestSourceType = "report" | "sample" | "private"
 export type SafetyQuestDifficulty = "easy" | "normal" | "hard"
 export type SafetyQuestAttemptMode = "hazard" | "quiz-battle" | "private-practice"
+export type SafetyQuestQuizAnswer = "danger" | "watch" | "rush"
 
 export type SafetyQuestChallenge = {
   id: string
@@ -22,7 +23,7 @@ export type SafetyQuestAttemptInput = {
   challenge: SafetyQuestChallenge
   mode: SafetyQuestAttemptMode
   userMarkers: readonly UserMarker[]
-  answerPayload?: { answer?: string; correct?: boolean } | null
+  quizAnswer?: SafetyQuestQuizAnswer | null
   durationMs?: number | null
 }
 
@@ -32,12 +33,16 @@ export type SafetyQuestAttemptResult = {
   matches: number
   missed: number
   falsePositives: number
+  quizCorrect: boolean
   pointsAwarded: number
   rewardKeys: string[]
   educationalFeedback: string[]
 }
 
 const PRIVATE_PRACTICE_POINT_CAP = 120
+const SAMPLE_QUIZ_ANSWERS = new Map<string, SafetyQuestQuizAnswer>([
+  ["sample-crossing-1", "danger"],
+])
 
 function detection(
   category: DetectionItem["category"],
@@ -91,39 +96,6 @@ export function calculateSafetyQuestPoints({
   return sourceType === "private" ? Math.min(PRIVATE_PRACTICE_POINT_CAP, points) : points
 }
 
-export function parseSafetyQuestMarkers(value: unknown): UserMarker[] | null {
-  if (!Array.isArray(value)) return null
-
-  const markers: UserMarker[] = []
-  for (const [index, marker] of value.entries()) {
-    if (!marker || typeof marker !== "object") return null
-    const raw = marker as Record<string, unknown>
-    const x = Number(raw.x)
-    const y = Number(raw.y)
-    const width = Number(raw.width)
-    const height = Number(raw.height)
-    const timestamp = Number(raw.timestamp ?? index + 1)
-
-    if (![x, y, width, height, timestamp].every(Number.isFinite)) return null
-    if (x < 0 || y < 0 || x > 1 || y > 1 || width <= 0 || height <= 0) return null
-
-    markers.push({
-      id: String(raw.id ?? `marker-${index + 1}`),
-      x,
-      y,
-      width,
-      height,
-      label: typeof raw.label === "string" ? raw.label : "hazard",
-      category: raw.category === "safety" || raw.category === "traffic" || raw.category === "obstruction" || raw.category === "unknown"
-        ? raw.category
-        : "hazard",
-      timestamp,
-    })
-  }
-
-  return markers
-}
-
 function detectionTargetCount(detections: readonly DetectionItem[]): number {
   return detections.reduce((count, item) => count + Math.max(1, item.positions.length), 0)
 }
@@ -134,10 +106,15 @@ export function scoreSafetyQuestAttempt(input: SafetyQuestAttemptInput): SafetyQ
   const matches = comparison.matches.length
   const missed = Math.max(0, targetCount - matches)
   const accuracy = targetCount === 0 ? 0 : Math.round((matches / targetCount) * 100)
-  const quizCorrect = input.answerPayload?.correct === true || input.answerPayload?.answer === "danger"
+  const quizCorrect = input.mode === "quiz-battle"
+    && input.challenge.sourceType === "sample"
+    && input.quizAnswer != null
+    && SAMPLE_QUIZ_ANSWERS.get(input.challenge.id) === input.quizAnswer
   const rawPoints = matches * 50 + Math.floor(accuracy * 0.9) + (quizCorrect ? 80 : 0)
+  // Sample rewards require both stages to be complete, with the daily limit enforced by D1.
+  const completedSample = quizCorrect && targetCount > 0 && matches === targetCount
   const pointsAwarded = calculateSafetyQuestPoints({
-    rawPoints,
+    rawPoints: input.challenge.sourceType === "sample" && !completedSample ? 0 : rawPoints,
     sourceType: input.challenge.sourceType,
   })
   const score = Math.min(100, accuracy + (quizCorrect ? 10 : 0))
@@ -148,8 +125,9 @@ export function scoreSafetyQuestAttempt(input: SafetyQuestAttemptInput): SafetyQ
     matches,
     missed,
     falsePositives: comparison.unmatchedUserMarkers.length,
+    quizCorrect,
     pointsAwarded,
-    rewardKeys: accuracy >= 60 ? ["lookout-master"] : [],
+    rewardKeys: pointsAwarded > 0 && accuracy >= 60 ? ["lookout-master"] : [],
     educationalFeedback: [
       matches > 0 ? `${matches}こ見つけられました。` : "まずは赤い丸で危険そうな場所を囲んでみましょう。",
       missed > 0 ? "まだ見つけられる危険があります。車のかげや曲がり角も見てみましょう。" : "すべての危険ポイントを見つけました。",

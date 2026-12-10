@@ -40,7 +40,7 @@ export function parseImageDataUrl(value: string): ParsedImageDataUrl | null {
  */
 function headBytes(base64: string, maxBytes = 262144): Uint8Array {
   const chars = Math.min(base64.length, Math.ceil(maxBytes / 3) * 4)
-  const clean = base64.slice(0, chars - (chars % 4))
+  const clean = chars === base64.length ? base64 : base64.slice(0, chars - (chars % 4))
   const binary = typeof atob === "function" ? atob(clean) : Buffer.from(clean, "base64").toString("binary")
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
@@ -51,14 +51,18 @@ const u16be = (b: Uint8Array, i: number) => (b[i] << 8) | b[i + 1]
 const u16le = (b: Uint8Array, i: number) => b[i] | (b[i + 1] << 8)
 const u24le = (b: Uint8Array, i: number) => b[i] | (b[i + 1] << 8) | (b[i + 2] << 16)
 const u32be = (b: Uint8Array, i: number) => ((b[i] << 24) >>> 0) + ((b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3])
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const
 
 function pngSize(b: Uint8Array): ImageSize | null {
-  if (b.length < 24 || b[0] !== 0x89 || b[1] !== 0x50) return null
+  if (b.length < 24 || !PNG_SIGNATURE.every((byte, i) => b[i] === byte)) return null
+  if (String.fromCharCode(...b.subarray(12, 16)) !== "IHDR") return null
   return { width: u32be(b, 16), height: u32be(b, 20) }
 }
 
 function gifSize(b: Uint8Array): ImageSize | null {
-  if (b.length < 10 || b[0] !== 0x47 || b[1] !== 0x49 || b[2] !== 0x46) return null
+  if (b.length < 10) return null
+  const signature = String.fromCharCode(...b.subarray(0, 6))
+  if (signature !== "GIF87a" && signature !== "GIF89a") return null
   return { width: u16le(b, 6), height: u16le(b, 8) }
 }
 
@@ -110,24 +114,33 @@ function webpSize(b: Uint8Array): ImageSize | null {
   return null
 }
 
-/** 画像の幅・高さ(読めない・0 以下なら null)。 */
-export function readImageSize(image: ParsedImageDataUrl): ImageSize | null {
+const IMAGE_SIZE_READERS = [
+  ["image/png", pngSize],
+  ["image/jpeg", jpegSize],
+  ["image/webp", webpSize],
+  ["image/gif", gifSize],
+] as const
+
+/** base64 画像の先頭を一度だけ復号し、実際の形式と幅・高さを返す。 */
+export function readImageHeader(base64: string): { mediaType: ImageMediaType; size: ImageSize } | null {
   let bytes: Uint8Array
   try {
-    bytes = headBytes(image.base64)
+    bytes = headBytes(base64)
   } catch {
     return null
   }
-  const size =
-    image.mediaType === "image/png"
-      ? pngSize(bytes)
-      : image.mediaType === "image/gif"
-        ? gifSize(bytes)
-        : image.mediaType === "image/webp"
-          ? webpSize(bytes)
-          : jpegSize(bytes)
-  if (!size || !(size.width > 0) || !(size.height > 0)) return null
-  return size
+
+  for (const [mediaType, readSize] of IMAGE_SIZE_READERS) {
+    const size = readSize(bytes)
+    if (size && size.width > 0 && size.height > 0) return { mediaType, size }
+  }
+  return null
+}
+
+/** 宣言された形式と一致する画像の幅・高さ(読めない・0 以下なら null)。 */
+export function readImageSize(image: ParsedImageDataUrl): ImageSize | null {
+  const header = readImageHeader(image.base64)
+  return header?.mediaType === image.mediaType ? header.size : null
 }
 
 // ---- Claude が見る大きさ(公式「Coordinates and bounding boxes」の参照実装と同じ規則) ----

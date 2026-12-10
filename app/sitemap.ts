@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next"
+import { LP_AWARD } from "@/lib/lp-content"
 import { getAllArticles } from "@/lib/safe-magazine"
 import { getAllNewsItems } from "@/lib/school-route-news"
 import { STATIC_SITEMAP_PAGES, absoluteUrl } from "@/lib/seo"
@@ -21,13 +22,15 @@ function latestDate(dates: Array<Date | undefined>): Date | undefined {
 export default function sitemap(): MetadataRoute.Sitemap {
   const news: MetadataRoute.Sitemap = getAllNewsItems().map((item) => ({
     url: absoluteUrl(`/school-route-news/${item.slug}`),
-    lastModified: toDate(item.verifiedAt ?? item.publishedDate),
+    lastModified: toDate(item.publishedDate),
+    images: item.thumbnailUrl ? [absoluteUrl(item.thumbnailUrl)] : undefined,
     changeFrequency: "monthly",
     priority: 0.6,
   }))
   const magazine: MetadataRoute.Sitemap = getAllArticles().map((article) => ({
     url: absoluteUrl(`/safe-magazine/${article.slug}`),
     lastModified: toDate(article.publishedDate),
+    images: article.thumbnailUrl ? [absoluteUrl(article.thumbnailUrl)] : undefined,
     changeFrequency: "monthly",
     priority: 0.6,
   }))
@@ -48,5 +51,5 @@ export default function sitemap(): MetadataRoute.Sitemap {
     changeFrequency: page.changeFrequency,
     priority: page.priority,
   }))
-  return [...pages, ...news, ...magazine]
+  return [...pages, { url: absoluteUrl(LP_AWARD.articlePath) }, ...news, ...magazine]
 }

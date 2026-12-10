@@ -5,7 +5,7 @@ import { isAdminUser } from '@/lib/admin'
 import type { Actor } from '@/lib/db/authz'
 import { createServerClient } from '@/lib/supabase-server'
 
-type ActorUser = Pick<User, 'id' | 'email'>
+type ActorUser = Pick<User, 'id' | 'email' | 'email_confirmed_at'>
 
 export function actorFromUser(user: ActorUser | null | undefined): Actor {
   if (!user) return { kind: 'anon' }

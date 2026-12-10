@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { LpPage } from "@/components/lp/lp-page"
 import { BRAND } from "@/lib/brand"
-import { LP_FAQ, LP_FEATURES, LP_META } from "@/lib/lp-content"
+import { LP_AWARD, LP_FAQ, LP_FEATURES, LP_META } from "@/lib/lp-content"
 import { SEO_KEYWORDS, buildLpJsonLd, jsonLdString } from "@/lib/seo"
 
 export const metadata: Metadata = {
@@ -33,6 +33,7 @@ const jsonLd = buildLpJsonLd({
   description: LP_META.description,
   faq: LP_FAQ,
   features: LP_FEATURES.map((feature) => feature.title),
+  awards: [LP_AWARD.schemaText],
 })
 
 export default function Page() {

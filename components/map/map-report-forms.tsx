@@ -58,7 +58,7 @@ export function MapReportForms({
     // Report Form - デスクトップ用（サイドパネル形式）
     return (
       <div
-        className="absolute bottom-4 right-4 z-60 max-h-[calc(100vh-10rem)] w-96 overflow-y-auto overflow-x-hidden rounded-[24px] border paper-surface"
+        className="absolute bottom-4 right-4 z-[60] max-h-[calc(100vh-10rem)] w-96 overflow-y-auto overflow-x-hidden rounded-[24px] border paper-surface"
         style={{ borderColor: "rgba(67,57,43,.14)", boxShadow: "0 2px 0 rgba(67,57,43,.08), 0 30px 60px -30px rgba(67,57,43,.55)" }}
       >
         <DangerReportForm

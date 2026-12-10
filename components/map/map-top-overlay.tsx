@@ -47,8 +47,8 @@ type AdvancedPanel = Exclude<MapTopOverlayPanel, "hazard" | null>
 // 初期表示は「通学路チェック」(自分の通学路・危険のピン・事故多発地点)。そのほかの表示は「くわしい表示」に
 // たたみ、それぞれにひとことの説明を添える(UIUX改装 項目9・10)。不審者情報は地図ピンと同じ絵を使う
 const ADVANCED_CHIPS: readonly { id: AdvancedPanel; label: string; description: string; icon: typeof Flame }[] = [
-  { id: "heatmap", label: "事故ヒートマップ", description: "事故の多い場所を色で", icon: Flame },
-  { id: "suspicious", label: "不審者情報", description: "不審者の情報を円で", icon: getDangerTypePresentation("suspicious").icon },
+  { id: "heatmap", label: "事故ヒートマップ", description: "事故の多い場所を色分け", icon: Flame },
+  { id: "suspicious", label: "不審者情報", description: "発生エリアを円で表示", icon: getDangerTypePresentation("suspicious").icon },
   { id: "ar", label: "AR", description: "カメラに危険を重ねる", icon: ScanEye },
   { id: "3d", label: "3D", description: "建物を立体で見る", icon: Building2 },
 ]
@@ -235,9 +235,9 @@ export function MapTopOverlay(props: MapTopOverlayProps) {
             id="map-detail-layers"
             role="group"
             aria-label="くわしい表示"
-            className="overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:overflow-visible"
           >
-            <div className="flex min-w-max gap-2">
+            <div className="flex min-w-max gap-2 pr-4 md:min-w-0 md:flex-wrap md:pr-0">
               {ADVANCED_CHIPS.map((chip) => {
                 const isActive = isAdvancedActive(chip.id)
                 return (
