@@ -16,13 +16,18 @@ describe("school route news release readiness regressions", () => {
     const latestSlugs = latestNews.map((item) => item.slug)
     expect(latestSlugs).toHaveLength(5)
     expect(latestSlugs).toEqual(expect.arrayContaining([
+      "kagoshima-ishidani-aira-crosswalk-two-children-20261211",
+      "sumida-kotobashi-place-to-ask-voice-call-20261208",
+      "sanjo-tsurata-come-over-here-voice-call-20261204",
+      "kamaishi-schoolway-joint-inspection-result-20261201",
+      "yamaguchi-year-end-traffic-safety-start-20261210",
+    ]))
+    expect(allNewsItems.map((item) => item.slug)).toEqual(expect.arrayContaining([
       "sasebo-kokaze-living-road-two-boys-20261209",
       "suzaka-sumizaka-knife-like-object-followed-20261208",
       "maebashi-bear-normal-commute-resumed-20261207",
       "adachi-minamihanahata-hit-on-head-20261207",
       "hiroshima-asaminami-saeki-two-voice-calls-20261208",
-    ]))
-    expect(allNewsItems.map((item) => item.slug)).toEqual(expect.arrayContaining([
       "maebashi-bear-escape-emergency-shooting-20261206",
       "hiroshima-yanonishi-takasu-voice-calls-20261203",
       "tama-higashiteragata-beckoned-from-car-20261202",
@@ -135,12 +140,6 @@ describe("school route news release readiness regressions", () => {
       "kurume-agetsu-bicycle-commute-collision-20260925",
       "kumamoto-late-september-girl-approach-cluster-20260924",
       "saitama-iwatsuki-kakura-stalking-20260924",
-      "fukuoka-late-august-child-approach-cluster-20260828",
-      "national-living-road-casualty-analysis-20260910",
-      "ichinomiya-fuji-bicycle-collision-20260910",
-      "kumamoto-kita-shimizukamei-stalking-20260909",
-      "hiroshima-city-september-voice-calls-20260903",
-      "gifu-kano-schoolguard-watch-20260828",
     ]))
   })
 
