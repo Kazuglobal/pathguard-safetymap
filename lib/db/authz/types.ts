@@ -26,6 +26,7 @@ export const AUTHZ_TABLES = [
   'missions',
   'user_mission_progress',
   'safety_quest_attempts',
+  'adventure_shelves',
   'hunter_photos',
   'hazard_detections',
   'hunter_audit_log',

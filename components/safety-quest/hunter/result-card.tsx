@@ -18,6 +18,8 @@ import {
 
 import type { HunterMissionReward } from "@/lib/hunter/rewards"
 import type { HunterHazard } from "@/lib/hunter/types"
+import { photoThemes } from "@/lib/hunter/adventure/progress"
+import { adventurePath } from "@/lib/hunter/adventure/stages"
 import { splitFurigana } from "@/lib/hunter/furigana"
 import { RubyText } from "./ruby-text"
 import {
@@ -152,6 +154,7 @@ export function ResultCard(props: ResultCardProps) {
 
   const reduce = useReducedMotion()
 
+  const practice = photoThemes(hazards).join("")
   const foundSet = React.useMemo(() => new Set(foundIds), [foundIds])
   const understoodSet = React.useMemo(() => new Set(understoodIds), [understoodIds])
   const praise = magnifierPraise(magnifiersLeft, matches)
@@ -257,6 +260,14 @@ export function ResultCard(props: ResultCardProps) {
           </div>
         </PaperPanel>
       </motion.div>
+
+      <a
+        className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-[#105f47] p-3 text-center font-black text-white"
+        href={practice ? adventurePath + "?practice=" + practice : adventurePath}
+      >
+        <Lightbulb className="h-5 w-5" aria-hidden />
+        {practice ? "しゃしんに にた みちで れんしゅう" : "ルペと ぼうけんに いく"}
+      </a>
 
       {/* HUD まとめ */}
       <motion.div {...rise(0.1)} className="flex flex-wrap justify-center gap-2.5">

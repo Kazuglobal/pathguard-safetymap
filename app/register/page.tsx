@@ -11,7 +11,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 }
 
-export default async function RegisterPage() {
+export default async function RegisterPage({ searchParams }: { searchParams?: Promise<{next?: string}> } = {}) {
+  const next = (await searchParams)?.next
+  const nextPath = next === "/safety-quest/adventure?sync=1" || next === "/safety-quest/hunter" ? next : undefined
   // Supabase クライアントを取得（Next.js 15 の async cookies() API 対応）
   const supabase = await createServerClient()
 
@@ -20,12 +22,12 @@ export default async function RegisterPage() {
   } = await supabase.auth.getSession()
 
   if (session) {
-    redirect("/map")
+    redirect(nextPath ?? "/map")
   }
 
   return (
     <AuthShell title="新規登録" intro>
-      <RegisterForm />
+      <RegisterForm nextPath={nextPath} />
     </AuthShell>
   )
 }

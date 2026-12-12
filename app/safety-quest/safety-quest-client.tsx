@@ -327,6 +327,14 @@ export default function SafetyQuestClient() {
           </div>
         </header>
 
+        {screen === "map" && (
+          <Link href="/safety-quest/adventure" className="mb-4 flex min-h-16 items-center gap-3 rounded-2xl bg-[#115940] p-4 text-white shadow-md">
+            <Sparkles className="h-7 w-7 shrink-0 text-yellow-300" aria-hidden />
+            <span className="flex-1 text-lg font-black">ルペと ぼうけん <small className="block text-sm text-green-50">きけんハンター ・ しゃしんなしで あそべる 9つの みち</small></span>
+            <span className="rounded-full bg-amber-300 px-4 py-2 text-sm font-black text-amber-950">スタート</span>
+          </Link>
+        )}
+
         {notificationMessage && (
           <div className="mb-3 rounded-[18px] border-2 border-[#bfe5ff] bg-white px-4 py-3 text-sm font-black text-[#0b4e91] shadow-sm" role="status">
             {notificationMessage}

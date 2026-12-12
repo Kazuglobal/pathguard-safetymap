@@ -26,6 +26,7 @@ export const AUTHZ_MATRIX: Readonly<Record<Table, Readonly<Record<Action, Matrix
   badges: { select: 'authenticated', insert: 'service', update: 'service', delete: 'service' },
   missions: { select: 'authenticated', insert: 'service', update: 'service', delete: 'service' },
   user_mission_progress: { select: 'own', insert: 'own', update: 'own', delete: 'own' },
+  adventure_shelves: { select: 'own', insert: 'own', update: 'own', delete: 'own' },
   safety_quest_attempts: { select: 'own', insert: 'own', update: 'own', delete: 'own' },
   hunter_photos: { select: 'own', insert: 'own', update: 'none', delete: 'own' },
   hazard_detections: { select: 'own', insert: 'own', update: 'none', delete: 'own' },
