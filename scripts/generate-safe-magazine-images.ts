@@ -65,45 +65,43 @@ Background:
 
 Mood: Thoughtful, warm, unhurried — a family making a decision together before buying, not a warning poster. No accident, no injury, no police confrontation, nobody being told off.
 Style: Japanese manga/anime inspired editorial illustration, soft winter daylight, clean lines, gentle shading
-Color palette: Warm neutral shop interior with cool blue-grey winter light outside, purple accent to match the policy-update category colour
+Color palette: Warm neutral shop interior with cool blue-grey winter light outside, with a soft purple accent
 Avoid (negative prompt): photographic realistic faces, identifiable real people, real shop or vehicle brand logos, recognisable real locations, depiction of a collision or injury, text overlays, any readable lettering or numbers anywhere in the image
 ${QUALITY_SUFFIX}`,
     contentImages: [
       {
         id: "age-16-and-handing-over",
-        prompt: `Create a clear Japanese educational infographic showing that an electric kick scooter may not be ridden by anyone under sixteen, and that handing one over to such a child is also not allowed.
+        prompt: `Create a wordless Japanese educational illustration, split into two halves, showing that an electric kick scooter may not be ridden by a child under sixteen, and that handing one to such a child is not allowed either. The image must contain absolutely no writing: no letters, no words, no numbers, no captions, no titles, no labels, no badges, no banners, no signage text, in any language. Everything is communicated by drawing alone.
 
-Layout: two panels side by side, the same simple drawing style in both, generous white space.
+LEFT HALF: a Japanese child of junior-high-school age stands on an electric kick scooter with both hands on the handlebar, ready to ride. The scooter is drawn plainly with a deck, a tall stem, small wheels and a small blank rear plate. A single large red diagonal prohibition bar is drawn across this half of the image.
 
-LEFT PANEL - marked with a large red diagonal prohibition bar: a child of junior-high-school age stands on an electric kick scooter with both hands on the handlebar, ready to ride. A small red arrow points at the child to mark the rider as the problem. The scooter is drawn plainly with a deck, tall stem, small wheels and a rear number plate.
+RIGHT HALF: an adult holds the same scooter out by its handlebar toward the same child, who reaches for it with both hands. This half must read clearly as giving or lending the scooter, not as riding it. A single large red diagonal prohibition bar is drawn across this half as well.
 
-RIGHT PANEL - also marked with a large red diagonal prohibition bar: an adult holds out the same scooter by its handlebar toward the same child, who reaches for it with both hands. A red arrow points at the adult's hands on the handlebar, marking the act of handing it over as the problem too. This panel must read clearly as "giving or lending", not as "riding".
+Both halves: characters drawn in three-quarter or rear view with faces kept small and simple, plain pale background with no scenery clutter, a thin vertical divider line between the halves, strong silhouettes so both situations read at a glance at small sizes. No speech bubbles, no thought bubbles, no arrows carrying words.
 
-Both panels: characters drawn in simple three-quarter or rear view with faces kept small and undetailed, plain light background, no scenery clutter, strong silhouettes so the two situations read at a glance at small sizes.
-
-Mood: Instructional and matter-of-fact, like a leaflet from a public safety office. Nobody is frightened, nobody is being punished, no police officer, no accident.
-Style: Clean flat vector-style Japanese educational infographic with light anime-inspired character drawing, high readability
-Color palette: White and light grey background, muted grey-blue scooter, red reserved only for the two prohibition bars and the pointing arrows, purple accent for the policy-update category
-Avoid (negative prompt): photographic realistic faces, identifiable real children, real brand logos, police officers or handcuffs, depiction of a collision or injury, text overlays, any readable lettering or numbers anywhere in the image
+Mood: Instructional and matter-of-fact, like a wordless pictogram panel. Nobody is frightened, nobody is being punished, no police officer, no accident.
+Style: Clean flat vector-style Japanese educational illustration with light anime-inspired character drawing, high readability
+Color palette: White and light grey background, muted grey-blue scooter, red used only for the two prohibition bars, with a soft purple accent elsewhere
+Avoid (negative prompt): any text, letters, words, numbers, captions, titles, headings, labels, badges, watermarks or signatures anywhere in the image, gibberish or garbled lettering, speech bubbles, photographic realistic faces, identifiable real children, real brand logos, police officers or handcuffs, depiction of a collision or injury
 ${QUALITY_SUFFIX}`,
         description: "電動キックボード（特定小型原動機付自転車）の2つの禁止。左＝16歳未満が運転することは禁止、右＝16歳未満の子に貸す・買い与えるなど提供することも禁止で、提供した大人の側にも罰則がある",
       },
       {
         id: "roadway-left-edge-not-sidewalk",
-        prompt: `Create a clear Japanese educational infographic contrasting where an electric kick scooter is supposed to travel with where it is not, from the point of view of a walking child.
+        prompt: `Create a wordless Japanese educational illustration, split into two halves, contrasting where an electric kick scooter is supposed to travel with where it is not, seen from the point of view of a walking child. The image must contain absolutely no writing: no letters, no words, no numbers, no captions, no titles, no labels, no badges, no banners, no readable signage, in any language. Everything is communicated by drawing alone.
 
-Layout: two panels side by side showing the same Japanese residential street from the same raised three-quarter angle, so the difference between the two panels is only the scooter's position.
+Both halves show the same Japanese residential street from the same raised three-quarter angle, so the only difference between them is where the scooter is.
 
-LEFT PANEL - marked with a large red diagonal prohibition bar: an adult rider on an electric kick scooter travels along the pedestrian sidewalk, passing close behind a Japanese elementary school child who is walking with a yellow school cap and a randoseru backpack and has just stepped out of a shop entrance. The child is drawn from behind, looking the other way, to show the rider is unnoticed. A thin red arrow marks the scooter's path on the sidewalk.
+LEFT HALF: an adult rider on an electric kick scooter travels along the pedestrian sidewalk, passing close behind a Japanese elementary school child who wears a yellow school cap and a randoseru backpack and has just stepped out of a shop entrance. The child is drawn from behind, looking the other way, to show the rider is unnoticed. A single large red diagonal prohibition bar is drawn across this half.
 
-RIGHT PANEL - marked with a green circle approval symbol: the same rider travels on the roadway, keeping to the left edge of the carriageway in the same direction as traffic, while the same child walks safely on the sidewalk with clear space around them. A thin green arrow marks the scooter's path along the left edge of the road.
+RIGHT HALF: the same rider travels on the roadway, keeping to the left edge of the carriageway in the same direction as traffic, while the same child walks on the sidewalk with clear space around them. A single plain green circle outline sits in the upper corner of this half as the approval symbol.
 
-Both panels: a quiet Japanese residential street in winter with a green-belt coloured strip along the school route, a guardrail separating sidewalk and roadway, a zebra crosswalk further ahead and a school zone sign at the corner. Bare trees, low winter sun.
+Both halves: a quiet Japanese residential street in winter with a soft green-coloured strip marking the school route along the road edge, a guardrail separating sidewalk and roadway, a zebra crosswalk further ahead and a school zone sign drawn as a plain pictogram with no lettering. Bare trees, low winter sun. A thin vertical divider line separates the halves. No speech bubbles.
 
 Mood: Explanatory and calm. No collision, no near-miss drama, nobody falling, no injury.
-Style: Clean flat vector-style Japanese educational infographic with light anime-inspired character drawing, high readability at small sizes
-Color palette: Muted winter street tones, green belt in soft green, red only for the prohibition bar and its arrow, green only for the approval symbol and its arrow, purple accent for the policy-update category
-Avoid (negative prompt): photographic realistic faces, identifiable real children, recognisable real locations, real brand logos, depiction of a collision or injury, text overlays, any readable lettering or numbers anywhere in the image
+Style: Clean flat vector-style Japanese educational illustration with light anime-inspired character drawing, high readability at small sizes
+Color palette: Muted winter street tones, soft green for the school-route strip, red used only for the prohibition bar, green used only for the approval circle, with a soft purple accent elsewhere
+Avoid (negative prompt): any text, letters, words, numbers, captions, titles, headings, labels, badges, watermarks or signatures anywhere in the image, gibberish or garbled lettering, speech bubbles, photographic realistic faces, identifiable real children, recognisable real locations, real brand logos, depiction of a collision or injury
 ${QUALITY_SUFFIX}`,
         description: "特定小型原動機付自転車が走る場所。左＝歩道を走り、歩き出した子どものすぐ後ろを通り抜けるNGの状態、右＝車道の左側端を通行する原則どおりの状態。取締り件数の約6割は「通行区分」の違反",
       },
@@ -129,47 +127,43 @@ Background:
 
 Mood: Calm, responsible, affectionate, slightly sleepy — the quiet relief of a good decision made the night before. No alcohol bottles, no drinking scene, no accident, no police, nobody being blamed.
 Style: Japanese manga/anime inspired editorial illustration, soft golden early-morning winter light, clean lines, gentle shading
-Color palette: Cool blue winter shadows warmed by low golden sunlight, blue accent to match the safety-tips category colour
-Avoid (negative prompt): photographic realistic faces, identifiable real people, recognisable real locations, alcohol bottles or glasses, drunk or staggering figures, police officers or breath testing, depiction of a collision or injury, real car brand logos or badges, text overlays, any readable lettering or numbers anywhere in the image
+Color palette: Cool blue winter shadows warmed by low golden sunlight, with a soft blue accent
+Avoid (negative prompt): photographic realistic faces, identifiable real people, recognisable real locations, alcohol bottles or glasses, drunk or staggering figures, police officers or breath testing, depiction of a collision or injury, real car brand logos, badges or grille emblems, text overlays, any readable lettering or numbers anywhere in the image
 ${QUALITY_SUFFIX}`,
     contentImages: [
       {
         id: "decide-the-night-before",
-        prompt: `Create a friendly Japanese educational infographic showing that the decision about tomorrow morning's driving is made the night before, not in the morning.
+        prompt: `Create a wordless Japanese educational illustration, split into two halves, showing that the decision about tomorrow morning's driving is made the evening before rather than in the morning. The image must contain absolutely no writing: no letters, no words, no numbers, no captions, no titles, no labels, no badges, no banners, no clock numerals, in any language. Everything is communicated by drawing alone.
 
-Layout: two numbered steps shown as two panels side by side, the same simple flat drawing style in both, generous white space.
+LEFT HALF, an evening scene in a Japanese house entrance hall lit by warm lamp light: an adult hangs a car key on a hook beside the door while another adult family member stands facing them, one hand raised in agreement, as if taking on tomorrow's school run. A round wall clock in the background has plain tick marks and no numerals, its hands pointing to an evening hour. A plain green circle outline sits in the upper corner of this half.
 
-PANEL 1, marked with a large numeral shape only and no words, showing the previous evening: an adult at home hangs the car key on a hook by the door and hands a small note to another adult family member, agreeing who will take the child to school. A wall clock on the background shows an evening hour with plain tick marks and no numerals. A green circle approval symbol sits in the corner.
+RIGHT HALF, the same entrance hall the next morning in pale early sunlight: the car key still hangs untouched on the same hook, while an adult and a Japanese elementary school child wearing a yellow school cap and a randoseru backpack step out of the open door on foot. The same numeral-free wall clock shows an early morning hour. A plain green circle outline sits in the upper corner of this half.
 
-PANEL 2, marked with the next numeral shape, showing the following morning: the same hallway in early morning light, the car key still hanging untouched on the hook, while an adult and a Japanese elementary school child in a yellow school cap and randoseru backpack step out of the door on foot. The same wall clock shows an early morning hour. A green circle approval symbol sits in the corner.
+Between the two halves, a single simple arrow shape points from the evening half to the morning half to show the passage of time. No numbered step markers, no inset boxes, no speech bubbles, no thought bubbles.
 
-Add a small side note area showing a hand reaching for the car key with a red diagonal prohibition bar over it and a tiny sleepy-looking face symbol beside it, indicating that deciding in the morning while still affected is the thing to avoid.
+Both halves: simple flat interior, strong silhouettes, faces small and simple.
 
-Both panels: simple interior, flat shapes, strong silhouettes, faces small and undetailed.
-
-Mood: Practical and reassuring, like a household checklist. No alcohol bottles, no drinking, no accident, no police.
-Style: Clean flat vector-style Japanese educational infographic with light anime-inspired character drawing, high readability at small sizes
-Color palette: White and light grey background, warm amber light in panel two, green for the approval symbols, red only for the single prohibition bar, blue accent for the safety-tips category
-Avoid (negative prompt): photographic realistic faces, identifiable real people, alcohol bottles or glasses, drunk or staggering figures, police officers or breath testing, depiction of a collision or injury, real brand logos, text overlays, any readable lettering or numbers anywhere in the image
+Mood: Practical and reassuring, like a household pictogram. No alcohol bottles, no drinking, no accident, no police.
+Style: Clean flat vector-style Japanese educational illustration with light anime-inspired character drawing, high readability at small sizes
+Color palette: White and light grey walls, warm amber lamp light in the evening half and pale gold daylight in the morning half, green used only for the two approval circles, with a soft blue accent
+Avoid (negative prompt): any text, letters, words, numbers, captions, titles, headings, labels, badges, clock numerals, watermarks or signatures anywhere in the image, gibberish or garbled lettering, speech bubbles, photographic realistic faces, identifiable real people, alcohol bottles or glasses, drunk or staggering figures, police officers or breath testing, depiction of a collision or injury, real brand logos
 ${QUALITY_SUFFIX}`,
-        description: "翌朝の運転は前夜に決める。1＝飲み始める前に車の鍵を預け、翌朝の送り役を家族で決めておく、2＝翌朝は鍵に触れず歩いて送る。朝になってから自分で判断するのがNG",
+        description: "翌朝の運転は前夜に決める。左＝前夜のうちに車の鍵を預け、翌朝の送り役を家族で決めておく、右＝翌朝は鍵に触れず歩いて送る",
       },
       {
         id: "handle-keeper-before-entering",
-        prompt: `Create a warm Japanese educational infographic about deciding the designated non-drinking driver before the group goes into the restaurant, not after sitting down.
+        prompt: `Create a wordless Japanese educational illustration, split into two halves, about choosing the designated non-drinking driver before the group goes inside the restaurant rather than after sitting down. The image must contain absolutely no writing: no letters, no words, no numbers, no captions, no titles, no labels, no banners, no shop signage text, no lantern lettering, in any language. Everything is communicated by drawing alone.
 
-Layout: two panels side by side showing the same small group of three adults outside and then inside a Japanese izakaya-style restaurant entrance, same drawing style in both.
+LEFT HALF, outside a Japanese izakaya-style entrance on a winter evening: three adults in coats stand on the pavement, still outside. One of them raises a hand to volunteer, and another places a car key into that person's open palm. A soft green glow ring surrounds the volunteer. A plain green circle outline sits in the upper corner of this half. The shop curtain and paper lanterns are drawn completely blank with no markings on them.
 
-LEFT PANEL - marked with a green circle approval symbol: the three adults stand outside the entrance in winter coats, still on the pavement. One of them raises a hand to volunteer, and another hands that person the car key. A small badge shape is being pinned to the volunteer's coat. A soft green highlight ring marks the volunteer.
+RIGHT HALF, inside the same restaurant: the same three adults are already seated at a table with their coats off, looking at one another and gesturing uncertainly, as if the question is being raised too late. Only plain glasses of tea and soft drink are on the table and no bottles are drawn. A single large red diagonal prohibition bar is drawn across this half.
 
-RIGHT PANEL - marked with a red diagonal prohibition bar: the same three adults are already seated at a table inside, coats off, looking at each other and gesturing uncertainly as if the question is being raised too late. Only plain glasses of soft drink and tea are on the table, with no alcohol bottles drawn.
-
-Both panels: simple flat interior and exterior of a Japanese restaurant with a noren curtain and lanterns drawn plainly with no readable writing, faces small and undetailed, strong silhouettes.
+Both halves: simple flat drawing of a Japanese restaurant exterior and interior, faces small and simple, strong silhouettes, a thin vertical divider line between the halves. No speech bubbles, no thought bubbles, no question mark symbols.
 
 Mood: Friendly and practical, a social arrangement rather than a warning. No drunk figures, no alcohol, no accident, no police.
-Style: Clean flat vector-style Japanese educational infographic with light anime-inspired character drawing, high readability at small sizes
-Color palette: Warm lantern amber inside, cool blue winter evening outside, green for the approval symbol and the volunteer highlight, red only for the single prohibition bar, blue accent for the safety-tips category
-Avoid (negative prompt): photographic realistic faces, identifiable real people, real restaurant or brand logos, alcohol bottles or beer glasses, drunk or staggering figures, police officers or breath testing, depiction of a collision or injury, text overlays, any readable lettering or numbers anywhere in the image
+Style: Clean flat vector-style Japanese educational illustration with light anime-inspired character drawing, high readability at small sizes
+Color palette: Warm lantern amber inside, cool blue winter evening outside, green used only for the approval circle and the volunteer glow, red used only for the prohibition bar, with a soft blue accent
+Avoid (negative prompt): any text, letters, words, numbers, captions, titles, headings, labels, badges, watermarks or signatures anywhere in the image, gibberish or garbled lettering, question mark symbols, speech bubbles, photographic realistic faces, identifiable real people, real restaurant or brand logos, alcohol bottles or beer glasses, drunk or staggering figures, police officers or breath testing, depiction of a collision or injury
 ${QUALITY_SUFFIX}`,
         description: "ハンドルキーパーは店に入る前に決める。左＝入口の前でお酒を飲まない人を決め、車の鍵を預ける、右＝席に着いてから言い出すと決まらない",
       },

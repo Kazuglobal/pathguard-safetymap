@@ -12,6 +12,28 @@ export interface LandingSafeMagazinePreviewItem {
 
 const LANDING_SAFE_MAGAZINE_PREVIEW_ITEMS: LandingSafeMagazinePreviewItem[] = [
   {
+    id: "2026-12-12-kickboard-under16-rules",
+    slug: "kickboard-under16-rules",
+    title: "【16歳未満は運転禁止】電動キックボード、買い与えも罰則——親の3チェック",
+    excerpt: "電動キックボードなどの特定小型原動機付自転車は、16歳未満が運転することが禁止されています。免許は不要でも年齢制限はあり、16歳未満の子に貸す・買い与えるといった提供も禁止で、提供した大人に罰則（6月以下の拘禁刑又は10万円以下の罰金）があります。令和7年中の関連事故は386件、うち相手が歩行者は56件。買う前・借りる前の3チェックと、歩く側の子に伝える一言をまとめます。",
+    categoryLabel: "施策・制度",
+    categoryColor: "#8B5CF6",
+    categoryIcon: "FileText",
+    publishedDate: "2026-12-12",
+    thumbnailUrl: "/images/safe-magazine/thumbnails/kickboard-under16-rules.jpg",
+  },
+  {
+    id: "2026-12-12-year-end-drink-driving-morning",
+    slug: "year-end-drink-driving-morning",
+    title: "【年末年始】飲酒死亡事故は朝6〜7時台にも45件——翌朝のハンドル",
+    excerpt: "飲酒運転による死亡事故は深夜が中心ですが、警察庁の5年分の資料では朝6〜7時台にも45件あり、昼間の時間帯では18〜19時台と並ぶ最多です（令和3〜7年合計649件）。6〜7時台は子どもが歩き始める時間。令和8年7月21日からは酒酔い運転に0.5mg/ℓの数値基準も加わりました。前夜のうちに決めておく3つをまとめます。",
+    categoryLabel: "安全対策",
+    categoryColor: "#3B82F6",
+    categoryIcon: "Shield",
+    publishedDate: "2026-12-12",
+    thumbnailUrl: "/images/safe-magazine/thumbnails/year-end-drink-driving-morning.jpg",
+  },
+  {
     id: "2026-12-05-winter-break-car-ride-safety",
     slug: "winter-break-car-ride-safety",
     title: "【冬休みの帰省】後席シートベルト45.8%——子どもが座る席の数字",
