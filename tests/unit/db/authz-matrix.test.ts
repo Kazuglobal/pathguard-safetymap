@@ -65,6 +65,7 @@ describe('D1 authorization matrix', () => {
       'user_badges',
       'user_mission_progress',
       'safety_quest_attempts',
+      'adventure_shelves',
     ] as const
 
     for (const table of ownedTables) {

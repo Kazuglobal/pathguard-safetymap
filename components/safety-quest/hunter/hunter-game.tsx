@@ -857,6 +857,7 @@ function HomeScreen({
 
       {/* CTA */}
       <motion.div {...rise(0.14)} className="mx-auto mt-6 flex w-full max-w-[360px] flex-col gap-3">
+        <a href="/safety-quest/adventure" className="flex min-h-12 items-center justify-center rounded-full bg-amber-300 px-4 font-black text-amber-950">しゃしんなしで ルペと ぼうけん</a>
         <PrimaryCTA onClick={onStart}>
           <Sparkles className="h-5 w-5" aria-hidden="true" />
           ぼうけんスタート

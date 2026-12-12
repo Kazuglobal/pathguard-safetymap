@@ -190,7 +190,7 @@ export default function LoginForm({
             <SocialLoginButtons nextPath={nextPath} />
             <div className="mt-2 text-center text-sm">
               アカウントをお持ちでない方は{" "}
-              <Link href="/register" className="text-primary hover:underline">
+              <Link href={nextPath.startsWith("/safety-quest/") ? "/register?next=" + encodeURIComponent(nextPath) : "/register"} className="text-primary hover:underline">
                 新規登録
               </Link>
               をご利用ください。
