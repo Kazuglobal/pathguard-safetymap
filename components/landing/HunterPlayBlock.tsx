@@ -32,6 +32,9 @@ export function HunterPlayBlock() {
               </p>
             </div>
           </div>
+          <Link href="/safety-quest/adventure" className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-full bg-amber-300 px-5 font-black text-amber-950">
+            ルペと ぼうけん
+          </Link>
           <Link
             href="/safety-quest/hunter"
             rel="nofollow"

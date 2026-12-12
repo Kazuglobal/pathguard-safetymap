@@ -3,6 +3,14 @@ import { check, index, integer, real, sqliteTable, text } from 'drizzle-orm/sqli
 
 import { createdAt } from './common'
 
+export const adventureShelves = sqliteTable('adventure_shelves', {
+  userId: text('user_id').primaryKey(),
+  revision: integer('revision').notNull(),
+  books: text('books', { mode: 'json' }).$type<import('@/lib/hunter/adventure/progress').Book[]>().notNull(),
+}, (table) => [
+  check('adventure_books_valid', sql`json_valid(${table.books}) and json_type(${table.books}) = 'array' and json_array_length(${table.books}) <= 6`),
+])
+
 export const hunterPhotos = sqliteTable('hunter_photos', {
   id: text('id').primaryKey(),
   playerId: text('player_id').notNull(),

@@ -19,6 +19,7 @@ import {
   reportLikes,
   reportShares,
   routeLearningSessions,
+  adventureShelves,
   safetyQuestAttempts,
   userBadges,
   userMissionProgress,
@@ -57,6 +58,7 @@ export const ACCOUNT_DELETION_COVERAGE: Readonly<Record<string, { column: string
   user_points: { column: 'user_id', action: 'delete' },
   user_badges: { column: 'user_id', action: 'delete' },
   user_mission_progress: { column: 'user_id', action: 'delete' },
+  adventure_shelves: { column: 'user_id', action: 'delete' },
   safety_quest_attempts: { column: 'user_id', action: 'delete' },
   hunter_photos: { column: 'player_id', action: 'delete' },
   hunter_audit_log: { column: 'actor_id', action: 'anonymize' },
@@ -121,6 +123,7 @@ export async function deleteAccountRows(db: AppDb, userId: string): Promise<void
 
   await db.delete(userBadges).where(eq(userBadges.userId, userId))
   await db.delete(userMissionProgress).where(eq(userMissionProgress.userId, userId))
+  await db.delete(adventureShelves).where(eq(adventureShelves.userId, userId))
   await db.delete(safetyQuestAttempts).where(eq(safetyQuestAttempts.userId, userId))
   await db.delete(userPoints).where(eq(userPoints.userId, userId))
 

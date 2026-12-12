@@ -28,7 +28,7 @@ const RequiredChip = () => (
   <span className="ml-2 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold text-orange-800">必須</span>
 )
 
-export default function RegisterForm() {
+export default function RegisterForm({ nextPath }: { nextPath?: string } = {}) {
   const router = useRouter()
   const { supabase } = useSupabase()
   const { toast } = useToast()
@@ -76,7 +76,7 @@ export default function RegisterForm() {
       // メールの確認を求めない設定のときは、そのままログインした状態になる
       if (data.session) {
         toast({ title: "登録しました" })
-        router.replace("/landing")
+        router.replace(nextPath ?? "/landing")
         return
       }
 
@@ -102,6 +102,7 @@ export default function RegisterForm() {
   if (sentTo) {
     return (
       <RegisterMailSent
+        nextPath={nextPath}
         email={sentTo}
         onEditEmail={() => {
           setSentTo(null)
@@ -141,7 +142,7 @@ export default function RegisterForm() {
               <div id="register-email-error" role="alert" className="space-y-2 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-sm font-bold text-orange-800">
                 <p className="flex items-center gap-2"><AlertCircle className="h-4 w-4" aria-hidden="true" />{errors.email}</p>
                 {errors.email === DUPLICATE_EMAIL_MESSAGE && (
-                  <Link href={`/login?next=${encodeURIComponent("/map")}`} className="inline-flex min-h-11 w-full items-center justify-center rounded-full border border-orange-300 bg-white px-4 text-orange-800">
+                  <Link href={`/login?next=${encodeURIComponent(nextPath ?? "/map")}`} className="inline-flex min-h-11 w-full items-center justify-center rounded-full border border-orange-300 bg-white px-4 text-orange-800">
                     ログインへすすむ
                   </Link>
                 )}
@@ -202,10 +203,10 @@ export default function RegisterForm() {
           <Button type="submit" className="min-h-12 w-full" disabled={isLoading} aria-busy={isLoading}>
             {isLoading ? "登録中..." : "登録する"}
           </Button>
-          <SocialLoginButtons />
+          <SocialLoginButtons nextPath={nextPath} />
           <div className="text-center text-sm mt-2">
             すでにアカウントをお持ちの方は{" "}
-            <Link href="/login" className="text-primary hover:underline">
+            <Link href={nextPath ? "/login?next=" + encodeURIComponent(nextPath) : "/login"} className="text-primary hover:underline">
               ログイン
             </Link>
             してください。

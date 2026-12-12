@@ -18,7 +18,7 @@ type ResendState = { kind: "idle" } | { kind: "sending" } | { kind: "sent" } | {
  * 新規登録のあとに出す画面(UIUX改装 項目36)。確認メールを送った先と、届かないときにできること
  * (迷惑メールのフォルダ・アドレスの打ちまちがい・もう一度送る)を案内する。
  */
-export function RegisterMailSent({ email, onEditEmail }: { email: string; onEditEmail: () => void }) {
+export function RegisterMailSent({ email, onEditEmail, nextPath }: { nextPath?: string; email: string; onEditEmail: () => void }) {
   const { supabase } = useSupabase()
   const [state, setState] = useState<ResendState>({ kind: "idle" })
   // 次に送れる時刻と、いまの時刻(1秒ごとに読み直して、残りの秒数を出す)
@@ -105,7 +105,7 @@ export function RegisterMailSent({ email, onEditEmail }: { email: string; onEdit
           </Button>
         </section>
 
-        <Link href="/login" className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-bold text-primary-foreground">
+        <Link href={nextPath ? "/login?next=" + encodeURIComponent(nextPath) : "/login"} className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-bold text-primary-foreground">
           ログインの画面へ
         </Link>
       </CardContent>

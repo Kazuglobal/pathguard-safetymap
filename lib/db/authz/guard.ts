@@ -20,6 +20,7 @@ const OWNED_TABLES = new Set<Table>([
   'user_badges',
   'user_mission_progress',
   'safety_quest_attempts',
+  'adventure_shelves',
   'push_subscriptions',
 ])
 
