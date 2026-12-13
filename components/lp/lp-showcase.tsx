@@ -1,9 +1,11 @@
 "use client"
 
 import Image from "next/image"
+import { FamilyTopics } from "./lp-features"
+import type { RouteHeadline } from "./lp-route-lab"
 import { PhoneFrame, BrowserFrame } from "@/components/lp/device-frame"
 
-export function LpShowcase() {
+export function LpShowcase({ headlines }: { headlines: RouteHeadline[] }) {
   return (
     <section className="overflow-hidden bg-[#F3EFE4] py-28 md:py-36">
       <div className="mx-auto max-w-6xl px-5 md:px-8">
@@ -46,8 +48,9 @@ export function LpShowcase() {
               「つうがくろ作戦会議」。
             </h3>
             <p className="mt-5 text-base leading-loose text-[#2B2723]/70">
-              PathGuardian が目指すのは、画面の中の安心ではなく、家族の会話が増えること。今日のニュースをきっかけに、明日の通学路をいっしょに歩く計画を立てる — そんな毎日をつくります。
+              記事をひとつ選んで、明日の通学路で気になるところを話してみよう。
             </p>
+            <FamilyTopics headlines={headlines} />
           </div>
           <div data-reveal className="order-1 overflow-hidden rounded-3xl shadow-[0_40px_80px_-32px_rgba(43,39,35,0.35)] md:order-2">
             <div className="relative aspect-[4/3]">

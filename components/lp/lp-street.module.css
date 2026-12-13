@@ -1,0 +1,88 @@
+.paper, .lab {
+  background-color: #fff4e0;
+  color: #32251c;
+  scroll-margin-top: 90px;
+  font-family: "Hiragino Maru Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+}
+.spread, .chapter {
+  margin: auto;
+  max-width: 1110px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
+  padding: 60px 32px;
+  gap: clamp(32px, 7vw, 100px);
+}
+.experience { width:100%; margin:auto; max-width:480px; scroll-margin-top:90px }
+.title { font-weight:900; font-size:clamp(25px,3vw,39px); line-height:1.35; letter-spacing:-.055em; margin:12px 0 22px }
+.film { position:relative; aspect-ratio:1; background:#ddd4c5; isolation:isolate; border-radius:18px; overflow:hidden }
+.film video { position:absolute; inset:0; width:100%; height:100% }
+.hidden { visibility:hidden }
+.shown { visibility:visible }
+.target { position:absolute; inset:0; cursor:crosshair; width:100% }
+.hint { pointer-events:none; position:absolute; right:2%; top:36%; width:23%; aspect-ratio:1; border:3px solid #ffce64; box-shadow:0 0 0 2px #0006; border-radius:50% }
+.pin { position:absolute; color:white; background:#d74d31; height:auto; border-radius:50% 50% 50% 12%; border:2px solid white; filter:drop-shadow(0 3px 3px #0003) }
+.actions { text-align:center; padding-top:14px }
+.actions p { font-size:clamp(14px,3.8vw,17px); font-weight:800; margin-bottom:12px }
+.actions button, .inline { min-height:48px; border-radius:40px; background:#006b47; color:white; padding:11px 22px; display:inline-flex; align-items:center; justify-content:center; gap:8px; font-weight:800 }
+.actions button { width:100%; cursor:pointer }
+.actions .reset { color:#195b4a; background:transparent; font-size:14px; min-height:44px }
+.note { display:block; font-size:12px; line-height:1.7; color:#67574b; margin-top:8px }
+.story h2, .lab h2 { font-size:clamp(22px, 3vw, 38px); line-height:1.45; letter-spacing:-.06em; font-weight:1000; margin:14px 0 30px }
+.kicker { font-size:14px; font-weight:900; color:#006f49; letter-spacing:.1em }
+.story article { display:flex; align-items:baseline; gap:16px; border-top:1px solid #ddcbb1; padding:24px 0 }
+.story article span { flex:0 0 6em; font-size:14px; color:#ae412b; font-weight:900 }
+.story h3, .chapter h3 { font-size:20px; font-weight:900; line-height:1.55; margin-bottom:8px; white-space:pre-line }
+.story p:not(.kicker), .chapter p { line-height:1.9; font-size: 15px; color:#554637 }
+.inline { margin-top:24px }
+.lab { background:#fffcf5; padding:64px 0 }
+.lab > header { text-align:center; padding-inline:14px }
+.chapter { grid-template-columns:1.12fr 1fr; padding-block:32px; gap:clamp(25px,5vw,76px) }
+.panel { position: relative; overflow:hidden; border-radius: 14px; background:#f6ead4 }
+.panel img { width:100%; display:block }
+.selection { display:flex; gap:8px; flex-wrap:wrap; margin:16px 0 }
+.selection button { border-radius:24px; border:1px solid #c0aa90; min-height:44px; padding:8px 15px; font-size:14px; font-weight:800 }
+.selection [aria-pressed=true] { background:#076349; color:white; border-color:#076349 }
+.pin { width:10%; padding:1.2%; top:30%; left:32%; }
+.pin[data-kind=report] { width:8%; background:#c77600; top:59%; left:29% }
+.pin[data-kind=report]:last-child { left:38%; top:49% }
+.caption { position:absolute; top:12px; left:12px; font-size:13px; background:#fff9; backdrop-filter:blur(10px); padding:6px 12px; border-radius:20px; font-weight:bold }
+.slider { width:100%; height:42px; accent-color:#027950; cursor:pointer }
+.depth { display:flex; justify-content:space-between; font-weight:800; color:#076349 }
+.lab :focus-visible, .paper :focus-visible { outline:3px solid #1464a1; outline-offset:3px }
+.film .target:focus-visible { outline-offset:-5px }
+.waterLine { position:absolute; inset-inline:0; border-top:2px dashed white; background:#147c9a69; bottom:0; color:#fff; text-shadow:0 1px 4px #192a34; font-size:14px; font-weight:bold; padding:6px 12px }
+.waterLine span { background:#193949d9; border-radius:4px; padding:4px 9px }
+.headlines { max-width:1050px; margin:32px auto 0; padding:0 24px; scroll-margin-top:100px }
+.headlines article { display:grid; grid-template-columns:1fr auto; gap:0 16px; align-items:center; border-top:1px solid #ddcbb1 }
+.headlines article a { border:none }
+.headlines details { width:13em; font-size:14px; margin:12px 0 }
+.headlines details[open] { width:min(34vw,340px) }
+.headlines summary { color:#006648; font-weight:bold; padding:12px; cursor:pointer }
+.headlines details p { padding:12px 16px; background:#fff1cf; border-radius:12px; line-height:1.8 }
+.headlines h3 { font-size:22px; font-weight:900; margin-bottom:14px }
+.headlines a { display:block; border-top:1px solid #ddcbb1; padding:16px 0; font-size:16px; font-weight:700 }
+.headlines time { display:block; font-size:13px; color:#006648; margin-bottom:5px }
+.headlines a:hover { text-decoration:underline }
+@media (prefers-reduced-motion:no-preference) {
+  .pin { animation: appear .32s ease-out }
+  @keyframes appear { from { opacity:0; translate:0 -10px } }
+}
+@media (max-width: 830px) {
+  .headlines article { display:block }
+  .headlines details, .headlines details[open] { margin:-12px 0 8px; width:100% }
+  .headlines summary { padding-left:0 }
+  .spread, .chapter { grid-template-columns: minmax(0,1fr); padding:0; gap:0 }
+  .story { max-width:520px; margin:auto; padding:44px 22px }
+  .chapter { max-width:540px; margin:auto; padding:24px 20px; gap:20px }
+  .title { font-size:min(7vw,32px) }
+  .lab { padding:48px 0 }
+  .paper, .lab { scroll-margin-top:84px }
+  .selection { gap:6px }
+  .selection button { padding-inline:12px }
+  .story h2, .lab h2 { font-size:clamp(21px,6vw,30px) }
+  .story article { display:block; padding:18px 0 }
+  .story article span { display:block; margin-bottom:6px }
+  .story h3 { font-size:17px }
+  .experience { padding:36px 20px 0 }
+}

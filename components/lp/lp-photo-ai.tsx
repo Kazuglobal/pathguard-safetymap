@@ -1,14 +1,45 @@
 "use client"
 
 import { motion } from "framer-motion"
-import { Camera, Sparkles } from "lucide-react"
+import { useState, type MouseEvent } from "react"
+import Image from "next/image"
+import Link from "next/link"
+import { Sparkles } from "lucide-react"
+import { movie, stages, adventurePath } from "@/lib/hunter/adventure/stages"
+import { contains } from "@/lib/hunter/adventure/progress"
+import s from "./lp-play.module.css"
 import { LP_PHOTO_AI } from "@/lib/lp-content"
 import { PhoneFrame } from "@/components/lp/device-frame"
 
-/** 目玉機能: きけんハンター(写真の中の危険を子どもがさがす)。実アプリの画面を掲載 */
+export function HunterTry() {
+  const stage = stages[1]
+  const [step, setStep] = useState<"find" | "hint" | "answer">("find")
+  const answered = step === "answer"
+  function tap(event: MouseEvent<HTMLButtonElement>) {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const hit = contains(stage, 100 * (event.clientX - rect.left) / rect.width, 100 * (event.clientY - rect.top) / rect.height)
+    setStep(answered ? "find" : hit || !event.detail ? "answer" : "hint")
+  }
+  return (
+    <div className={s.play}>
+      <button type="button" onClick={tap} className={s.picture} aria-label={answered ? "元の景色に戻す" : stage.find}>
+        <Image src={movie(stage.id, answered ? "above" : "stop")} width={1024} height={640} unoptimized
+          alt={answered ? "車の向こうに自転車が見える" : "住宅街の左側に黄色い車が止まっている"} />
+      </button>
+      <p aria-live="polite">{answered ? stage.review : step === "hint" ? stage.hint : stage.find}</p>
+      <div className={s.tools}>
+        <button type="button" onClick={() => setStep(answered ? "find" : "answer")}>
+          {answered ? "もう一度さがす" : "上から答えを見る"}
+        </button>
+        <Link href={adventurePath} prefetch={false}>ほかの道でも遊ぶ →</Link>
+      </div>
+    </div>
+  )
+}
+
 export function LpPhotoAi() {
   return (
-    <section id="photo-ai" className="overflow-hidden bg-[#F3EFE4] py-28 md:py-36">
+    <section id="photo-ai" className="scroll-mt-20 overflow-hidden bg-[#F3EFE4] py-16 md:py-24">
       <div className="mx-auto grid max-w-6xl items-center gap-14 px-5 md:grid-cols-2 md:px-8">
         <div>
           <p
@@ -31,16 +62,11 @@ export function LpPhotoAi() {
           <p data-reveal className="mt-6 max-w-lg text-base leading-loose text-[#2B2723]/70">
             {LP_PHOTO_AI.body}
           </p>
-          <ul data-reveal-group className="mt-8 space-y-4">
-            {LP_PHOTO_AI.points.map((point) => (
-              <li key={point} className="flex items-start gap-3">
-                <span className="mt-0.5 flex h-7 w-7 shrink-0 -rotate-3 items-center justify-center rounded-full border-2 border-[#2B2723] bg-[#2FA36B]">
-                  <Camera className="h-3.5 w-3.5 text-white" />
-                </span>
-                <span className="text-sm font-medium leading-relaxed text-[#2B2723]/80">{point}</span>
-              </li>
-            ))}
-          </ul>
+          <HunterTry />
+          <details className="mt-4 text-sm leading-7">
+            <summary className="cursor-pointer font-bold">きけんハンターの遊び方</summary>
+            <ul className="ml-4 list-disc">{LP_PHOTO_AI.points.map(point => <li key={point}>{point}</li>)}</ul>
+          </details>
         </div>
 
         <motion.div

@@ -1,6 +1,7 @@
 "use client"
 
 import Image from "next/image"
+import { useState } from "react"
 import { BrowserFrame, PhoneFrame } from "@/components/lp/device-frame"
 import { LpLottie } from "@/components/lp/lp-lottie"
 import { LP_SPOTLIGHT } from "@/lib/lp-content"
@@ -8,7 +9,15 @@ import { LP_SPOTLIGHT } from "@/lib/lp-content"
 type SpotlightItem = (typeof LP_SPOTLIGHT.items)[number]
 
 function SpotlightMedia({ item }: { item: SpotlightItem }) {
-  if (item.frame === "browser") return <BrowserFrame src={item.images[0]} alt={item.alt} />
+  const [alternate, setAlternate] = useState(false)
+  if (item.frame === "browser") return (
+    <div>
+      <BrowserFrame src={alternate ? "/images/lp/mocks/v3/desktop-map.webp" : item.images[0]}
+        alt={alternate ? "危険マップの実際の画面" : item.alt} />
+      <button type="button" className="relative z-10 mt-4 min-h-11 font-bold text-[#006648] underline"
+        onClick={() => setAlternate(!alternate)}>{alternate ? "事故多発地点を見る" : "通常の地図と比べる"}</button>
+    </div>
+  )
   if (item.frame === "phone") {
     return (
       <div className="mx-auto w-[220px]">
@@ -16,11 +25,10 @@ function SpotlightMedia({ item }: { item: SpotlightItem }) {
       </div>
     )
   }
-  // いつも / もしも を並べる
   return (
     <figure className="grid grid-cols-2 gap-3" aria-label={item.alt}>
       {item.images.map((src, index) => (
-        <div key={src}>
+        <div key={src} className={alternate ? "col-span-2 mx-auto w-3/5" : ""}>
           <p className={`font-lp-display mb-2 inline-block rounded-full border-2 border-[#2B2723] px-3 py-0.5 text-xs font-black text-[#2B2723] ${index === 1 ? "bg-[#E8A33D]" : "bg-[#FFFDF8]"}`}>
             {"labels" in item ? item.labels[index] : null}
           </p>
@@ -29,6 +37,8 @@ function SpotlightMedia({ item }: { item: SpotlightItem }) {
           </div>
         </div>
       ))}
+      <button type="button" className="relative z-10 col-span-2 min-h-11 font-bold text-[#006648] underline"
+        onClick={() => setAlternate(!alternate)}>{alternate ? "左右に並べる" : "大きく見比べる"}</button>
     </figure>
   )
 }

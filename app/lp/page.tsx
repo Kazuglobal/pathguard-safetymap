@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { LpPage } from "@/components/lp/lp-page"
 import { BRAND } from "@/lib/brand"
+import { getAllNewsItems } from "@/lib/school-route-news"
 import { LP_AWARD, LP_FAQ, LP_FEATURES, LP_META } from "@/lib/lp-content"
 import { SEO_KEYWORDS, buildLpJsonLd, jsonLdString } from "@/lib/seo"
 
@@ -37,10 +38,17 @@ const jsonLd = buildLpJsonLd({
 })
 
 export default function Page() {
+  const headlines = getAllNewsItems().slice(0, 3).map(({ slug, title, publishedDate, actionAdvice }) => ({
+    slug,
+    title,
+    date: publishedDate.slice(0, 10),
+    advice: actionAdvice,
+  }))
+
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(jsonLd) }} />
-      <LpPage />
+      <LpPage headlines={headlines} />
     </>
   )
 }

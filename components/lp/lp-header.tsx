@@ -8,7 +8,7 @@ import { useLpAuthStatus } from "@/components/lp/use-lp-auth-status"
 import { LP_LOGIN, LP_OPEN_APP, LP_SIGNUP, LP_SIGNUP_SHORT_LABEL } from "@/lib/lp-content"
 
 const NAV_LINKS = [
-  { label: "課題", href: "#problem" },
+  { label: "体験", href: "#problem" },
   { label: "機能", href: "#features" },
   { label: "動画", href: "#video" },
   { label: "はじめかた", href: "#how" },
@@ -50,7 +50,7 @@ function HeaderActions() {
       </Link>
       <Link
         href={LP_SIGNUP.href}
-        className="font-lp-display shrink-0 whitespace-nowrap rounded-full bg-[#E8A33D] px-3.5 py-2.5 text-[13px] font-black text-[#2B2723] transition-transform hover:scale-[1.03] active:scale-[0.98] sm:px-5 sm:text-sm"
+        className="font-lp-display shrink-0 whitespace-nowrap rounded-full bg-[#007c4b] px-3.5 py-2.5 text-[13px] font-black text-white transition-transform hover:scale-[1.03] active:scale-[0.98] sm:px-5 sm:text-sm"
       >
         <span className="min-[360px]:hidden">{LP_SIGNUP_SHORT_LABEL}</span>
         <span className="hidden min-[360px]:inline">

@@ -55,7 +55,8 @@ export function useLpScrollReveal(scopeRef: RefObject<HTMLElement | null>) {
 
       // ハッシュアンカー移動時は表示領域内・通過済みの要素を即座に表示し、薄い半透明のまま残るのを防ぐ
       const revealVisibleNow = () => {
-        ScrollTrigger.refresh()
+        // refresh はスクロール位置を書き戻すため、アンカーへの移動を中断してしまう。
+        ScrollTrigger.update()
         const viewportBottom = window.innerHeight
         const targets = scope.querySelectorAll<HTMLElement>("[data-reveal], [data-reveal-group] > *")
         for (const el of targets) {

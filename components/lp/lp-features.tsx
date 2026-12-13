@@ -1,103 +1,144 @@
 "use client"
 
 import Image from "next/image"
-import { motion } from "framer-motion"
-import {
-  MapPinned,
-  MessageSquareWarning,
-  BellRing,
-  Flame,
-  Waves,
-  Newspaper,
-  ScanSearch,
-  MessageCircleQuestion,
-  FileText,
-  ScanEye,
-  ImagePlus,
-} from "lucide-react"
+import Link from "next/link"
+import { useState } from "react"
 import { LP_FEATURES } from "@/lib/lp-content"
+import { stages } from "@/lib/hunter/adventure/stages"
+import { MapPractice } from "./lp-map-practice"
+import { HunterTry } from "./lp-photo-ai"
+import { StreetExample, type RouteHeadline } from "./lp-route-lab"
+import s from "./lp-play.module.css"
 
-const FEATURE_ICONS = {
-  "danger-map": MapPinned,
-  heatmap: Flame,
-  hazard: Waves,
-  ar: ScanEye,
-  report: MessageSquareWarning,
-  "what-if": ImagePlus,
-  alerts: BellRing,
-  news: Newspaper,
-  hunter: ScanSearch,
-  quiz: MessageCircleQuestion,
-  "report-pdf": FileText,
-} as const
-
-export function LpFeatures() {
-  const [showcase, ...rest] = LP_FEATURES
-
+function StreetPins() {
+  const [angle, setAngle] = useState(0)
   return (
-    <section id="features" className="bg-[#F3EFE4] py-28 md:py-36">
-      <div className="mx-auto max-w-6xl px-5 md:px-8">
-        <p data-reveal className="font-lp-display mb-4 text-sm font-black tracking-[0.2em] text-[#C77E1B]">
-          FEATURES
-        </p>
-        <h2
-          data-reveal
-          className="font-lp-display max-w-2xl text-3xl font-black leading-snug text-[#2B2723] md:text-[2.8rem] md:leading-[1.3]"
-        >
-          家族の見守りに必要なものを、
-          <br />
-          ぜんぶひとつに。
-        </h2>
-
-        {/* 主役機能: 危険マップ(大きく見せる) */}
-        <div className="mt-16 grid items-center gap-10 md:grid-cols-2">
-          <div
-            data-reveal
-            className="-rotate-1 overflow-hidden rounded-[1.8rem] border-[3px] border-[#2B2723] shadow-[10px_10px_0_rgba(43,39,35,0.85)]"
-          >
-            <div className="relative aspect-[4/3]">
-              <Image
-                src={showcase.image ?? "/images/lp/feature-crossing-natural.png"}
-                alt="通学路の危険をデータで見える化するイメージ"
-                fill
-                sizes="(max-width: 768px) 90vw, 560px"
-                className="object-cover"
-              />
-            </div>
-          </div>
-          <div>
-            <p data-reveal className="text-sm font-semibold text-[#2FA36B]">
-              {showcase.kicker}
-            </p>
-            <h3 data-reveal className="font-lp-display mt-3 text-2xl font-black text-[#2B2723] md:text-3xl">
-              {showcase.title}
-            </h3>
-            <p data-reveal className="mt-5 text-base leading-loose text-[#2B2723]/70">
-              {showcase.description}
-            </p>
-          </div>
+    <div className={s.play}>
+      <div className={s.camera}>
+        <div style={{ transform: `translateX(${-angle}%)` }}>
+          <Image src="/images/lp/street/street.webp" width={1080} height={960} alt="通学路の見本" unoptimized />
+          <span>地域の報告</span><span>事故の記録</span>
         </div>
+      </div>
+      <label>カメラの向きを変える
+        <input type="range" min={0} max={40} value={angle} onChange={e => setAngle(e.target.valueAsNumber)} />
+      </label>
+      <small>写真を使ったARの見本です。端末のカメラは使いません。</small>
+    </div>
+  )
+}
 
-        {/* 残りの機能のカードグリッド */}
-        <div data-reveal-group className="mt-16 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {rest.map((feature) => {
-            const Icon = FEATURE_ICONS[feature.key as keyof typeof FEATURE_ICONS] ?? MapPinned
-            return (
-              <motion.article
-                key={feature.key}
-                whileHover={{ y: -8, rotate: -1 }}
-                transition={{ type: "spring", stiffness: 300, damping: 20 }}
-                className="rounded-[1.6rem] border-2 border-[#2B2723] bg-[#FFFDF8] p-7 shadow-[7px_7px_0_rgba(43,39,35,0.85)]"
-              >
-                <div className="flex h-12 w-12 -rotate-3 items-center justify-center rounded-2xl border-2 border-[#2B2723] bg-[#E8A33D]">
-                  <Icon className="h-6 w-6 text-[#2B2723]" aria-hidden="true" />
-                </div>
-                <p className="mt-5 text-xs font-bold tracking-wide text-[#2FA36B]">{feature.kicker}</p>
-                <h3 className="font-lp-display mt-2 text-lg font-black text-[#2B2723]">{feature.title}</h3>
-                <p className="mt-3 text-sm leading-relaxed text-[#2B2723]/65">{feature.description}</p>
-              </motion.article>
-            )
-          })}
+function ReportPreview() {
+  const [photo, setPhoto] = useState(true)
+  return (
+    <div className={s.play}>
+      <div className={s.sheet}>
+        <h4>通学路の危険箇所レポート</h4>
+        <p>桜の角　見通しの悪い交差点</p>
+        <Image src="/images/lp/street/town.webp" width={1200} height={660} alt="桜の角の地図" unoptimized />
+        {photo && <Image src="/images/lp/street/street.webp" width={1080} height={960} alt="角の塀の写真" unoptimized />}
+        <p>右の塀の向こうから来る車が見えにくい。</p>
+      </div>
+      <div className={s.tools}>
+        <button type="button" aria-pressed={photo} onClick={() => setPhoto(true)}>写真つき</button>
+        <button type="button" aria-pressed={!photo} onClick={() => setPhoto(false)}>学校向け・写真なし</button>
+      </div>
+      <small>PDFに載せる内容の見本です。</small>
+    </div>
+  )
+}
+
+function Quiz() {
+  const [answer, setAnswer] = useState("")
+  const stage = stages[0]
+  return (
+    <div className={s.play}>
+      <Image className={s.picture} src="/images/lp/street/street.webp" width={1080} height={960} alt="塀のある交差点" unoptimized />
+      <p>塀で横の道が見えないね。きみならどうする？</p>
+      <div className={s.tools}>
+        {[1, 0, 2].map(i => <button type="button" key={i} aria-pressed={answer === stage.options[i]}
+          onClick={() => setAnswer(stage.options[i])}>{stage.options[i]}</button>)}
+      </div>
+      <p aria-live="polite">{answer && (answer === stage.options[0] ? "正解！　塀の向こうからは、こちらの姿も見えにくいね。" : "もう一度。塀の向こうに車がいるかもしれないね。")}</p>
+    </div>
+  )
+}
+
+function Alerts() {
+  const [night, setNight] = useState(false)
+  return (
+    <div className={s.play}>
+      <div className={s.notification}>
+        <strong>{night ? "23:00" : "15:00"}</strong>
+        <div aria-live="polite">{night ? "夜間は通知をお休み。朝のまとめに入ります。" : "地域のお知らせ　公園の近くで声かけの情報があります。"}</div>
+      </div>
+      <p>情報が届いた時刻を変えてみよう。</p>
+      <div className={s.tools}>
+        <button type="button" aria-pressed={!night} onClick={() => setNight(false)}>午後3時</button>
+        <button type="button" aria-pressed={night} onClick={() => setNight(true)}>夜11時</button>
+      </div>
+      <small>架空の通知です。端末の通知設定は変わりません。</small>
+    </div>
+  )
+}
+
+export function FamilyTopics({ headlines }: { headlines: RouteHeadline[] }) {
+  const [topic, setTopic] = useState(0)
+  const item = headlines[topic]
+  if (!item) return <Link href="/school-route-news" prefetch={false}>記事を選んで読む</Link>
+  return (
+    <div className={s.play}>
+      <div className={s.tools}>
+        {headlines.map(({ slug }, i) => (
+          <button type="button" key={slug} aria-pressed={topic === i} onClick={() => setTopic(i)}>記事 {i + 1}</button>
+        ))}
+      </div>
+      <div aria-live="polite">
+        <p><Link href={`/school-route-news/${item.slug}`} prefetch={false}>{item.title}</Link></p>
+        <p className={s.topic}>{item.advice ?? "いつもの道に、似たところはあるかな？"}</p>
+      </div>
+    </div>
+  )
+}
+
+function Practice({ mode, headlines }: { mode: string; headlines: RouteHeadline[] }) {
+  switch (mode) {
+    case "ar": return <StreetPins />
+    case "hunter": return <HunterTry />
+    case "quiz": return <Quiz />
+    case "news": return <FamilyTopics headlines={headlines} />
+    case "alerts": return <Alerts />
+    case "what-if": return <StreetExample />
+    case "report-pdf": return <ReportPreview />
+    default: return <MapPractice mode={mode} />
+  }
+}
+
+export function LpFeatures({ headlines = [] }: { headlines?: RouteHeadline[] }) {
+  const [feature, setFeature] = useState(LP_FEATURES[0])
+  return (
+    <section id="features" className={s.features}>
+      <div className={s.book}>
+        <h2 className="font-lp-display">家族で試せる、{LP_FEATURES.length}の機能。</h2>
+        <p>気になる機能を選んで、見本を動かしてみてください。登録や送信はありません。</p>
+        <p className={s.swipe}>左右にスクロールして機能を選べます。</p>
+        <div className={s.explorer}>
+          <div className={s.menu} role="group" aria-label="試す機能">
+            {LP_FEATURES.map(item => (
+              <button type="button" key={item.key} aria-pressed={item === feature} onClick={() => setFeature(item)}>
+                {item.title}
+              </button>
+            ))}
+          </div>
+          <div className={s.sample} key={feature.key}>
+            <h3 className="font-lp-display">{feature.kicker}</h3>
+            <Practice mode={feature.key} headlines={headlines} />
+            <details>
+              <summary>実際のアプリでは？</summary>
+              <p>{feature.description}</p>
+              <Link href={feature.route} prefetch={false}>アプリで開く →</Link>
+            </details>
+          </div>
         </div>
       </div>
     </section>
