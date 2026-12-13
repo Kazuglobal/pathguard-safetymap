@@ -16,13 +16,15 @@ describe("school route news release readiness regressions", () => {
     const latestSlugs = latestNews.map((item) => item.slug)
     expect(latestSlugs).toHaveLength(5)
     expect(latestSlugs).toEqual(expect.arrayContaining([
+      "hiroshima-higashi-ushitaakari-follow-voice-call-20261207",
+      "matsubara-mimamoritai-thanks-20261209",
       "kawaguchi-angyohara-get-in-the-car-voice-call-20261211",
       "yamaga-kikuka-line-request-voice-call-20261211",
       "hiroshima-saeki-tsuboi-bike-voice-call-20261210",
-      "imabari-asakura-children-propose-schoolway-20261211",
-      "konan-kodomo110-ie-drill-20261208",
     ]))
     expect(allNewsItems.map((item) => item.slug)).toEqual(expect.arrayContaining([
+      "imabari-asakura-children-propose-schoolway-20261211",
+      "konan-kodomo110-ie-drill-20261208",
       "kagoshima-ishidani-aira-crosswalk-two-children-20261211",
       "sumida-kotobashi-place-to-ask-voice-call-20261208",
       "sanjo-tsurata-come-over-here-voice-call-20261204",
