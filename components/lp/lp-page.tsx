@@ -5,6 +5,7 @@ import { LpHeader } from "@/components/lp/lp-header"
 import { LpHero } from "@/components/lp/lp-hero"
 import { LpMarquee } from "@/components/lp/lp-marquee"
 import { LpProblem } from "@/components/lp/lp-problem"
+import { LpRouteLab, type RouteHeadline } from "@/components/lp/lp-route-lab"
 import { LpPhotoAi } from "@/components/lp/lp-photo-ai"
 import { LpFeatures } from "@/components/lp/lp-features"
 import { LpFeatureTour } from "@/components/lp/lp-feature-tour"
@@ -17,7 +18,7 @@ import { LpFaq } from "@/components/lp/lp-faq"
 import { LpCtaFooter } from "@/components/lp/lp-cta-footer"
 import { useLpScrollReveal } from "@/components/lp/lp-motion"
 
-export function LpPage() {
+export function LpPage({ headlines }: { headlines: RouteHeadline[] }) {
   const scopeRef = useRef<HTMLDivElement>(null)
   useLpScrollReveal(scopeRef)
 
@@ -27,12 +28,13 @@ export function LpPage() {
       <LpHero />
       <LpMarquee />
       <LpProblem />
+      <LpRouteLab headlines={headlines} />
       <LpPhotoAi />
-      <LpFeatures />
+      <LpFeatures headlines={headlines} />
       <LpSpotlight />
       <LpFeatureTour />
       <LpVideo />
-      <LpShowcase />
+      <LpShowcase headlines={headlines} />
       <LpHow />
       <LpTrust />
       <LpFaq />

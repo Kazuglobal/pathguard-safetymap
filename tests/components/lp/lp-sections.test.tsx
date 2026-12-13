@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import React from "react"
 
 import { LpFeatures } from "@/components/lp/lp-features"
 import { LpHero } from "@/components/lp/lp-hero"
+import { LpStreetView } from "@/components/lp/lp-street-view"
 import { LpVideo } from "@/components/lp/lp-video"
 import { LpFeatureTour } from "@/components/lp/lp-feature-tour"
 import { LpProblem } from "@/components/lp/lp-problem"
+import { LpRouteLab } from "@/components/lp/lp-route-lab"
 import { LpPhotoAi } from "@/components/lp/lp-photo-ai"
 import { LpFaq } from "@/components/lp/lp-faq"
 import { LpHow } from "@/components/lp/lp-how"
@@ -36,8 +38,8 @@ import {
 import { PRODUCT_FACTS } from "@/lib/product-facts"
 
 vi.mock("next/image", () => ({
-  default: (props: React.ComponentProps<"img"> & { fill?: boolean; priority?: boolean }) => {
-    const { fill: _fill, priority: _priority, ...rest } = props
+  default: (props: React.ComponentProps<"img"> & { fill?: boolean; priority?: boolean; unoptimized?: boolean }) => {
+    const { fill: _fill, priority: _priority, unoptimized: _unoptimized, ...rest } = props
     // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
     return <img {...rest} />
   },
@@ -105,6 +107,78 @@ describe("LPセクションのレンダリング", () => {
     for (const feature of LP_FEATURES) {
       expect(screen.getByText(feature.title)).toBeInTheDocument()
     }
+  })
+
+  it("車は自動で動き、同じ交差点の全景と横断歩道に切り替えられる", () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined)
+    vi.stubGlobal("IntersectionObserver", undefined)
+    try {
+      const { container } = render(<LpStreetView />)
+      const clip = container.querySelector("video")!
+      expect(clip.src).toContain("/videos/lp/school-road.mp4")
+      expect(clip.loop && clip.playsInline && clip.muted).toBe(true)
+      expect(play).toHaveBeenCalledOnce()
+      expect(screen.queryByRole("slider")).toBeNull()
+      fireEvent.click(screen.getByRole("button", { name: "横断歩道" }))
+      expect(clip.currentTime).toBe(7.4)
+      fireEvent.click(screen.getByRole("button", { name: "交差点の全景" }))
+      expect(clip.currentTime).toBe(0)
+    } finally {
+      vi.unstubAllGlobals()
+      play.mockRestore()
+    }
+  })
+
+  it("映像が読み込めなくても静止画で切り替えられ、スマホの実画面を残す", () => {
+    const { container } = render(<LpHero />)
+    const clip = container.querySelector("video")!
+    fireEvent.error(clip)
+    fireEvent.click(screen.getByRole("button", { name: "横断歩道" }))
+    expect(clip.poster).toContain("corner-before.webp")
+    expect(screen.getByAltText(/危険マップ画面/)).toHaveAttribute("src", "/images/lp/mocks/v3/phone-map.webp")
+    expect(screen.queryByRole("button", { name: "映像を再生" })).toBeNull()
+  })
+
+  it("見本の報告は場所と内容を選んで確認でき、場所を変えると元の下書きを閉じる", () => {
+    render(<LpFeatures />)
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }))
+    click("ヒヤリハット報告")
+    expect(screen.getByRole("button", { name: "報告を確認" })).toBeDisabled()
+    click("公園前")
+    click("車が多い")
+    click("報告を確認")
+    expect(screen.getByRole("status")).toHaveTextContent("公園前で「車が多い」")
+    click("学校前")
+    expect(screen.queryByRole("status")).toBeNull()
+    click("事故多発地点")
+    click("子どもが関わる事故")
+    expect(screen.getByRole("button", { name: "公園前、3件" })).toBeVisible()
+    click("危険箇所レポート(PDF)")
+    click("学校向け・写真なし")
+    expect(screen.queryByAltText("角の塀の写真")).toBeNull()
+  })
+
+  it("記事と通学路を切り替えると、家族で話す内容と地図上の報告が変わる", () => {
+    render(<LpFeatures headlines={[
+      { slug: "a", title: "一つ目", date: "2026-12-01", advice: "話題A" },
+      { slug: "b", title: "二つ目", date: "2026-12-02", advice: "話題B" },
+    ]} />)
+    fireEvent.click(screen.getByRole("button", { name: "通学路の安全ニュース" }))
+    fireEvent.click(screen.getByRole("button", { name: "記事 2" }))
+    expect(screen.getByText("話題B")).toBeVisible()
+    render(<LpHow />)
+    expect(screen.queryByRole("button", { name: "公園前" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "公園の前を通る" }))
+    expect(screen.getByRole("button", { name: "公園前" })).toHaveAttribute("aria-pressed", "true")
+  })
+
+  it("接近通知の見本はアプリと同じく15km/hを超えると停止する", () => {
+    render(<LpTrust />)
+    const speed = screen.getByRole("slider", { name: /移動速度の見本/ })
+    fireEvent.change(speed, { target: { value: "15" } })
+    expect(screen.getByText("接近通知は有効")).toBeVisible()
+    fireEvent.change(speed, { target: { value: "16" } })
+    expect(screen.getByText("接近通知を停止")).toBeVisible()
   })
 
   it("LpFaq が全設問を表示し、最初の2問(料金・インストール)は開いておく(項目13)", () => {
@@ -231,6 +305,37 @@ describe("LPセクションのレンダリング", () => {
     expect(screen.getByText("見えない")).toBeInTheDocument()
     expect(screen.getByText("聞けない")).toBeInTheDocument()
     expect(screen.getByText("間に合わない")).toBeInTheDocument()
+  })
+
+  it("動画を読み込めなくても、答えと車が出る前の景色を往復できる", () => {
+    const { container } = render(<LpProblem />)
+    fireEvent.error(container.querySelector("video")!)
+    fireEvent.click(screen.getByRole("button", { name: "答えを見る" }))
+    expect(screen.getByAltText(/赤い車/)).toBeVisible()
+    fireEvent.click(screen.getByRole("button", { name: "車が出る前を見る" }))
+    expect(screen.queryByAltText(/赤い車/)).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "答えを見る" }))
+    expect(screen.getByAltText(/赤い車/)).toBeVisible()
+    fireEvent.click(screen.getByRole("button", { name: "もう一度さがす" }))
+    expect(screen.getByRole("button", { name: /車が曲がってくる方向を選ぶ/ })).toBeVisible()
+  })
+
+  it("体験のリンク先で地図と景色を別々に切り替え、ニュースに進める", () => {
+    render(<><LpProblem /><LpRouteLab headlines={[{ slug: "sample", date: "2026-12-01", title: "見本記事" }]} /></>)
+    const href = screen.getByRole("link", { name: /見本の地図で/ }).getAttribute("href")!
+    expect(document.querySelector(href)).toHaveAccessibleName(/地図で見る/)
+    const reports = screen.getByRole("button", { name: "地域の報告" })
+    fireEvent.click(reports)
+    expect(screen.getByText(/オレンジのピン/)).toBeVisible()
+    fireEvent.click(screen.getByRole("button", { name: "浸水" }))
+    const slider = screen.getByRole("slider", { name: /水の深さ/ })
+    fireEvent.change(slider, { target: { value: "90" } })
+    expect(slider).toHaveAttribute("aria-valuetext", "90センチメートル")
+    fireEvent.click(screen.getByRole("button", { name: "地震" }))
+    expect(screen.queryByRole("slider")).toBeNull()
+    expect(screen.getByAltText(/地震の通学路/)).toHaveAttribute("src", "/images/lp/street/quake.webp")
+    expect(reports).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByRole("link", { name: /見本記事/ })).toHaveAttribute("href", "/school-route-news/sample")
   })
 
   it("LpFeatureTour が機能ツアー動画を配線する", () => {

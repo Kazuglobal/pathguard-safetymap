@@ -2,10 +2,16 @@
 
 import { ShieldCheck, EyeOff, Footprints, HeartHandshake } from "lucide-react"
 import { LP_TRUST } from "@/lib/lp-content"
+import { useState } from "react"
+import { AR_SPEED_SUPPRESS_THRESHOLD_KMH } from "@/lib/ar-safety"
+import s from "./lp-play.module.css"
 
 const TRUST_ICONS = [ShieldCheck, EyeOff, Footprints, HeartHandshake]
 
 export function LpTrust() {
+  const [blur, setBlur] = useState(false)
+  const [speed, setSpeed] = useState(4)
+  const isMovingTooFast = speed > AR_SPEED_SUPPRESS_THRESHOLD_KMH
   return (
     <section className="bg-[#26221E] py-28 md:py-36">
       <div className="mx-auto max-w-6xl px-5 md:px-8">
@@ -32,6 +38,21 @@ export function LpTrust() {
                 </div>
                 <h3 className="font-lp-display mt-5 text-lg font-black text-white">{item.title}</h3>
                 <p className="mt-3 text-sm leading-relaxed text-white/70">{item.description}</p>
+                {index === 0 && <details className="mt-5 text-sm">
+                  <summary className="cursor-pointer text-[#ffda83]">写真つき報告の流れ</summary>
+                  <p className="mt-3">投稿 → AIの確認 → スタッフの確認 → 承認されたら公開</p>
+                </details>}
+                {index === 1 && <button type="button" className={s.plate} aria-pressed={blur} onClick={() => setBlur(!blur)}>
+                  <span aria-hidden="true">12 - 34</span>{blur ? "見本を元に戻す" : "見本のナンバーをぼかす"}
+                </button>}
+                {index === 2 && <div className="mt-5 text-sm">
+                  <label>移動速度の見本　{speed} km/h
+                    <input type="range" min="0" max="30" value={speed} onChange={e => setSpeed(e.target.valueAsNumber)}
+                      className="block h-11 w-full accent-[#ffda83]" />
+                  </label>
+                  <p aria-live="polite" className="text-[#ffda83]">{isMovingTooFast ? "接近通知を停止" : "接近通知は有効"}</p>
+                </div>}
+                {index === 3 && <a href="#faq" className="mt-5 block text-sm text-[#ffda83] underline">料金・登録の質問を見る</a>}
               </div>
             )
           })}

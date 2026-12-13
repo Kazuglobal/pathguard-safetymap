@@ -2,6 +2,8 @@
 
 import { Lupe } from "@/components/brand/lupe"
 import { LP_HOW } from "@/lib/lp-content"
+import { MapPractice } from "./lp-map-practice"
+import s from "./lp-play.module.css"
 
 export function LpHow() {
   return (
@@ -25,20 +27,30 @@ export function LpHow() {
           </div>
         </div>
 
-        <ol data-reveal-group className="mt-14 grid gap-8 md:grid-cols-3">
+        <div className={s.guide}>
+        <ol className="grid gap-5">
           {LP_HOW.steps.map((step, index) => (
             <li
               key={step.title}
-              className={`${index % 2 === 0 ? "-rotate-1" : "rotate-1"} relative rounded-[1.6rem] border-2 border-[#2B2723] ${index === LP_HOW.steps.length - 1 ? "bg-[#FFF3CE]" : "bg-[#F3EFE4]"} p-8 shadow-[7px_7px_0_rgba(43,39,35,0.85)]`}
+              className="border-b border-black/10 pb-5"
             >
               <span className="font-lp-display inline-block -rotate-3 rounded-full border-2 border-[#2B2723] bg-[#E8A33D] px-4 py-1 text-lg font-black text-[#2B2723] shadow-[4px_4px_0_rgba(43,39,35,0.85)]">
                 {step.label}
               </span>
               <h3 className="mt-4 text-lg font-bold text-[#2B2723]">{step.title}</h3>
               <p className="mt-3 text-sm leading-relaxed text-[#2B2723]/75">{step.description}</p>
+              {index !== 1 && <a className="mt-3 inline-block font-bold text-[#075e44] underline" href={index === 0 ? "/register" : "#route-news"}>
+                {index === 0 ? "登録画面を開く" : "記事を選ぶ"}
+              </a>}
             </li>
           ))}
         </ol>
+        <div>
+          <h3 className="font-lp-display text-xl font-black">学校まで、どの道を通る？</h3>
+          <p className="mt-2 text-sm">見本の通学路を切り替えて、近くの報告を見比べてください。</p>
+          <MapPractice mode="route" />
+        </div>
+        </div>
       </div>
     </section>
   )
