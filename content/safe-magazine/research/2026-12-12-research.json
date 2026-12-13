@@ -1,0 +1,199 @@
+{
+  "research_date": "2026-12-12",
+  "researcher": "news-researcher",
+  "categories_covered": ["policy-update", "safety-tips", "danger-ranking"],
+  "editorial_calendar_slot": "12〜1月『積雪凍結・年末年始の交通量』",
+  "network_constraints": {
+    "note": "本セッション（クラウド実行環境）では外部ネットワークが強く制限されており、名前解決・接続できた一次情報源は警察庁（www.npa.go.jp）のみ。2026-11-21 / 2026-12-05 と同じ状況が続いている。",
+    "verified_unreachable_this_session": [
+      "www.mext.go.jp（WebFetch で getaddrinfo ENOTFOUND を確認。通学路合同点検のフォローアップ資料が取得できない）",
+      "www.mlit.go.jp / www.e-stat.go.jp / www8.cao.go.jp / www.nhk.or.jp（curl で HTTP 403 connect_rejected を確認）",
+      "都道府県警・自治体ドメイン、報道各社ドメイン"
+    ],
+    "consequence": "WebSearch のスニペットでしか確認できない情報は、ルール1（出典URLが実在し内容を確認できたものだけ採用）に従って全て不採用とした。採用したのは警察庁サイトから実際に取得して全文・図表を確認した一次資料のみ。統計図がJPG/PDFの画像でのみ提供されているものは、画像を実際に表示して数値を読み取った。"
+  },
+  "existing_articles_checked": {
+    "article_files": 31,
+    "registered_in_lib": 31,
+    "excluded_as_duplicate": [
+      {
+        "topic": "後部座席シートベルト・チャイルドシート",
+        "existing": "2026-12-05-winter-break-car-ride-safety",
+        "reason": "同一トピック。新しい一次情報なし"
+      },
+      {
+        "topic": "薄暮時間帯・ハイビーム・反射材",
+        "existing": "2026-12-05-twilight-december-highbeam / 2026-10-28-autumn-campaign-2026-night-pedestrians / 2026-09-04-autumn-twilight-reflective-gear",
+        "reason": "同一トピック。本号では飲酒記事の中で『時間帯』の話が出るが、薄暮の見え方ではなく飲酒死亡事故の発生時間帯であり別論点"
+      },
+      {
+        "topic": "積雪・凍結路面の通学路",
+        "existing": "2026-10-28-winter-snow-ice-school-route",
+        "reason": "同一トピック。今回も新しい一次情報（当年の積雪・通学路対策の公的資料）を警察庁ドメイン内で確認できず、続報化せず"
+      },
+      {
+        "topic": "年末の交通安全運動の日程",
+        "existing": "2026-11-14-year-end-traffic-safety-2026",
+        "reason": "同一トピック。各県の運動結果は年明け公表のため続報は次回以降"
+      },
+      {
+        "topic": "自転車青切符（施行1か月・半年）",
+        "existing": "2026-07-05-bicycle-blue-ticket-one-month-report / 2026-11-07-bicycle-blue-ticket-six-month-report",
+        "reason": "新しい集計（施行8か月分）は警察庁サイトに未掲載。続報候補として維持"
+      },
+      {
+        "topic": "生活道路30km/h・ゾーン30プラス",
+        "existing": "2026-09-04-30kmh-speed-limit-enforced / 2026-10-24-30kmh-road-identification / 2026-11-07-zone30plus-331-districts",
+        "reason": "新しい一次情報の更新なし"
+      },
+      {
+        "topic": "自転車のヘルメット・交通安全教育ガイドライン",
+        "existing": "2026-11-21-bicycle-safety-education-guideline ほか",
+        "reason": "自転車そのものの教育論は既出。本号の特定小型原動機付自転車は車両区分・年齢要件・統計が別であり重複ではないと判断"
+      }
+    ],
+    "keywords_with_no_existing_coverage": ["特定小型原動機付自転車", "電動キックボード", "16歳未満の運転禁止", "提供禁止", "飲酒運転", "酒酔い運転の数値基準", "ハンドルキーパー", "二日酔い運転"]
+  },
+  "items": [
+    {
+      "id": "npa-tokuteikogata-2026-12",
+      "title": "特定小型原動機付自転車（電動キックボード等）の交通ルールと、令和7年中・令和8年上半期の事故・違反統計",
+      "summary": "警察庁の公式ページ『特定小型原動機付自転車に関する交通ルール等について』。16歳未満の運転が禁止され、16歳未満の者への提供（貸与・買い与え）も禁止（罰則6月以下の拘禁刑又は10万円以下の罰金）。同ページ掲載の統計図表によると、令和7年中の関連事故は386件（令和6年338件）、死傷者399人（うち死者1人・重傷者34人）、死亡重傷率8.8%。都道府県別では東京都278件（72.0%）、大阪府55件（14.2%）。令和8年1〜6月は183件（死者1人・負傷者185人）。相手当事者別（令和7年）は四輪168件・単独87件・自転車57件・歩行者56件。道路交通法違反の取締りは令和5年7月〜令和8年6月で計99,657件、うち通行区分58,466件（59%）、信号無視21,639件（22%）、一時不停止9,227件（9%）、歩行者妨害1,961件（2%）、その他8,364件（8%／うち酒気帯び運転1,005件）。令和8年1〜6月中の取締りは14,096件。",
+      "source_url": "https://www.npa.go.jp/bureau/traffic/anzen/tokuteikogata.html",
+      "source_assets": [
+        "https://www.npa.go.jp/bureau/traffic/anzen/img/tokuteikogata/tokuteikogata.r8kamihannki.1.jpg",
+        "https://www.npa.go.jp/bureau/traffic/anzen/img/tokuteikogata/tokuteikogata.r8kamihannki.2.jpg",
+        "https://www.npa.go.jp/bureau/traffic/anzen/img/tokuteikogata/tokuteikogata.r8kamihannki.3.jpg"
+      ],
+      "source_name": "警察庁 交通局",
+      "published_date": "統計図表のサーバ上の最終更新日は 2026-10-16（HTTP last-modified ヘッダで確認）",
+      "data_as_of": "事故件数は令和8年9月16日時点で警察庁に報告のあった件数の集計。違反取締り件数は令和8年9月30日時点で都道府県警察から警察庁に報告された数値の集計。登録台数57,320台は総務省調べ・令和7年4月1日時点（令和6年4月1日時点は22,321台）。",
+      "category": "policy-update",
+      "relevance_score": 9,
+      "keywords": ["特定小型原動機付自転車", "電動キックボード", "16歳未満", "提供禁止", "中高生", "通学"],
+      "requires_fact_check": true,
+      "verification": {
+        "status": "APPROVED",
+        "confidence_level": 0.95,
+        "method": "警察庁ドメインから HTML とJPG統計図表を実際に取得し、図表を表示して数値を直接読み取った。ルール本文（16歳未満の運転禁止・提供禁止・罰則・ヘルメット努力義務・二人乗り禁止・車道通行の原則・歩道通行の例外）はページ本文から転記。",
+        "cross_check_note": "WebSearch では横浜市・警視庁・北海道警察等の自治体／警察ページが同じ年齢要件・提供禁止を案内していることがスニペットで確認できたが、当該ドメインへは接続できず本文確認ができないため、記事の出典には含めない。"
+      }
+    },
+    {
+      "id": "npa-insyu-2026-12",
+      "title": "飲酒運転の統計と、令和8年7月21日施行の道路交通法改正（酒酔い運転の数値基準）",
+      "summary": "警察庁の公式ページ『みんなで守る「飲酒運転を絶対にしない、させない」』。令和8年7月21日施行の道路交通法改正により、酒酔い運転の要件に『呼気中アルコール濃度0.5mg/ℓ以上』という数値基準が設けられた（0.5mg/ℓ未満でも、アルコールの影響により正常な運転ができないおそれがある状態と認定されれば酒酔い運転。酒気帯び運転の要件0.15mg/ℓ以上は変更なし）。目安として、体重60kgの人がビール大瓶2本程度または日本酒2合程度を飲み30分経過した場合に数値基準に達する可能性があるとされる。令和7年中の飲酒運転による交通事故は2,283件（前年比−63件・−2.7%）、うち死亡事故は125件（前年比−15件・−10.7%）。飲酒運転の死亡事故率は飲酒なしの約6.9倍。令和3〜7年の飲酒死亡事故649件のうち22時〜5時台で約6割。発生時間帯別の5年合計では6〜7時台が45件で、昼間帯のなかで18〜19時台と並び最多。飲酒死亡事故による死者677人のうち、第2当事者以下（相手方）の死者は171人・25.3%。飲酒状況別では酒気帯び（呼気0.25mg/ℓ以上）373件・57.5%と酒酔い84件・12.9%で7割以上。",
+      "source_url": "https://www.npa.go.jp/bureau/traffic/insyu/info.html",
+      "source_assets": [
+        "https://www.npa.go.jp/bureau/traffic/insyu/img/0721_insyukaisei.pdf",
+        "https://www.npa.go.jp/bureau/traffic/insyu/img/05-hasseizikantai.pdf",
+        "https://www.npa.go.jp/bureau/traffic/insyu/img/08-insyuzyoukyoubetu.pdf",
+        "https://www.npa.go.jp/bureau/traffic/insyu/img/10-touzisyazyunibetu.pdf"
+      ],
+      "source_name": "警察庁 交通局",
+      "data_as_of": "事故件数・死亡事故件数は令和7年中（各年12月末）。時間帯別・飲酒状況別・当事者順位別は令和3年〜令和7年の5年間累計。改正道路交通法の施行日は令和8年7月21日。",
+      "category": "safety-tips",
+      "relevance_score": 8,
+      "keywords": ["飲酒運転", "酒酔い運転", "数値基準", "年末年始", "二日酔い", "ハンドルキーパー", "歩行者"],
+      "requires_fact_check": true,
+      "verification": {
+        "status": "APPROVED",
+        "confidence_level": 0.95,
+        "method": "警察庁ドメインからページ本文と統計PDF 4点を取得。PDFは pdftotext で本文を抽出し、図の読み取りが必要なものは画像化して表示し数値を確認した。",
+        "cross_check_note": "改正内容は公式リーフレット（0721_insyukaisei.pdf）本文とページ本文の2か所で一致を確認。"
+      }
+    },
+    {
+      "id": "npa-geppou-r8-10",
+      "title": "交通事故統計月報（令和8年10月末）",
+      "summary": "警察庁の報道発表。令和8年10月末の交通事故発生状況は前年同期と比較して発生件数・死者数・負傷者数がいずれも減少。死亡事故件数1,963件（前年比−2件・−0.1%）、死者数2,001人（前年比−4人・−0.2%）。",
+      "source_url": "https://www.npa.go.jp/news/release/2026/20261117001jiko0810.html",
+      "source_name": "警察庁",
+      "published_date": "2026-11-17",
+      "data_as_of": "令和8年10月末",
+      "category": "danger-ranking",
+      "relevance_score": 5,
+      "keywords": ["交通事故統計月報", "定点観測"],
+      "requires_fact_check": true,
+      "verification": {
+        "status": "APPROVED",
+        "confidence_level": 0.9,
+        "method": "報道発表ページ本文を取得して確認。",
+        "note": "本体の統計表は e-stat 上にあり本セッションから取得できないため、年齢層別（5〜9歳の歩行中死者など）の内訳は確認できない。既存記事 2026-10-28-pedestrian-deaths-age5-9-sep2026 の続報（T4）に必要な粒度が取れないため、本号では記事化せず続報候補に残す。"
+      }
+    },
+    {
+      "id": "npa-kodomo-youten",
+      "title": "こどもの交通事故防止対策の要点",
+      "summary": "警察庁の1枚資料。大人の配意事項（交通ルール遵守の手本・こどもの急な飛び出しに備えた減速）、保護者の配意事項（一人歩きをさせない・チャイルドシートの適正使用）、こどもの安全教育（横断の仕方）、教育上の注意点を整理したもの。",
+      "source_url": "https://www.npa.go.jp/bureau/traffic/0-1.pdf",
+      "source_name": "警察庁 交通局",
+      "category": "safety-tips",
+      "relevance_score": 6,
+      "keywords": ["こども", "横断の仕方", "保護者"],
+      "requires_fact_check": true,
+      "verification": {
+        "status": "PENDING",
+        "confidence_level": 0.7,
+        "note": "内容は確認できたが、資料本体に公表日・改定日・統計の時点が一切記載されていない。ルール1『統計は調査主体・調査年・集計期間をセットで記載する』『時点が書けない数字は使わない』に照らし、本号では単独の記事化を見送る。T5実践ガイドの素材として次号以降に、時点の明記できる資料（教則など）と組み合わせて使う。"
+      }
+    }
+  ],
+  "rejected_or_deferred": [
+    {
+      "topic": "通学路の合同点検結果を踏まえた対策状況（文部科学省・国土交通省・警察庁、令和8年6月26日）",
+      "reason": "WebSearch で資料の存在は見えたが、www.mext.go.jp へ本セッションから接続できず本文・数値を確認できない。推測で書かないため不採用。ネットワーク許可が得られた回に記事化する。",
+      "status": "続報候補"
+    },
+    {
+      "topic": "自転車に対する反則金（青切符）名目の詐欺事案（警察庁 注意喚起）",
+      "reason": "前号と同じ。ページは実在し本文も確認できるが、公表日・件数・手口の内訳の記載がなく統計の時点が書けない。",
+      "status": "続報候補"
+    },
+    {
+      "topic": "令和8年上半期における交通事故の発生状況（R8kamihanki_bunseki.pdf）",
+      "reason": "警察庁サイトに「New!」付きで掲載されているが、公表は令和8年7月31日で既に4か月以上前。年間編集カレンダーの12〜1月のテーマと合わないため本号では見送り、令和8年の年間分析（例年2月下旬公表）を待って定点観測する。",
+      "status": "続報候補"
+    }
+  ],
+  "follow_up_candidates": [
+    {
+      "series": "シリーズ:特定小型モビリティウォッチ",
+      "watch": "特定小型原動機付自転車の事故・違反統計（警察庁 tokuteikogata.html の図表）。現在は令和8年上半期まで。次の更新で令和8年通年が出れば、386件（令和7年）→令和8年の推移、東京都の構成比72.0%、歩行者が相手の件数56件を定点観測する。",
+      "next_expected": "令和8年通年の図表更新（前回は令和8年10月に上半期版へ差し替え）"
+    },
+    {
+      "series": "シリーズ:自転車青切符ウォッチ",
+      "watch": "施行8か月・1年の取締り件数。前回は施行半年15,919件（2026-11-07号）。",
+      "next_expected": "令和9年春以降"
+    },
+    {
+      "series": "シリーズ:30km/h規制ウォッチ / ゾーン30プラス",
+      "watch": "令和8年9月1日施行後の実態、ゾーン30プラスの地区数（現在331地区）。",
+      "next_expected": "年度末の整備状況公表"
+    },
+    {
+      "series": "定点観測:交通事故統計月報",
+      "watch": "5〜9歳の歩行中死者数。令和8年9月末時点で9人（前年同期の4.5倍）。11月末分の月報は12月中旬公表見込み。内訳は e-stat 掲載のため、ネットワーク許可が必要。",
+      "next_expected": "令和8年11月末月報（12月中旬）、令和8年通年の確定値（翌年2月）"
+    },
+    {
+      "series": "新規",
+      "watch": "令和8年の交通事故死者数（警察庁が例年1月上旬に公表）。",
+      "next_expected": "2027年1月上旬"
+    },
+    {
+      "series": "新規",
+      "watch": "通学路の合同点検のフォローアップ（文部科学省・国土交通省・警察庁、例年6月公表）。ネットワーク許可待ち。",
+      "next_expected": "令和9年6月"
+    }
+  ],
+  "next_issue_recommendation": {
+    "calendar_slot": "12〜1月『積雪凍結・年末年始の交通量』→ 2〜3月『入学準備・通学路の親子下見』へ",
+    "themes": [
+      "令和8年の交通事故死者数（1月上旬公表）を受けた年間ふりかえり（T2 統計解説型）",
+      "3学期の始まりと生活リズム（T6 季節連動型）",
+      "新1年生の入学準備・通学路の親子下見（T5 実践ガイド型／2月号の先回り）"
+    ]
+  }
+}
