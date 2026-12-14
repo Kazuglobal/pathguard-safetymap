@@ -15,12 +15,9 @@ export function LpHero() {
     <section className={s.hero}>
       <div className={s.layout}>
         <div className={s.intro}>
-          <p className={s.badge}>
-            <span className="h-2 w-2 rounded-full bg-[#2FA36B]" />
-            {LP_HERO.eyebrow}
-          </p>
+          <p className={s.eyebrow}>{LP_HERO.eyebrow}</p>
 
-          <h1 className="font-lp-display">
+          <h1>
             {LP_HERO.headline.map((line) => (
               <span key={line} className="block whitespace-nowrap">
                 {line}
@@ -79,7 +76,7 @@ export function LpHero() {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 1, delay: 1.4 }}
-        className="absolute bottom-6 left-1/2 -translate-x-1/2 text-white/80 transition-colors hover:text-white"
+        className="absolute bottom-6 left-1/2 -translate-x-1/2 text-stone-600 hover:text-stone-950"
       >
         <motion.span
           animate={{ y: [0, 8, 0] }}
