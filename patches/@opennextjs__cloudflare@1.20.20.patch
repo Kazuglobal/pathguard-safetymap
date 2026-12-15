@@ -1,0 +1,14 @@
+diff --git a/dist/cli/build/bundle-server.js b/dist/cli/build/bundle-server.js
+--- a/dist/cli/build/bundle-server.js
++++ b/dist/cli/build/bundle-server.js
+@@ -79,6 +79,10 @@ export function getShimAliases(shimsDir, useOg) {
+         "next/dist/compiled/@ampproject/toolbox-optimizer": shim("throw"),
+         // The edge runtime is not supported
+         "next/dist/compiled/edge-runtime": shim("empty"),
++        // Next still traces sharp when images.unoptimized is enabled. The
++        // native addon cannot run in workerd and is unreachable here.
++        // Alias it to the adapter's existing fail-closed optional shim.
++        "sharp": shim("throw"),
+         // `@next/env` is used by Next to load environment variables from files.
+         // OpenNext inlines the values at build time so this is not needed.
+         "@next/env": shim("env"),

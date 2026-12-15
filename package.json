@@ -70,7 +70,7 @@
     "@hookform/resolvers": "^3.9.1",
     "@mapbox/polyline": "^1.2.1",
     "@mediapipe/tasks-vision": "^0.10.35",
-    "@opennextjs/cloudflare": "1.20.2",
+    "@opennextjs/cloudflare": "1.20.20",
     "@radix-ui/react-accordion": "^1.2.2",
     "@radix-ui/react-alert-dialog": "^1.1.4",
     "@radix-ui/react-aspect-ratio": "^1.1.1",
@@ -125,7 +125,7 @@
     "lottie-web": "5.12.2",
     "lucide-react": "^0.454.0",
     "mapbox-gl": "latest",
-    "next": "16.3.2",
+    "next": "16.5.1",
     "next-themes": "latest",
     "open-location-code": "1.0.3",
     "openai": "^4.96.0",
@@ -183,11 +183,11 @@
     "tsx": "^4.20.6",
     "typescript": "^5",
     "vitest": "^4.0.18",
-    "wrangler": "4.127.1"
+    "wrangler": "4.148.0"
   },
   "pnpm": {
     "patchedDependencies": {
-      "@opennextjs/cloudflare@1.20.2": "patches/@opennextjs__cloudflare@1.20.2.patch"
+      "@opennextjs/cloudflare@1.20.20": "patches/@opennextjs__cloudflare@1.20.20.patch"
     },
     "overrides": {
       "@isaacs/brace-expansion@5": "5.0.1",
