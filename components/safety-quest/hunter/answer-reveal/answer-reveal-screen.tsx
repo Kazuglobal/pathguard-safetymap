@@ -17,7 +17,7 @@ import { RubyText } from "../ruby-text"
 import { BottomBar, PaperPanel, PrimaryCTA, SpeechBubble, tokens } from "../theme"
 import { ParentDisclaimer, ParentToggle } from "./parent-notes"
 import { RevealCard } from "./reveal-card"
-import { RevealPhoto } from "./reveal-photo"
+import { RevealPhoto, type Recall } from "./reveal-photo"
 import { REVEAL_COPY, STATUS_STYLE, type RevealVariant } from "./reveal-status"
 
 const C = tokens.color
@@ -38,6 +38,8 @@ export function AnswerRevealScreen(props: AnswerRevealScreenProps) {
   const copy = REVEAL_COPY[variant]
   const counts = countReveal(items)
   const [selected, setSelected] = useState<number | null>(null)
+  const [attempt, setAttempt] = useState<Recall | null>(null)
+  const frame = useRef<HTMLDivElement>(null)
   const [parentMode, setParentMode] = useState(false)
   const cardHeadingRef = useRef<HTMLHeadingElement>(null)
   const overviewHeadingRef = useRef<HTMLHeadingElement>(null)
@@ -45,11 +47,14 @@ export function AnswerRevealScreen(props: AnswerRevealScreenProps) {
   const userMoved = useRef(false)
 
   const go = (next: number) => {
+    if (!items.length) return
     userMoved.current = true
+    setAttempt(null)
     setSelected(Math.max(0, Math.min(items.length - 1, next)))
   }
   const showOverview = () => {
     userMoved.current = true
+    setAttempt(null)
     setSelected(null)
   }
 
@@ -62,26 +67,34 @@ export function AnswerRevealScreen(props: AnswerRevealScreenProps) {
     if (!userMoved.current) return
     const target = selected === null ? overviewHeadingRef.current : cardHeadingRef.current
     target?.focus({ preventScroll: true })
+    // 長い説明を読んだあとも、めくった先の写真が見えるようにする。
+    frame.current?.scrollIntoView?.({ block: "nearest" })
   }, [selected])
 
   return (
     <div className="mx-auto flex w-full max-w-2xl min-h-full flex-col px-4 pt-1">
       <div className="flex flex-1 flex-col gap-3">
-        <SpeechBubble mood={counts.missed === 0 ? "wow" : "cheer"}>
-          {selected === null
-            ? "こたえあわせだよ！ ばんごうを じゅんばんに みていこう。"
-            : "ひかっている ところを よく みてね。"}
-        </SpeechBubble>
+        {selected === null ? (
+          <SpeechBubble mood={!items.length ? "think" : counts.missed === 0 ? "wow" : "cheer"}>
+            {items.length ? "しゃしんの ばんごうを おして、いっしょに たしかめよう！" : "いまは しるしが ないよ。おとなと いっしょに みなおそう。"}
+          </SpeechBubble>
+        ) : null}
 
-        <RevealPhoto imageUrl={imageUrl} items={items} selected={selected} onSelect={go} />
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Legend counts={counts} />
-          {copy.parentMode ? <ParentToggle on={parentMode} onChange={setParentMode} /> : null}
+        <div ref={frame}>
+          <RevealPhoto imageUrl={imageUrl} items={items} selected={selected} onSelect={go} attempt={attempt} setAttempt={setAttempt} />
         </div>
 
-        {selected === null ? (
-          <Overview text={copy.overview(items.length)} onStart={() => go(0)} headingRef={overviewHeadingRef} />
+        {selected === null || !items[selected] ? (
+          <>
+            <Legend counts={counts} />
+            {items.length ? (
+              <Overview text={copy.overview(items.length)} onStart={() => go(0)} headingRef={overviewHeadingRef} />
+            ) : (
+              <h3 ref={overviewHeadingRef} tabIndex={-1} className="text-sm font-black outline-none" style={{ color: C.ink }}>
+                きけんが ない という いみでは ないよ。
+              </h3>
+            )}
+          </>
         ) : (
           <>
             <RevealCard
@@ -107,7 +120,13 @@ export function AnswerRevealScreen(props: AnswerRevealScreenProps) {
           </>
         )}
 
-        {parentMode ? <ParentDisclaimer /> : null}
+        {copy.parentMode && items.length > 0 ? (
+          <div className="space-y-2">
+            <ParentToggle on={parentMode} onChange={setParentMode} />
+            {parentMode && selected === null && <p className="text-sm font-bold">番号を選ぶと、写真の根拠を確認できます。</p>}
+            {parentMode && <ParentDisclaimer />}
+          </div>
+        ) : null}
       </div>
 
       <BottomBar className="-mx-4 px-4">
@@ -159,7 +178,7 @@ function Overview({
         <RubyText text={text} />
       </h3>
       <p className="mt-1 text-[13px] font-bold leading-relaxed" style={{ color: C.inkSoft }}>
-        <RubyText text="写真の ばんごうを タップしても 見られるよ。" />
+        <RubyText text="しるしは ヒントだよ。ほかにも きけんが あるかも。" />
       </p>
       <div className="mt-3">
         <PrimaryCTA size="md" variant="green" onClick={onStart}>

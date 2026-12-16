@@ -10,23 +10,24 @@
 //    ヒントに数えるのは「間をあけた はずれ」だけ。答えの枠(Lv3)は時間だけで出す(連打で引き出せない)。
 //    自動発見はしない(最後は必ず子のタップ)。
 //  - 当たったら、その危険の範囲をふちどる(理由の3択はこの下の画面が出す。説明はそのあと)。
-//  - 写真は動かさない。ズームは こたえあわせ でだけ使う。
+//  - 写真は動かさない。レンズを開くと写真とは別の小窓だけを拡大。決定するまでは採点しない。
 // =============================================
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
-import { Search, Sparkles } from "lucide-react"
+import { motion, useReducedMotion } from "framer-motion"
+import { Check, ScanSearch, Sparkles, X, ZoomIn } from "lucide-react"
 
-import type { HunterDirection, HunterHazard, HunterTapOutcome, HunterTemperature } from "@/lib/hunter/types"
+import type { HunterDirection, HunterHazard, HunterTapOutcome } from "@/lib/hunter/types"
 import { anchorOf } from "@/lib/hunter/hit-zone"
 import { containRect, toContainerPct, toImageCoords, type Size } from "@/lib/hunter/image-geometry"
 import { computeHintLevel, selectHintTarget } from "@/lib/hunter/hint"
 import { photoAspectRatio } from "@/lib/hunter/photo-aspect"
 
 import { ExploreHintOverlay } from "./explore-hint-overlay"
-import { ExploreTapFeedback, TEMPERATURE_LABEL, type FeedbackKind, type TapFeedback } from "./explore-tap-feedback"
+import { ExploreTapFeedback, TapPulse, TEMPERATURE_LABEL, type FeedbackKind, type TapFeedback } from "./explore-tap-feedback"
 import { HitOutline } from "./hit-outline"
-import { Celebrate, Mascot, PhotoFrame, StampSeal, StatPill, tokens } from "./theme"
+import { ObservationLens } from "./observation-lens"
+import { Celebrate, PhotoFrame, StampSeal, tokens } from "./theme"
 import { useContainerBox } from "./use-container-box"
 
 export interface ExploreCanvasProps {
@@ -59,7 +60,7 @@ export interface ExploreCanvasProps {
 }
 
 export const DANGER_SURFACE_LABEL = "しゃしんの上を タップして、きけんを さがそう"
-const DEFAULT_GUIDE = "タップして きをつけるところを さがそう"
+const DEFAULT_GUIDE = "あぶないと おもう ところを タップ！"
 const defaultFoundLabel = (title: string, understood: boolean) =>
   `みつけた きをつけるところ: ${title}${understood ? "（りゆうも わかった）" : ""}`
 
@@ -90,7 +91,7 @@ const DIRECTION_JP: Record<HunterDirection, string> = {
   right: "みぎ",
 }
 
-const clampPct = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max)
+const C = tokens.color
 
 function feedbackKind(outcome: HunterTapOutcome): FeedbackKind {
   if (outcome.result === "hit") return "hit"
@@ -109,11 +110,13 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
 
   const reduce = useReducedMotion()
   const containerRef = useRef<HTMLDivElement>(null)
+  const imageRef = useRef<HTMLImageElement>(null)
+  const lensPointer = useRef<number | null>(null)
+  const [looking, setLooking] = useState(false)
   const box = useContainerBox(containerRef)
   const [imageFailed, setImageFailed] = useState(false)
   const [natural, setNatural] = useState<Size | null>(null)
   const [feedback, setFeedback] = useState<TapFeedback | null>(null)
-  const [feedbackTemp, setFeedbackTemp] = useState<{ t?: HunterTemperature; d?: HunterDirection | null }>({})
   const feedbackSeqRef = useRef(0)
   const [missStreak, setMissStreak] = useState(0)
   const [idleMs, setIdleMs] = useState(0)
@@ -127,6 +130,8 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
   const understoodSet = useMemo(() => new Set(understoodIds), [understoodIds])
   const remaining = Math.max(0, hazards.length - foundSet.size)
   const contain = useMemo(() => (natural && box ? containRect(natural, box) : null), [natural, box])
+  const blocked = locked || paused || remaining === 0 || imageFailed || !contain
+  const inspecting = looking && !blocked
   const activeHazard = useMemo(
     () => (activeHazardId ? hazards.find((h) => h.id === activeHazardId) ?? null : null),
     [hazards, activeHazardId],
@@ -149,10 +154,12 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
 
   // idle 時間を 1 秒ごとに加算(全発見後・答え待ち・おしまいの後は止める)
   useEffect(() => {
-    if (remaining <= 0 || paused || locked) return
-    const timer = setInterval(() => setIdleMs((ms) => ms + 1000), 1000)
+    if (blocked) return
+    const timer = setInterval(() => {
+      if (!document.hidden) setIdleMs((ms) => ms + 1000)
+    }, 1000)
     return () => clearInterval(timer)
-  }, [remaining, paused, locked])
+  }, [blocked])
 
   // タップ結果フィードバック + missStreak 更新
   useEffect(() => {
@@ -160,24 +167,17 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
     if (lastOutcome.result === "hit") setMissStreak(0)
     else if (countsAsMiss(lastOutcome)) setMissStreak((n) => n + 1)
 
-    const anchor = lastTap ?? { x: 0.5, y: 0.5 }
-    const raw = place(anchor)
     feedbackSeqRef.current += 1
     setFeedback({
       key: feedbackSeqRef.current,
       kind: feedbackKind(lastOutcome),
-      left: `${clampPct(parseFloat(raw.left), 28, 72)}%`,
-      top: `${clampPct(parseFloat(raw.top), 18, 82)}%`,
       temperature: lastOutcome.temperature,
       direction: lastOutcome.direction ?? null,
     })
-    setFeedbackTemp({ t: lastOutcome.temperature, d: lastOutcome.direction ?? null })
     const timer = setTimeout(() => {
       setFeedback((current) => (current && current.key === feedbackSeqRef.current ? null : current))
     }, 1600)
     return () => clearTimeout(timer)
-    // lastTap は lastOutcome と同時更新されるため依存は lastOutcome のみで十分
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastOutcome])
 
   const hintLevel = computeHintLevel(missStreak, idleMs, remaining)
@@ -189,54 +189,73 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
   // スクリーンリーダー向けの読み上げ要約(温度+方向、または発見)。
   // この領域は写真(role=button)の外にあるので、おしまいの案内もここで読み上げる。
   const announcement = useMemo(() => {
-    if (locked) return LOCKED_ANNOUNCE
+    if (locked) return paused ? "こたえを まとめているよ。" : LOCKED_ANNOUNCE
+    if (inspecting) return "しゃしんを なぞって、しらべる ところを えらぼう。"
     if (!feedback) return ""
     if (feedback.kind === "hit") return ANNOUNCE.hit
-    if (hintLevel >= 1 && feedbackTemp.t && (feedback.kind === "near" || feedback.kind === "miss")) {
-      const dir = feedbackTemp.d ? `、${DIRECTION_JP[feedbackTemp.d]}のほう` : ""
-      return `${TEMPERATURE_LABEL[feedbackTemp.t]}${dir}`
+    if (hintLevel >= 1 && feedback.temperature && (feedback.kind === "near" || feedback.kind === "miss")) {
+      const dir = feedback.direction ? `、${DIRECTION_JP[feedback.direction]}のほう` : ""
+      return `${TEMPERATURE_LABEL[feedback.temperature]}${dir}`
     }
     return ANNOUNCE[feedback.kind]
-  }, [feedback, feedbackTemp, hintLevel, locked])
+  }, [feedback, hintLevel, locked, paused, inspecting])
 
-  const emitTap = useCallback(
-    (clientX: number, clientY: number) => {
-      const el = containerRef.current
-      if (!el || !contain || locked) return
-      const rel = toImageCoords(clientX, clientY, el.getBoundingClientRect(), contain)
-      if (!rel) return // レターボックス(余白)上は無視
-      onTap(rel)
-    },
-    [onTap, contain, locked],
-  )
+  const pointAt = (clientX: number, clientY: number) => {
+    const el = containerRef.current
+    if (!el || blocked || !contain) return null
+    return toImageCoords(clientX, clientY, el.getBoundingClientRect(), contain)
+  }
+
+  // 拡大はヒントでも採点でもない。クリック・ドラッグ・キャンセルで虫めがねを減らさない。
+  const toggleLens = () => {
+    lensPointer.current = null
+    if (!inspecting) {
+      if (blocked) return
+      if (!keyboardMode) setCursor(lastTap ?? { x: 0.5, y: 0.5 })
+      setFeedback(null)
+    }
+    setLooking(!inspecting)
+    containerRef.current?.focus({ preventScroll: true })
+  }
+  const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerId === lensPointer.current) lensPointer.current = null
+  }
+  const checkAim = () => {
+    if (blocked || lensPointer.current !== null) return
+    if (inspecting) toggleLens()
+    onTap(cursor)
+  }
 
   // キーボード: やじるしキーで照準を動かし、Enter/Space でその場所をしらべる
   // (写真の中央しか押せないと、虫めがねを同じ場所で使い切ってしまうため)。
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      const delta = ARROW_DELTA[event.key]
-      if (delta) {
-        event.preventDefault()
-        const step = event.shiftKey ? CURSOR_STEP_BIG : CURSOR_STEP
-        setKeyboardMode(true)
-        setCursor((c) => ({
-          x: Math.min(1, Math.max(0, c.x + delta.dx * step)),
-          y: Math.min(1, Math.max(0, c.y + delta.dy * step)),
-        }))
-        return
-      }
-      if (event.key !== "Enter" && event.key !== " ") return
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (blocked) return
+    if (event.key === "Escape" && inspecting) {
       event.preventDefault()
+      toggleLens()
+      return
+    }
+    const delta = ARROW_DELTA[event.key]
+    if (delta) {
+      event.preventDefault()
+      const step = event.shiftKey ? CURSOR_STEP_BIG : inspecting ? CURSOR_STEP / 3 : CURSOR_STEP
       setKeyboardMode(true)
-      // 写真を読めていないとき・押しっぱなし(キーの自動くり返し)では しらべない
-      // (マウスと同じく、写真の外を押しても虫めがねを減らさない)
-      if (!locked && contain && !imageFailed && !event.repeat) onTap(cursor)
-    },
-    [cursor, locked, onTap, contain, imageFailed],
-  )
+      setCursor((c) => ({
+        x: Math.min(1, Math.max(0, c.x + delta.dx * step)),
+        y: Math.min(1, Math.max(0, c.y + delta.dy * step)),
+      }))
+      return
+    }
+    if (event.key !== "Enter" && event.key !== " ") return
+    event.preventDefault()
+    setKeyboardMode(true)
+    // 写真を読めていないとき・押しっぱなし(キーの自動くり返し)では しらべない
+    // (マウスと同じく、写真の外を押しても虫めがねを減らさない)
+    if (!event.repeat) checkAim()
+  }
 
   // おしまいの後は「つぎは どこかな？」やヒントを出さない(もうタップできないため)
-  const visibleFeedback = locked ? null : feedback
+  const visibleFeedback = locked || inspecting ? null : feedback
   const isHit = visibleFeedback?.kind === "hit"
   // 答え待ちの危険はスタンプではなく、ふちどりで見せる
   const stamped = hazards.filter((h) => foundSet.has(h.id) && h.id !== activeHazardId)
@@ -250,21 +269,17 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
 
       <Celebrate show={Boolean(isHit)} />
 
-      {/* 上部 HUD(やわらかい表現)。全部見つけたら完了表示に切りかえる */}
-      <div className="mb-2.5 flex flex-wrap items-center justify-center gap-2.5">
-        {remaining > 0 ? (
-          <>
-            <StatPill icon={<Search className="h-3.5 w-3.5" aria-hidden="true" />} label="あと" value={`${remaining}こ`} tone="orange" />
-            <StatPill icon={<Sparkles className="h-3.5 w-3.5" aria-hidden="true" />} label="みつけた" value={foundSet.size} tone="green" />
-          </>
-        ) : (
-          <StatPill icon={<Sparkles className="h-3.5 w-3.5" aria-hidden="true" />} label="みつけた" value="ぜんぶ みつけた！" tone="green" />
-        )}
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
+        <div className="flex items-center gap-1.5 text-sm font-black" style={{ color: C.night }}>
+          {remaining ? <ScanSearch size={19} aria-hidden="true" /> : <Sparkles size={19} aria-hidden="true" />}
+          {remaining ? <>あと <strong className="text-xl tabular-nums">{remaining}</strong>こ</> : "ぜんぶ みつけた！"}
+        </div>
         {props.hudExtra}
       </div>
 
       <span id={describedById} className="sr-only">
         やじるしキーで しらべる ばしょを うごかして、エンターキーで しらべよう。
+        {inspecting ? "エスケープキーで レンズを とじよう。" : null}
       </span>
       <PhotoFrame tape={false}>
         <div
@@ -273,9 +288,31 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
           tabIndex={0}
           aria-label={surfaceLabel}
           aria-describedby={describedById}
-          aria-disabled={locked || undefined}
-          onClick={(event) => emitTap(event.clientX, event.clientY)}
-          onPointerDown={() => setKeyboardMode(false)}
+          aria-disabled={blocked || undefined}
+          onClick={(event) => {
+            if (inspecting || event.button !== 0) return
+            const point = pointAt(event.clientX, event.clientY)
+            if (point) onTap(point)
+          }}
+          onPointerDown={(event) => {
+            if (blocked || event.button !== 0 || !event.isPrimary) return
+            setKeyboardMode(false)
+            if (!inspecting) return
+            const point = pointAt(event.clientX, event.clientY)
+            if (!point) return
+            event.currentTarget.setPointerCapture(event.pointerId)
+            lensPointer.current = event.pointerId
+            setCursor(point)
+          }}
+          onPointerMove={(event) => {
+            if (!inspecting || event.pointerId !== lensPointer.current) return
+            const point = pointAt(event.clientX, event.clientY)
+            if (point) setCursor(point)
+          }}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onLostPointerCapture={endDrag}
+          onContextMenu={(event) => { if (inspecting) event.preventDefault() }}
           onKeyDown={handleKeyDown}
           className={tokens.cls.focus}
           style={{
@@ -285,10 +322,11 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
             aspectRatio: photoAspectRatio(natural),
             maxHeight: "min(62dvh, 560px)",
             marginInline: "auto",
-            cursor: locked ? "default" : "pointer",
+            cursor: blocked ? "default" : inspecting ? "crosshair" : "pointer",
             userSelect: "none",
             // iOS Safari のダブルタップ拡大を抑止(外したとき同じ場所を連打する子が多い)
-            touchAction: "manipulation",
+            touchAction: inspecting ? "none" : "manipulation",
+            WebkitTouchCallout: "none",
             WebkitTapHighlightColor: "transparent",
           }}
         >
@@ -297,6 +335,7 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
             <img
+              ref={imageRef}
               src={imageUrl}
               alt="つうがくろの しゃしん"
               draggable={false}
@@ -311,12 +350,12 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
             />
           )}
 
-          <ExploreHintOverlay level={hintLevel} target={hintTarget} contain={contain} box={box} />
+          <ExploreHintOverlay level={hintLevel} target={inspecting ? null : hintTarget} contain={contain} box={box} />
           <HitOutline hazard={activeHazard} contain={contain} box={box} tone={activeTone} />
 
           {/* 発見済みマーカー(スタンプ)は focus の上に押す。◎=りゆうも わかった / ○=ばしょを みつけた。
               位置合わせは外側の div、動きは内側の motion.div(framer の transform に中央寄せを上書きさせない) */}
-          {stamped.map((hazard) => {
+          {!inspecting && stamped.map((hazard) => {
             const understood = understoodSet.has(hazard.id)
             return (
               <div
@@ -337,38 +376,63 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
                   transition={reduce ? { duration: 0.2 } : { type: "spring", stiffness: 380, damping: 20 }}
                   style={{ filter: "drop-shadow(0 3px 6px rgba(38,65,59,.4))" }}
                 >
-                  <StampSeal size={52} label={understood ? "◎" : "○"} tone={understood ? "green" : "accent"} />
+                  <StampSeal size={36} label={understood ? "◎" : "○"} tone={understood ? "green" : "accent"} />
                 </motion.div>
               </div>
             )
           })}
 
-          <ExploreTapFeedback feedback={visibleFeedback} showHint={hintLevel >= 1} allFound={remaining <= 0} />
-
-          {/* 発見時に よろこぶルペ */}
-          <AnimatePresence>
-            {isHit ? (
-              <motion.div
-                key="lupe-wow"
-                initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.5, y: 10 }}
-                animate={reduce ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
-                exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.6, y: 8 }}
-                transition={reduce ? { duration: 0.2 } : { type: "spring", stiffness: 320, damping: 18 }}
-                style={{ position: "absolute", right: 6, bottom: 6, zIndex: 6, pointerEvents: "none" }}
-              >
-                <Mascot size="sm" mood="wow" />
-              </motion.div>
-            ) : null}
-          </AnimatePresence>
-
-          {/* キーボードの照準(やじるしキーで動かす) */}
-          {keyboardMode && !locked ? <KeyboardCursor style={place(cursor)} /> : null}
-
-          {/* 操作ヒント */}
-          {!feedback && !locked && !activeHazard ? <TapGuide text={props.guideText ?? DEFAULT_GUIDE} /> : null}
+          {visibleFeedback && lastTap ? <TapPulse feedback={visibleFeedback} position={place(lastTap)} /> : null}
+          {inspecting && contain && box ? (
+            <ObservationLens source={imageRef} aim={cursor} contain={contain} box={box} />
+          ) : keyboardMode && !blocked ? <KeyboardCursor style={place(cursor)} /> : null}
           {props.overlay}
         </div>
       </PhotoFrame>
+
+      {/* 操作とヒントは写真の外へ。下端の側溝・足もとや、小さな手がかりを隠さない。 */}
+      {!blocked ? (
+        <div className="mt-2.5 flex min-h-[46px] items-center justify-between gap-2" style={{ color: C.night }}>
+          {inspecting ? (
+            <button
+              type="button"
+              onClick={checkAim}
+              className={`inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-2xl text-[15px] font-black text-white active:translate-y-0.5 ${tokens.cls.focus}`}
+              style={{ background: C.primaryStrong, boxShadow: "0 3px 0 #07543e" }}
+            >
+              <Check size={18} aria-hidden="true" />
+              ここを しらべる
+            </button>
+          ) : visibleFeedback ? (
+            <ExploreTapFeedback feedback={visibleFeedback} showHint={hintLevel >= 1} />
+          ) : (
+            <span className="text-[14px] font-black leading-snug">
+              {hintLevel === 3 ? "てんせんの なかを みてみよう" : hintLevel === 2 ? "ひかる ところに ちゅうもく！" : props.guideText ?? DEFAULT_GUIDE}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={toggleLens}
+            aria-pressed={inspecting}
+            aria-label={inspecting ? "3ばい レンズを とじる" : "3ばい レンズ"}
+            className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-2xl border-2 px-2.5 text-[14px] font-black active:translate-y-0.5 ${tokens.cls.focus}`}
+            style={{
+              background: inspecting ? C.night : C.card,
+              color: inspecting ? "white" : C.night,
+              borderColor: C.night,
+              boxShadow: `0 2px 0 ${C.night}`,
+            }}
+          >
+            {inspecting ? <X size={17} aria-hidden="true" /> : <ZoomIn size={17} aria-hidden="true" />}
+            {inspecting ? "とじる" : "3ばい レンズ"}
+          </button>
+        </div>
+      ) : null}
+      {inspecting ? (
+        <p className="mt-2 text-center text-sm font-bold" style={{ color: C.night }}>
+          しゃしんを なぞって えらぼう
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -418,32 +482,6 @@ function KeyboardCursor({ style }: { style: { left: string; top: string } }) {
       }}
     >
       <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#FFFFFF", boxShadow: "0 0 0 2px rgba(38,65,59,.85)" }} />
-    </div>
-  )
-}
-
-function TapGuide({ text }: { text: string }) {
-  return (
-    <div
-      aria-hidden="true"
-      style={{
-        position: "absolute",
-        bottom: 10,
-        left: "50%",
-        transform: "translateX(-50%)",
-        zIndex: 2,
-        padding: "6px 14px",
-        borderRadius: 9999,
-        background: "rgba(38,65,59,.66)",
-        backdropFilter: "blur(4px)",
-        color: "#FFFFFF",
-        fontSize: 12.5,
-        fontWeight: 800,
-        whiteSpace: "nowrap",
-        pointerEvents: "none",
-      }}
-    >
-      {text}
     </div>
   )
 }

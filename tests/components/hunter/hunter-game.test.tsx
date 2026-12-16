@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }))
-vi.mock("next/image", () => ({ default: (props: any) => <img {...props} /> }))
+vi.mock("next/image", () => ({ default: ({ fill, priority, ...props }: any) => <img {...props} /> }))
 vi.mock("swr", () => ({ mutate: mocks.mutate }))
 
 // next/dynamic: きろく画面(DangerMapScreen)とピン画面(LocationPinPicker)を同じスタブで受ける
@@ -133,6 +133,78 @@ describe("HunterGame — 結果画面の導線と採点契約", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     window.localStorage.clear()
+  })
+
+  it("keeps the album first, discloses the pin, and asks for fresh save consent on each new photo", async () => {
+    const fetchMock = installFetch(jsonResponse(200, {}))
+    render(<HunterGame />)
+    fireEvent.click(screen.getByRole("button", { name: /しゃしんで ぼうけんスタート/ }))
+    const album = screen.getByLabelText("アルバムから")
+    const camera = screen.getByLabelText("カメラで とる")
+    expect(album.compareDocumentPosition(camera) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(album).not.toHaveAttribute("capture")
+    expect(camera).toHaveAttribute("capture", "environment")
+    expect(camera).toHaveAccessibleDescription(/おとなが あんぜんな ばしょで とまって/)
+    const choosePhoto = async (name: string) => {
+      fireEvent.change(screen.getByLabelText("アルバムから"), {
+        target: { files: [new File(["x"], name, { type: "image/jpeg" })] },
+      })
+      fireEvent.click(await screen.findByText("mask-confirm"))
+      fireEvent.click(await screen.findByText("pin-confirm"))
+      expect(await screen.findByText(/えらんだ ばしょを おくるよ/)).toBeInTheDocument()
+      const toggle = screen.getByRole("switch")
+      expect(toggle).toHaveAttribute("aria-checked", "false")
+      return toggle
+    }
+    const toggle = await choosePhoto("road.jpg")
+    fireEvent.click(toggle)
+    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "true")
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: "もどる" }))
+    await choosePhoto("park.jpg")
+    expect(fetchMock).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: /OK！はじめる/ }))
+    await screen.findByText("たんけんモード")
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      imageBase64: "data:image/webp;base64,masked",
+      pin: { latitude: 33.59, longitude: 130.4 },
+      consent: true,
+      save: false,
+    })
+  })
+
+  it("offers self-paced predictions while waiting and ignores stale results after cancellation", async () => {
+    let release!: (body: typeof analyzeBody) => void
+    const pendingBody = new Promise<typeof analyzeBody>((resolve) => { release = resolve })
+    const fetchMock = vi.fn(async (_url: string, _options: RequestInit) => ({
+      ok: true, json: () => pendingBody,
+    }))
+    vi.stubGlobal("fetch", fetchMock)
+    render(<HunterGame />)
+    fireEvent.click(screen.getByRole("button", { name: /ぼうけんスタート/ }))
+    fireEvent.change(screen.getByLabelText("アルバムから"), {
+      target: { files: [new File(["x"], "road.jpg", { type: "image/jpeg" })] },
+    })
+    fireEvent.click(await screen.findByText("mask-confirm"))
+    fireEvent.click(await screen.findByText("pin-confirm"))
+    fireEvent.click(await screen.findByRole("button", { name: /OK！はじめる/ }))
+    expect(await screen.findByText(/AIの へんじを/)).toBeInTheDocument()
+    expect(screen.getByAltText("しらべている しゃしん")).toHaveAttribute("src", "data:image/webp;base64,masked")
+    expect(screen.getByText(/みちの さきが/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "つぎの メモへ" }))
+    expect(screen.getByText(/もし じてんしゃが/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "つぎの メモへ" }))
+    expect(screen.getByText(/きみなら どこで/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "さいしょの メモへ" }))
+    expect(screen.getByText(/みちの さきが/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "やめて もどる" }))
+    expect(fetchMock.mock.calls[0][1].signal?.aborted).toBe(true)
+    release(analyzeBody)
+    expect(await screen.findByRole("button", { name: /OK！はじめる/ })).toBeEnabled()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(screen.queryByText("たんけんモード")).not.toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it("sends the session with sessionId/taps, shows missions without +pt, and can return to other modes", async () => {
