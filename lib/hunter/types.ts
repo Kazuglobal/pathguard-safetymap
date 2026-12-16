@@ -134,9 +134,24 @@ export interface HunterTapOutcome {
   readonly deliberate?: boolean
 }
 
+/** 集計した範囲のみ。写真・ピン座標・個別の事故情報は含めない。 */
+export interface HunterAccidentCoverage {
+  readonly radiusMeters: number
+  readonly minYear: number
+  readonly maxYear: number
+  /** 試遊用の架空データだけに付ける。本番の集計では設定しない。 */
+  readonly demo?: true
+}
+
 /** UI「気をつけるカード」と AI 注入の素になる事故サマリ。 */
 export interface HunterAccidentSummary {
   readonly hasData: boolean
+  /** 未取得・範囲を確認できない旧データは未設定。集計0件とは区別する。 */
+  readonly coverage?: HunterAccidentCoverage
+  /** 当事者の上位内訳に自転車があるときだけ付与。未設定は「0台」ではない。 */
+  readonly bicycleReported?: true
+  /** 本票の年齢区分から子どもの件数を識別できない場合は false。 */
+  readonly childDataAvailable?: boolean
   readonly riskScore: number
   readonly riskLevel: string
   readonly riskLabel: string

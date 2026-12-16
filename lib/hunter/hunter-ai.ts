@@ -77,8 +77,11 @@ export function buildHunterPrompt(
   const priorityLine = priorityKind
     ? `- 2周目チェックでは、まず「${KID_LABEL_BY_KIND[priorityKind]}(${priorityKind})」に当たる状況が写真に無いかを最初に確かめてください。`
     : `- 出会い頭→見通しの悪い角(blind_corner) / 横断中→信号のない横断(crossing_no_signal) / 飛び出し→物かげ(popout_spot) / 右左折→曲がる車(turning_car) に当たる状況が写真に無いかを確かめてください。`
+  const children = accidentSummary.childDataAvailable === false
+    ? ""
+    : ` / 子ども関与: ${accidentSummary.childInvolved}件`
   const accidentBlock = accidentSummary.hasData
-    ? `【この地点の事故傾向(さがす順番のヒント)】多い事故: ${topTypes.length > 0 ? topTypes.join("、") : "不明"} / 子ども関与: ${accidentSummary.childInvolved}件 / 合計: ${accidentSummary.totalAccidents}件${
+    ? `【この地点の事故傾向(さがす順番のヒント)】多い事故: ${topTypes.length > 0 ? topTypes.join("、") : "不明"}${children} / 合計: ${accidentSummary.totalAccidents}件${
         accidentSummary.peakTimeSlot ? ` / 多い時間帯: ${accidentSummary.peakTimeSlot}` : ""
       }\n${priorityLine}\n- これは「探すときのヒント」です。ヒントに合う状況が写真に無ければ、無理に見つけない・accidentLink を付けない(3つのゲートはヒントより優先)。写真に写っていない危険を、この情報から作らないでください。\n- accidentLink は、写真の状況がこの事故傾向と本当に対応しているときだけ付けます(対応しなければ null)。\n`
     : ""

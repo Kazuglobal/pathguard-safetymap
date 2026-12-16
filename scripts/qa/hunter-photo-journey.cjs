@@ -8,6 +8,7 @@
  * node scripts/qa/hunter-photo-journey.cjs portrait-rotate-reduce 320 568
  * node scripts/qa/hunter-photo-journey.cjs direct 1280 800
  * node scripts/qa/hunter-photo-journey.cjs retry-zero
+ * node scripts/qa/hunter-photo-journey.cjs street-multi 390 844
  *
  * Run at repository root. Separate scenarios with '-' as above. Screenshots
  * use a fresh temp folder. Render timing is sampled rAF, not device GPU time.
@@ -68,6 +69,9 @@ if (flag("zero")) {
   fixture.mode = "guide"
   fixture.hazards = []
 }
+const street = flag("street") ? require("./hunter-street-journey.cjs") : null
+street?.configure(fixture, flag)
+
 async function compile() {
   const nextMock = `export default function Image({priority,fill,unoptimized,loader,...p}) {return <img {...p} style={fill?{...p.style,position:'absolute',inset:0,width:'100%',height:'100%'}:p.style} />}`
   const mocks = {
@@ -213,6 +217,16 @@ async function run() {
       console.log(m.text())
     }
   })
+  if (street) {
+    await page.addInitScript(() => {
+      window.gpsAttempts = 0
+      const track = () => { window.gpsAttempts++ }
+      Object.defineProperty(navigator, "geolocation", {
+        value: { getCurrentPosition: track, watchPosition: track, clearWatch() {} },
+      })
+    })
+  }
+  let selectedPinOnly = true
   await page.addInitScript(() => {
     localStorage.setItem("hunter:onboarded:v1", "1")
     window.samples = []
@@ -237,7 +251,8 @@ async function run() {
     if (u.pathname === "/app.css") return route.fulfill({ contentType: "text/css", body: bundle.css })
     if (u.pathname === "/app.js") return route.fulfill({ contentType: "application/javascript", body: bundle.js })
     if (u.pathname === "/api/hunter/analyze") {
-      const { imageBase64, consent, save } = req.postDataJSON()
+      const { imageBase64, consent, save, pin } = req.postDataJSON()
+      selectedPinOnly &&= pin?.latitude === 33.59 && pin?.longitude === 130.4
       analyze.push({ encoded: /^data:image\/(jpeg|webp|png);base64,/.test(imageBase64), consent, save })
       if (retry && analyze.length === 1)
         return route.fulfill({ status: 503, json: { error: "解析に失敗しました。もう一度お試しください。" } })
@@ -321,10 +336,13 @@ async function run() {
       await btn(/^もどる$/).waitFor()
       await page.getByText("あんぜん さがし", { exact: true }).first().waitFor()
       assert.equal(await page.getByText("たんけんモード", { exact: true }).count(), 0)
+      if (street) assert.equal(await page.getByRole("button", { name: /もしも\s*たいけん/ }).count(), 0)
       await snap("05-guide")
       await act(btn(/^もどる$/))
       await btn(/ぼうけんスタート/).waitFor()
       assert.equal(sessions.length, 0)
+    } else if (street) {
+      await street.run({ page, flag, act, snap, sampleFrames, analyze, sessions })
     } else {
       const mode = page.getByText("たんけんモード", { exact: true }).first()
       await mode.waitFor()
@@ -413,6 +431,7 @@ async function run() {
       assert.equal(last.reason, "blind_corner")
       assert(Math.abs(last.x - aimX) < 0.02 && Math.abs(last.y - aimY) < 0.02)
     }
+    assert.equal(selectedPinOnly, true, "only the confirmed test pin may be used")
     assert.deepEqual(analyze, Array(analysisCount).fill({ encoded: true, consent: true, save: false }))
     assert.deepEqual(external, [])
     assert.deepEqual(errors, [])

@@ -160,8 +160,8 @@ export async function POST(request: NextRequest) {
 
   // 事故統計は失敗してもゲームを止めない (graceful degrade)。
   const accidentStats = await fetchNearbyAccidentStats(pin)
-  const accidentContext = buildAccidentPromptContext(accidentStats)
-  const accidentSummary = buildAccidentSummary(accidentStats)
+  const accidentSummary = buildAccidentSummary(accidentStats, pin)
+  const accidentContext = accidentSummary.coverage ? buildAccidentPromptContext(accidentStats) : ""
 
   const sessionId =
     globalThis.crypto?.randomUUID?.() ?? `hunter-${Date.now()}`

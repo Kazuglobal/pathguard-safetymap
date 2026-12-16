@@ -149,6 +149,14 @@ describe("analyzeHunterImage", () => {
     expect(prompt).not.toContain("検出してください")
   })
 
+  it("本票で子どもを識別できなければ、0件とAIに伝えない", () => {
+    const prompt = buildHunterPrompt(undefined, {
+      ...accident, hasData: true, totalAccidents: 6, childDataAvailable: false,
+    })
+    expect(prompt).toContain("合計: 6件")
+    expect(prompt).not.toContain("子ども関与")
+  })
+
   it("hasData=false のときは従来どおり accidentContext(ctx) が注入される", () => {
     const prompt = buildHunterPrompt("独自の注入コンテキスト文", accident)
     expect(prompt).toContain("独自の注入コンテキスト文")
