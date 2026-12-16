@@ -77,7 +77,7 @@ export function RevealPhoto({
     const pin = { x: (event.clientX - left) / width, y: (event.clientY - top) / height }
     if (pin.x < 0 || pin.x > 1 || pin.y < 0 || pin.y > 1) return
     const hit = current.severity
-      ? tapHitsZone({ ...pin, photoAspect: width / height, precise: (event.nativeEvent as PointerEvent).pointerType !== "touch" }, current.region)
+      ? tapHitsZone({ ...pin, photoAspect: width / height, ...((event.nativeEvent as PointerEvent).pointerType !== "touch" ? { precise: true as const } : {}) }, current.region)
       : tapWithinRegion(pin, current.region)
     if (hit) {
       setAttempt({ id: current.id, result: "found", pin })
