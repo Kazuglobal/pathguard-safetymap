@@ -9,7 +9,8 @@
 // =============================================
 
 import type { RiskSeverity } from "@/lib/hazard-game-types"
-import { anchorOf } from "@/lib/hunter/hit-zone"
+import { anchorOf, hitZoneOf } from "@/lib/hunter/hit-zone"
+import { CLUE_CONFIDENCE_MIN, insideClue, insidePhoto, photoClueText, safeEvidence, supportsClue } from "@/lib/hunter/photo-clue"
 import { KID_REASON_BY_KIND } from "@/lib/hunter/kid-copy"
 import { KID_SAFE_REASON_BY_KIND } from "@/lib/hunter/safe-kinds"
 import type {
@@ -19,6 +20,7 @@ import type {
   HunterPoint,
   HunterRegion,
   HunterSafePoint,
+  HunterTapOutcome,
 } from "@/lib/hunter/types"
 
 export type RevealStatus = "understood" | "found" | "missed"
@@ -33,6 +35,11 @@ export interface RevealItem {
   readonly region: HunterRegion
   /** マーカーを置く点(focus、無ければ当たり枠の中心)。 */
   readonly anchor: HunterPoint
+  /** 実際に発見したタップ。写真を再表示する間だけ使う。 */
+  readonly touch?: HunterPoint
+  /** 根拠と合う注目点だけ true。判定のために補った中心は見せない。 */
+  readonly localized?: boolean
+  readonly where?: string
   readonly status: RevealStatus
   /** 「どうして あぶない？/あんしん？」の答え。理由を問わないものは null。 */
   readonly reason: string | null
@@ -64,23 +71,45 @@ export function buildRevealItems(
   hazards: readonly HunterHazard[],
   discoveries: readonly HunterDiscovery[],
   notes: readonly HunterParentNote[] = [],
+  replay?: { readonly taps: readonly HunterPoint[]; readonly outcomes: readonly HunterTapOutcome[] },
 ): RevealItem[] {
   const byId = new Map(discoveries.map((d) => [d.hazardId, d]))
-  const noteById = new Map(notes.map((n) => [n.hazardId, n.evidence]))
-  return hazards.map((hazard, i) => ({
-    number: i + 1,
-    id: hazard.id,
-    title: hazard.type,
-    region: hazard.region,
-    anchor: anchorOf(hazard),
-    status: statusOf(hazard.id, byId),
-    reason: hazard.kind ? KID_REASON_BY_KIND[hazard.kind] : null,
-    detail: hazard.kidExplanation,
-    action: hazard.safeAction || null,
-    severity: hazard.severity,
-    accidentLink: hazard.accidentLink ?? null,
-    evidence: noteById.get(hazard.id) ?? null,
-  }))
+  const noteById = new Map(notes.map((n) => [n.hazardId, n]))
+  const touches = new Map<string, HunterPoint>()
+  if (replay && replay.taps.length === replay.outcomes.length) {
+    replay.outcomes.forEach((outcome, index) => {
+      const id = outcome.hazardId
+      const tap = replay.taps[index]
+      if (!id || !byId.has(id) || touches.has(id) || outcome.result !== "hit" || outcome.ignored || !insidePhoto(tap)) return
+      touches.set(id, { x: tap.x, y: tap.y })
+    })
+  }
+  return hazards.map((hazard, i) => {
+    const region = hitZoneOf(hazard)
+    const note = noteById.get(hazard.id)
+    const evidence = safeEvidence(note?.evidence)
+    const focusValid = insideClue(hazard.focusPoint, region)
+    const anchor = anchorOf(focusValid ? hazard : { region })
+    const localized = note?.localized === true && focusValid && supportsClue(evidence, anchor)
+      && hazard.confidence >= CLUE_CONFIDENCE_MIN && hazard.confidence <= 1
+    return {
+      number: i + 1,
+      id: hazard.id,
+      title: hazard.type,
+      region,
+      anchor,
+      touch: touches.get(hazard.id),
+      where: photoClueText(anchor, hazard.kind, localized ? evidence ?? "" : ""),
+      localized,
+      status: statusOf(hazard.id, byId),
+      reason: hazard.kind ? KID_REASON_BY_KIND[hazard.kind] : null,
+      detail: hazard.kidExplanation,
+      action: hazard.safeAction || null,
+      severity: hazard.severity,
+      accidentLink: hazard.accidentLink ?? null,
+      evidence,
+    }
+  })
 }
 
 /** あんぜん さがし(安全の工夫)のこたえあわせ。 */

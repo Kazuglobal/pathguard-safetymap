@@ -76,6 +76,8 @@ export interface HunterParentNote {
   readonly hazardId: string
   /** 英字を含む・長すぎる・空のときは null。 */
   readonly evidence: string | null
+  /** 元の枠の内側で、写真の根拠がある点だけ。未設定は範囲で案内する。保存しない。 */
+  readonly localized?: true
 }
 
 /** 安全の工夫(ガードレール・歩道・ミラー等)の地点。逆モード(安全さがし)用。 */
@@ -104,6 +106,10 @@ export type HunterAnalysisPurpose = "hunter-explore"
 export interface HunterTap {
   readonly x: number
   readonly y: number
+  /** 短辺基準の距離計算用。写真の縦横比のみ(端末の大きさや位置情報は不要)。 */
+  readonly photoAspect?: number
+  /** レンズ決定・キーボード等は指先補正を使わない。 */
+  readonly precise?: true
   /** 当たったあとに「どうして あぶない？」で選んだ kind(採点ルール v2)。当たり以外のタップでは無視。 */
   readonly reason?: HunterDangerKind
 }
@@ -123,6 +129,8 @@ export interface HunterTapOutcome {
   readonly direction?: HunterDirection | null
   /** 見つけ済みの当たり枠をもう一度タップした(はずれに数えない)。true のときだけ付く。 */
   readonly alreadyFound?: boolean
+  /** v3 の判定。補正内のタップを「その点に危険がある」とは表示しない。 */
+  readonly matchKind?: "direct" | "assisted"
   /** 当たりのとき、理由まで合っていたか(採点ルール v2)。 */
   readonly reasonCorrect?: boolean
   /** 虫めがねを使い切った後・全部見つけた後のタップ(採点しない)。true のときだけ付く。 */

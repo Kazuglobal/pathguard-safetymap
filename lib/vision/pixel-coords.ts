@@ -4,7 +4,7 @@
 // (公式「Coordinates and bounding boxes」: 0〜1000 などの正規化座標は苦手)。
 // アプリ内は 0..1 の正規化座標なので、Claude が見た画像の大きさで割って直す。
 //  - 配列 / 入れ子の配列 / JSON 文字列 / {x1,y1,x2,y2} を読む。min/max の入れ違いは直す。
-//  - 画像の外へはみ出た値は画像の端へ寄せる。読めない・負の値は null(推測で直さない)。
+//  - 枠は画像の端で切り、画像外の点は使わない。読めない・負の値は null(推測で直さない)。
 // =============================================
 
 import type { ImageSize } from "@/lib/vision/image-size"
@@ -57,5 +57,6 @@ export function pixelBoxToRegion(value: unknown, size: ImageSize): NormalizedReg
 export function pixelPointToNormalized(value: unknown, size: ImageSize): { x: number; y: number } | null {
   const nums = numberList(value, 2)
   if (!nums || nums.some((n) => n < 0)) return null
-  return { x: clamp(nums[0], size.width) / size.width, y: clamp(nums[1], size.height) / size.height }
+  if (nums[0] > size.width || nums[1] > size.height || size.width <= 0 || size.height <= 0) return null
+  return { x: nums[0] / size.width, y: nums[1] / size.height }
 }

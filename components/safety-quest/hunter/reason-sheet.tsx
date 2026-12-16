@@ -37,6 +37,8 @@ export interface ReasonSheetProps {
   correctReason?: string | null
   /** 種類のことば(例: 見通しの悪い角 / ガードレール)。 */
   title: string
+  /** 写真内の位置・見るところ。答えを選んだあとだけ見せる。 */
+  where?: string
   /** この写真での説明。 */
   detail: string
   /** つぎに すること(あんぜん さがし には無い)。 */
@@ -135,6 +137,11 @@ export function ReasonSheet(props: ReasonSheetProps) {
         >
           <RubyText text={props.title} />
         </h3>
+        {props.where && (
+          <p className="mt-1 text-sm font-black leading-relaxed" style={{ color: C.night }}>
+            <RubyText text={props.where} />
+          </p>
+        )}
         <p className="mt-1 flex gap-1.5 text-[14px] font-bold leading-relaxed" style={{ color: C.ink }}>
           <Lightbulb className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" style={{ color: C.sunDeep }} />
           <span>

@@ -587,6 +587,7 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
         maskedUrl={maskedUrl}
         hazards={hazards}
         foundIds={foundIds}
+        parentNotes={parentNotes}
         lastTap={round.state.lastTap}
         lastOutcome={lastOutcome}
         busy={busy}
@@ -614,7 +615,7 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
     content = (
       <AnswerRevealScreen
         imageUrl={maskedUrl}
-        items={buildRevealItems(hazards, discoveries, parentNotes)}
+        items={buildRevealItems(hazards, discoveries, parentNotes, { taps: exploreTaps, outcomes: round.summary.replay.outcomes })}
         accident={accident}
         doneLabel={revealFrom === "result" ? "けっかに もどる" : "けっかを みる"}
         onDone={toResult}
@@ -656,7 +657,7 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
           missionsCompleted={result.missionsCompleted}
           persistError={result.persistError}
           accuracy={mode === "explore" ? result.accuracy : undefined}
-          understood={mode === "explore" && result.rules >= HUNTER_RULES_VERSION ? result.understood : undefined}
+          understood={mode === "explore" && result.rules >= 2 ? result.understood : undefined}
           magnifiersLeft={mode === "explore" ? result.magnifiersLeft : null}
           understoodIds={mode === "explore" ? resultUnderstoodIds : []}
           onReveal={

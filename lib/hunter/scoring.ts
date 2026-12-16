@@ -18,7 +18,9 @@ import type {
   HunterTapOutcome,
   HunterTemperature,
 } from "@/lib/hunter/types"
-import { SPATIAL_TAP_MARGIN, tapWithinRegion } from "@/lib/hunter/spatial-hit"
+import {
+  closestOnZone, photoDistance, photoScale, SPATIAL_TAP_MARGIN, tapHitsZone, tapWithinRegion, TOUCH_RADIUS,
+} from "@/lib/hunter/spatial-hit"
 import { anchorOf, hitZoneOf } from "@/lib/hunter/hit-zone"
 
 /** severity ごとの基礎点 */
@@ -36,7 +38,7 @@ const WEIGHT_BY_SEVERITY: Record<RiskSeverity, number> = {
 }
 
 /** hit ゾーンを各辺へ拡張する既定マージン(指先補正のみ)。 */
-export const HIT_MARGIN = SPATIAL_TAP_MARGIN
+export const HIT_MARGIN = TOUCH_RADIUS
 /** near ゾーンを各辺へ拡張する既定マージン */
 export const NEAR_OUTER = 0.18
 
@@ -50,6 +52,8 @@ const MAX_COMBO_MULTIPLIER = 2
 const COMBO_STEP = 0.1
 
 export interface JudgeTapOptions {
+  /** v1/v2 の発行済みの正解鍵だけは、従来の矩形補正と重み順で数える。 */
+  legacy?: boolean
   /** hit 判定ゾーンの拡張マージン。既定 HIT_MARGIN。 */
   hitMargin?: number
   /** near 判定ゾーンの拡張マージン。既定 NEAR_OUTER。 */
@@ -76,10 +80,6 @@ function expandRegion(region: HunterRegion, margin: number): HunterRegion {
   }
 }
 
-function distance(a: { x: number; y: number }, b: { x: number; y: number }): number {
-  return Math.hypot(a.x - b.x, a.y - b.y)
-}
-
 /** タップ〜最近傍hazard中心の距離を温度感へ。 */
 export function tapTemperature(d: number): HunterTemperature {
   if (d <= HOT_DISTANCE) return "hot"
@@ -89,8 +89,9 @@ export function tapTemperature(d: number): HunterTemperature {
 
 /** タップから hazard 中心への大まかな方向(上下左右)。同点は null。 */
 export function tapDirection(tap: HunterTap, center: { x: number; y: number }): HunterDirection | null {
-  const dx = center.x - tap.x
-  const dy = center.y - tap.y
+  const scale = photoScale(tap.photoAspect)
+  const dx = (center.x - tap.x) * scale.x
+  const dy = (center.y - tap.y) * scale.y
   if (dx === 0 && dy === 0) return null
   if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "right" : "left"
   return dy >= 0 ? "down" : "up"
@@ -98,18 +99,19 @@ export function tapDirection(tap: HunterTap, center: { x: number; y: number }): 
 
 /**
  * 未発見hazardのうち、タップに最も近いものとその距離を返す。無ければ null。
- * 距離は focus(無ければ当たり枠の中心)まで。
+ * v3 の誘導は長い物の端でも正しい方へ向ける。枠の外からは最短の辺を基準にする。
  */
 export function nearestUnfound(
   tap: HunterTap,
   hazards: readonly HunterHazard[],
   foundIds: ReadonlySet<string>,
+  legacy = false,
 ): { hazardId: string | null; distance: number } {
   let bestId: string | null = null
   let best = Infinity
   for (const hazard of hazards) {
     if (foundIds.has(hazard.id)) continue
-    const d = distance(tap, anchorOf(hazard))
+    const d = photoDistance(tap, legacy ? anchorOf(hazard) : closestOnZone(tap, hitZoneOf(hazard)))
     if (d < best) {
       best = d
       bestId = hazard.id
@@ -118,63 +120,74 @@ export function nearestUnfound(
   return { hazardId: bestId, distance: best }
 }
 
-/**
- * 単発のベース判定 (コンボ非適用)。
- * - 未発見 hazard の hit ゾーン(広め)に内包する候補のうち severity重み×confidence 最大 -> hit
- * - hit 無し: 最近傍の未発見 hazard が near ゾーン内 -> near、外 -> miss
- * - near/miss には nearestId/temperature/direction を付与(自己修正用)
- * - 全 hazard 発見済みなら near を返さず最近傍も null(ヒント抑止)
- */
+/** 直接押した枠 → 枠までの距離 → 注目点までの距離。危険度は同点のときだけ。 */
+function pickTarget(tap: HunterTap, hazards: readonly HunterHazard[], found: ReadonlySet<string>, options: JudgeTapOptions) {
+  let best: HunterHazard | null = null
+  let bestEdge = Infinity
+  let bestFocus = Infinity
+  let bestWeight = -Infinity
+  for (const hazard of hazards) {
+    const region = hitZoneOf(hazard)
+    if (options.legacy) {
+      if (found.has(hazard.id) || !tapWithinRegion(tap, region, options.hitMargin)) continue
+    } else if (!tapHitsZone(tap, region, options.hitMargin)) continue
+
+    const weight = WEIGHT_BY_SEVERITY[hazard.severity] * hazard.confidence
+    const edge = options.legacy ? 0 : photoDistance(tap, closestOnZone(tap, region))
+    const focus = options.legacy ? 0 : photoDistance(tap, anchorOf(hazard))
+    // 発見済みの枠も比較: 同じ所の連打で、近くの別の危険まで見つけたことにしない。
+    // ただし枠と注目点が重なり区別できないときは、未発見の候補にもたどりつけるようにする。
+    if (edge > bestEdge || (edge === bestEdge && focus > bestFocus)) continue
+    if (best && edge === bestEdge && focus === bestFocus) {
+      const claimed = found.has(hazard.id)
+      if (claimed !== found.has(best.id) ? claimed : weight <= bestWeight) continue
+    }
+    best = hazard
+    bestWeight = weight
+    bestEdge = edge
+    bestFocus = focus
+  }
+  return best
+}
+
+/** 画面と再採点で同じ当たり枠、向き、距離を使う。旧鍵は以前のルールのまま。 */
 export function judgeTap(
-  tap: HunterTap,
+  input: HunterTap,
   hazards: readonly HunterHazard[],
   foundIds: ReadonlySet<string>,
-  options?: JudgeTapOptions,
+  options: JudgeTapOptions = {},
 ): HunterTapOutcome {
-  const hitMargin = options?.hitMargin ?? HIT_MARGIN
-  const nearMargin = options?.nearMargin ?? NEAR_OUTER
-
-  // hit: 広めゾーンに入る未発見候補から、最も「危険で確からしい」1件を選ぶ
-  let hit: HunterHazard | null = null
-  let hitScore = -Infinity
-  for (const hazard of hazards) {
-    if (foundIds.has(hazard.id)) continue
-    if (tapWithinRegion(tap, hitZoneOf(hazard), hitMargin)) {
-      const score = WEIGHT_BY_SEVERITY[hazard.severity] * hazard.confidence
-      if (score > hitScore) {
-        hitScore = score
-        hit = hazard
-      }
+  const tap = options.legacy ? { x: input.x, y: input.y } : input
+  const hit = pickTarget(tap, hazards, foundIds, options)
+  if (hit && !foundIds.has(hit.id)) {
+    const direct = tapWithinRegion(tap, hitZoneOf(hit), 0)
+    return {
+      result: "hit", hazardId: hit.id, points: SEVERITY_POINTS[hit.severity],
+      ...(!options.legacy ? { matchKind: direct ? "direct" as const : "assisted" as const } : {}),
     }
   }
-  if (hit) {
-    return { result: "hit", hazardId: hit.id, points: SEVERITY_POINTS[hit.severity] }
-  }
 
-  // 見つけ済みの当たり枠をもう一度押した(はずれに数えないための印。付くのは true のときだけ)
-  const repeat = hazards.some(
-    (hazard) => foundIds.has(hazard.id) && tapWithinRegion(tap, hitZoneOf(hazard), hitMargin),
-  )
+  const repeat = options.legacy
+    ? hazards.some((h) => foundIds.has(h.id) && tapWithinRegion(tap, hitZoneOf(h), options.hitMargin ?? SPATIAL_TAP_MARGIN))
+    : Boolean(hit)
   const repeatFlag = repeat ? { alreadyFound: true as const } : {}
-
-  // 最近傍の未発見 hazard を基準にヒント(温度・方向)を作る
-  const nearest = nearestUnfound(tap, hazards, foundIds)
+  const nearest = nearestUnfound(tap, hazards, foundIds, options.legacy)
   if (nearest.hazardId === null) {
-    // 全発見済み: ヒントを出さない
     return { result: "miss", hazardId: null, points: 0, nearestId: null, ...repeatFlag }
   }
-
   const nearestHazard = hazards.find((h) => h.id === nearest.hazardId) as HunterHazard
-  const temperature = tapTemperature(nearest.distance)
-  const direction = tapDirection(tap, anchorOf(nearestHazard))
-  const inNear = regionContains(expandRegion(hitZoneOf(nearestHazard), nearMargin), tap)
-
+  const region = hitZoneOf(nearestHazard)
+  const nearMargin = options.nearMargin ?? NEAR_OUTER
+  const direction = tapDirection(tap, options.legacy ? anchorOf(nearestHazard) : closestOnZone(tap, region))
+  const inNear = options.legacy
+    ? regionContains(expandRegion(region, nearMargin), tap)
+    : nearest.distance <= nearMargin
   return {
     result: inNear ? "near" : "miss",
     hazardId: inNear ? nearestHazard.id : null,
     points: 0,
     nearestId: nearest.hazardId,
-    temperature,
+    temperature: tapTemperature(nearest.distance),
     direction,
     ...repeatFlag,
   }
@@ -213,7 +226,7 @@ export function scoreSession(
   let score = 0
 
   for (const tap of taps) {
-    const base = judgeTap(tap, hazards, found, options)
+    const base = judgeTap(tap, hazards, found, { ...options, legacy: true })
 
     if (base.result === "hit" && base.hazardId !== null) {
       consecutiveHits += 1

@@ -92,7 +92,11 @@ export function tapRound(
   hazards: readonly HunterHazard[],
 ): ExploreRoundState {
   if (!canAcceptTap(state, hazards, at)) return state
-  const point: HunterTap = { x: tap.x, y: tap.y }
+  const point: HunterTap = {
+    x: tap.x, y: tap.y,
+    ...(tap.photoAspect ? { photoAspect: tap.photoAspect } : {}),
+    ...(tap.precise ? { precise: true } : {}),
+  }
   const next = replayExplore([...state.taps, point], hazards)
   const outcome = next.outcomes[next.outcomes.length - 1]
   const base = { ...state, lastTapAt: at, lastTap: point, lastReason: null }

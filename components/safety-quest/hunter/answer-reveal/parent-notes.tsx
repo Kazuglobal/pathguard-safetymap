@@ -74,6 +74,16 @@ export function ParentDetail({ item, accident }: { item: RevealItem; accident: H
           <dd className="font-bold">{item.evidence}</dd>
         </div>
       ) : null}
+      {item.where && (
+        <div>
+          <dt className="font-black" style={{ color: C.inkSoft }}>しるしの見方</dt>
+          <dd className="font-bold">
+            {item.localized
+              ? "オレンジの点は写真で注目する目印です。実際の事故地点や停止位置を示すものではありません。"
+              : "写真から一点までは絞れないため、確認したい範囲だけを示しています。"}
+          </dd>
+        </div>
+      )}
       {item.severity ? (
         <div>
           <dt className="font-black" style={{ color: C.inkSoft }}>危険の度合い(AIの判定)</dt>

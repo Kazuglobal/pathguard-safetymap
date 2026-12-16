@@ -265,7 +265,7 @@ describe("/api/hunter/analyze", () => {
     expect(entries[1].estimated_cost_usd).toBeCloseTo(0.003 + 0.009, 10)
   })
 
-  it("issues a rules-2 answer key with kind and the hit box, and returns parent notes", async () => {
+  it("issues a rules-3 answer key with kind and the hit box, and returns parent notes", async () => {
     const withZone = {
       ...detectedHazard,
       kind: "blind_corner",
@@ -280,10 +280,10 @@ describe("/api/hunter/analyze", () => {
     const res = await POST(makeJsonRequest("http://localhost/api/hunter/analyze", validBody))
     const body = await res.json()
 
-    expect(body.rules).toBe(2)
+    expect(body.rules).toBe(3)
     expect(body.parentNotes).toEqual([{ hazardId: withZone.id, evidence: "角の へいが 車を かくす" }])
     const key = vi.mocked(putAnswerKey).mock.calls[0][1]
-    expect(key.rules).toBe(2)
+    expect(key.rules).toBe(3)
     expect(key.hazards[0]).toEqual({
       id: withZone.id, region: withZone.region, severity: "high", confidence: 0.9,
       kind: "blind_corner", hitRegion: withZone.hitRegion, focusPoint: withZone.focusPoint,
@@ -545,6 +545,25 @@ describe("/api/hunter/session", () => {
       )
       return { res, body: await res.json() }
     }
+
+    it("preserves v3 precision on server replay and stores only the original tap coordinates", async () => {
+      withServerKey({ ...v2Key, rules: 3 })
+      const { body } = await post([
+        { x: 0.394, y: 0.46, photoAspect: 2 },
+        { x: 0.397, y: 0.46, precise: true },
+        { x: 0.43, y: 0.46, reason: "flood_dip", precise: true },
+      ])
+      expect(body).toMatchObject({ rules: 3, matches: 1, understood: 0, accuracy: 60, budget: 4, misses: 2 })
+      expect(recordSafetyQuestAttemptAndAward).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({
+          accuracy: 60,
+          userMarkers: [{ x: 0.394, y: 0.46 }, { x: 0.397, y: 0.46 }, { x: 0.43, y: 0.46 }],
+          answerPayload: expect.objectContaining({ rules: 3, understood: 0, misses: 2 }),
+        }),
+      )
+    })
 
     it("records full credit only when the reason is right", async () => {
       withServerKey(v2Key)

@@ -239,7 +239,7 @@ describe("HunterGame — 結果画面の導線と採点契約", () => {
     expect(body).toMatchObject({
       mode: "explore",
       sessionId: "sess-1",
-      rules: 2,
+      rules: 3,
       taps: [{ x: 0.45, y: 0.55, reason: "blind_corner" }],
     })
     expect(body.photoId).toBeUndefined()

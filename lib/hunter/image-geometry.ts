@@ -69,9 +69,12 @@ export function toImageCoords(
   contain: ContainRect,
 ): RelPoint | null {
   if (!(contain.drawW > 0) || !(contain.drawH > 0)) return null
+  if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null
   const localX = clientX - rect.left - contain.offsetX
   const localY = clientY - rect.top - contain.offsetY
-  if (localX < 0 || localY < 0 || localX > contain.drawW || localY > contain.drawH) {
+  // サブピクセルの端で生じる浮動小数の丸め誤差だけを吸収する。
+  const eps = 1e-7
+  if (localX < -eps || localY < -eps || localX > contain.drawW + eps || localY > contain.drawH + eps) {
     return null
   }
   return {

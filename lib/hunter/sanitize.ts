@@ -18,6 +18,7 @@ import type {
   HunterRegion,
   HunterSafePoint,
 } from "@/lib/hunter/types"
+import { CLUE_CONFIDENCE_MIN, insideClue, safeEvidence, supportsClue } from "@/lib/hunter/photo-clue"
 import { fitHitZones, SAFE_HIT_PROFILE } from "@/lib/hunter/hit-zone"
 import { KID_SAFE_LABEL_BY_KIND, normalizeSafeKind } from "@/lib/hunter/safe-kinds"
 import type { RawAiQuiz, RawDangerPoint, RawSafePoint } from "@/lib/hunter/ai-schema"
@@ -53,8 +54,7 @@ export const MIN_REGION = 0.12
 export const MAX_HAZARDS = 5
 /** 逆モードで提示する安全ポイントの上限。 */
 export const MAX_SAFE_POINTS = 3
-/** おうちの人むけに出す根拠(evidence)の最大文字数。超えたら出さない。 */
-export const MAX_EVIDENCE_LENGTH = 60
+export { MAX_EVIDENCE_LENGTH, safeEvidence } from "@/lib/hunter/photo-clue"
 
 const WEIGHT_BY_SEVERITY: Record<RiskSeverity, number> = {
   high: 3,
@@ -137,26 +137,6 @@ function safeCopy(text: unknown, fallback: string): string {
   return trimmed
 }
 
-/**
- * evidence(AI の根拠メモ)を おうちの人むけに出してよいか検証する。
- * 英字混入・空・長すぎるものは出さない(null)。言い換えはしない。
- */
-export function safeEvidence(text: unknown): string | null {
-  if (typeof text !== "string") return null
-  const trimmed = text.trim()
-  if (trimmed.length === 0 || trimmed.length > MAX_EVIDENCE_LENGTH) return null
-  if (/[A-Za-z]/.test(trimmed)) return null
-  return trimmed
-}
-
-function safeFocus(focus: unknown): HunterPoint | null {
-  if (typeof focus !== "object" || focus === null) return null
-  const { x, y } = focus as { x?: unknown; y?: unknown }
-  if (typeof x !== "number" || typeof y !== "number") return null
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return null
-  return { x: clamp01(x), y: clamp01(y) }
-}
-
 /** 空文字・空白のみ・英語混入・非文字列を弾く(quiz 素材の各フィールド用)。 */
 function isCleanKidText(text: unknown): text is string {
   if (typeof text !== "string") return false
@@ -226,10 +206,14 @@ export function sanitizeDangerPoints(
   const candidates: Candidate[] = []
   for (const point of raw) {
     const kind = point.kind
-    const region = clampRegion(point.region)
+    const rawBox = point.region
+    if (![rawBox.x, rawBox.y, rawBox.w, rawBox.h].every(Number.isFinite)
+      || rawBox.x < 0 || rawBox.y < 0 || rawBox.x + rawBox.w > 1.000001 || rawBox.y + rawBox.h > 1.000001) continue
+    const region = clampRegion(rawBox)
     const area = region.w * region.h
     if (area < MIN_AREA || area > MAX_AREA) continue
 
+    if (point.confidence !== undefined && (!Number.isFinite(point.confidence) || point.confidence > 1)) continue
     const confidence = clamp01(
       typeof point.confidence === "number" ? point.confidence : DEFAULT_CONFIDENCE,
     )
@@ -240,7 +224,7 @@ export function sanitizeDangerPoints(
     candidates.push({
       kind,
       region,
-      focus: safeFocus(point.focus),
+      focus: insideClue(point.focus, region) ? point.focus : null,
       evidence: safeEvidence(point.evidence),
       severity,
       confidence,
@@ -273,7 +257,8 @@ export function sanitizeDangerPoints(
   //    → 7) 安定ID + 素材・根拠の並走
   const displayRegions = kept.map((cand) => expandToMin(cand.region, MIN_REGION))
   const zones = fitHitZones(
-    kept.map((cand, i) => ({ region: displayRegions[i], focus: cand.focus })),
+    // 表示用の余白は採点しない。無効な焦点でも元の枠の中心を使う。
+    kept.map((cand) => ({ region: cand.region, focus: cand.focus })),
   )
   const hazards: HunterHazard[] = kept.map((cand, i) => ({
     id: `${options.sessionId}-${i}`,
@@ -289,7 +274,13 @@ export function sanitizeDangerPoints(
     accidentLink: cand.accidentLink,
   }))
   const materials = kept.map((cand) => cand.quiz)
-  const notes = kept.map((cand, i) => ({ hazardId: hazards[i].id, evidence: cand.evidence }))
+  const notes: HunterParentNote[] = kept.map((cand, i) => ({
+    hazardId: hazards[i].id,
+    evidence: cand.evidence,
+    ...(cand.focus && cand.confidence >= CLUE_CONFIDENCE_MIN && supportsClue(cand.evidence, cand.focus)
+      ? { localized: true as const }
+      : {}),
+  }))
 
   return { hazards, materials, notes }
 }
@@ -317,7 +308,7 @@ export function sanitizeSafePoints(
   }
   // 安全の工夫は「物」なので、細長い物は長い辺を残した帯を当たりにする(SAFE_HIT_PROFILE)
   const zones = fitHitZones(
-    kept.map((k) => ({ region: k.region, focus: safeFocus(k.point.focus) })),
+    kept.map((k) => ({ region: k.region, focus: insideClue(k.point.focus, k.point.region!) ? k.point.focus : null })),
     SAFE_HIT_PROFILE,
   )
   return kept.map(({ point, region }, i) => {

@@ -76,7 +76,8 @@ export interface ValidatedHunterResponse {
 
 // ---- zod スキーマ ----
 
-const zNum = z.coerce.number().finite()
+// 空文字・null・真偽値は 0/1 ではない。端の偽の手がかりを作らない。
+const zNum = z.preprocess(toFiniteNumber, z.number().finite())
 const zKind = z.preprocess((v) => normalizeKind(v), z.enum(KID_DANGER_KINDS))
 
 const regionSchema = z.object({ x: zNum, y: zNum, w: zNum, h: zNum })
@@ -113,7 +114,7 @@ const imageUsableSchema = z
 
 /** 座標値を数値へ寄せる(文字列 "400" も拾う)。数値化できなければ null。 */
 function toFiniteNumber(v: unknown): number | null {
-  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN
   return Number.isFinite(n) ? n : null
 }
 

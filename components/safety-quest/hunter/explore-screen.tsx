@@ -17,10 +17,13 @@ import type {
   HunterAccidentSummary,
   HunterDangerKind,
   HunterHazard,
+  HunterParentNote,
   HunterTap,
   HunterTapOutcome,
 } from "@/lib/hunter/types"
 
+import { anchorOf } from "@/lib/hunter/hit-zone"
+import { photoClueText } from "@/lib/hunter/photo-clue"
 import { KID_REASON_BY_KIND } from "@/lib/hunter/kid-copy"
 
 import { CareCard } from "./care-card"
@@ -36,6 +39,7 @@ export interface ExploreScreenProps {
   accident: HunterAccidentSummary | null
   maskedUrl: string
   hazards: readonly HunterHazard[]
+  parentNotes?: readonly HunterParentNote[]
   foundIds: readonly string[]
   lastTap: { x: number; y: number } | null
   lastOutcome: HunterTapOutcome | null
@@ -83,6 +87,7 @@ export function ExploreScreen(props: ExploreScreenProps) {
         <ExploreCanvas
           imageUrl={maskedUrl}
           hazards={hazards}
+          parentNotes={props.parentNotes}
           foundIds={foundIds}
           onTap={onTap}
           lastTap={lastTap}
@@ -138,10 +143,10 @@ function BelowPhoto(props: ExploreScreenProps) {
     )
   }
   if (lastFound && lastReason && lastReason.hazardId === lastFound.id) {
-    return <ReasonSheet {...sheetContent(lastFound)} mode="answered" correct={lastReason.correct} />
+    return <ReasonSheet {...sheetContent(lastFound, props.parentNotes)} mode="answered" correct={lastReason.correct} />
   }
   if (lastFound && !needsReason(lastFound)) {
-    return <ReasonSheet {...sheetContent(lastFound)} mode="info" />
+    return <ReasonSheet {...sheetContent(lastFound, props.parentNotes)} mode="info" />
   }
   if (accident) return <CareCard accident={accident} compact />
   if (props.busy || props.outOfMagnifiers || props.remaining === 0) return null
@@ -156,10 +161,12 @@ function BelowPhoto(props: ExploreScreenProps) {
 }
 
 /** 危険 → 3択・学びのカードに出す中身。 */
-function sheetContent(hazard: HunterHazard) {
+function sheetContent(hazard: HunterHazard, notes?: readonly HunterParentNote[]) {
+  const evidence = notes?.find((note) => note.hazardId === hazard.id && note.localized)?.evidence
   return {
     id: hazard.id,
     title: hazard.type,
+    where: photoClueText(anchorOf(hazard), hazard.kind, evidence ?? ""),
     detail: hazard.kidExplanation,
     action: hazard.safeAction,
     correctReason: hazard.kind ? KID_REASON_BY_KIND[hazard.kind] : null,

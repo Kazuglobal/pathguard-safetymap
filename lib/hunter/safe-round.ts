@@ -99,7 +99,11 @@ export function tapSafeRound(
   points: readonly HunterSafePoint[],
 ): SafeRoundState {
   if (!canAcceptSafeTap(state, points, at)) return state
-  const point: HunterTap = { x: tap.x, y: tap.y }
+  const point: HunterTap = {
+    x: tap.x, y: tap.y,
+    ...(tap.photoAspect ? { photoAspect: tap.photoAspect } : {}),
+    ...(tap.precise ? { precise: true } : {}),
+  }
   const foundIds = new Set(state.discoveries.map((d) => d.hazardId))
   const outcome = judgeTap(point, toSafeTargets(points), foundIds)
   const base = { ...state, lastTapAt: at, lastTap: point, lastReason: null }
