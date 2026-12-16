@@ -70,6 +70,70 @@ describe("ExploreCanvas — letterbox tap correction", () => {
   })
 })
 
+describe("ExploreCanvas — pinpoint touch", () => {
+  const label = "しゃしんの上を タップして、きけんを さがそう"
+  const press = { pointerId: 3, isPrimary: true, pointerType: "touch", button: 0, clientX: 123.25, clientY: 104.75 }
+
+  it("uses the original fractional contact, not release drift or the rounded synthetic click", () => {
+    const onTap = vi.fn()
+    render(<ExploreCanvas imageUrl="x.jpg" hazards={[hazard("A")]} foundIds={[]} onTap={onTap} />)
+    loadImage(400, 300)
+    const surface = screen.getByLabelText(label)
+    fireEvent.pointerDown(surface, press)
+    fireEvent.pointerUp(surface, { ...press, clientX: 127.5 })
+    fireEvent.click(surface, { clientX: 128, clientY: 105 })
+    expect(onTap).toHaveBeenCalledExactlyOnceWith({ x: 123.25 / 400, y: 104.75 / 300, photoAspect: 4 / 3 })
+  })
+
+  it("does not score drags returning to origin, multi-touch or interrupted touches", () => {
+    const onTap = vi.fn()
+    render(<ExploreCanvas imageUrl="x.jpg" hazards={[hazard("A")]} foundIds={[]} onTap={onTap} />)
+    loadImage(400, 300)
+    const surface = screen.getByLabelText(label)
+    for (const interrupt of [
+      () => fireEvent.pointerMove(surface, { ...press, clientX: 159 }),
+      () => fireEvent.pointerDown(surface, { ...press, isPrimary: false, pointerId: 4 }),
+      () => fireEvent.pointerCancel(surface, press),
+      () => fireEvent.lostPointerCapture(surface, press),
+    ]) {
+      fireEvent.pointerDown(surface, press)
+      interrupt()
+      fireEvent.pointerUp(surface, press)
+      fireEvent.click(surface, { clientX: 124, clientY: 105 })
+    }
+    expect(onTap).not.toHaveBeenCalled()
+  })
+
+  it("remeasures the content box when rotating before the observer fires", () => {
+    const onTap = vi.fn()
+    render(<ExploreCanvas imageUrl="x.jpg" hazards={[hazard("A")]} foundIds={[]} onTap={onTap} />)
+    loadImage(400, 300)
+    const surface = screen.getByLabelText(label)
+    rectSpy.mockReturnValue({ left: 10.25, top: 26.5, width: 300, height: 400 } as DOMRect)
+    const touch = { ...press, clientX: 10.25 + 150, clientY: 26.5 + 87.5 + 225 / 4 }
+    fireEvent.pointerDown(surface, touch)
+    fireEvent.pointerUp(surface, touch)
+    expect(onTap).toHaveBeenCalledExactlyOnceWith({ x: 0.5, y: 0.25, photoAspect: 4 / 3 })
+  })
+
+  it("connects the original touch to a supported focus but never invents a point for an unknown location", () => {
+    const props = {
+      imageUrl: "x.jpg", hazards: [{ ...hazard("A"), focusPoint: { x: 0.4, y: 0.35 } }],
+      foundIds: ["A"], onTap: vi.fn(), lastTap: { x: 0.3, y: 0.32 },
+      lastOutcome: { result: "hit", hazardId: "A", points: 150 } as HunterTapOutcome,
+    }
+    const { container, rerender } = render(<ExploreCanvas {...props} />)
+    loadImage(400, 300)
+    expect(container.querySelector("[data-tap-point]")).toHaveAttribute("cx", "30%")
+    expect(container.querySelector("[data-photo-hint]")).toBeNull()
+    expect(screen.getByText("この あたりを かくにん")).toBeInTheDocument()
+    rerender(<ExploreCanvas {...props} parentNotes={[{ hazardId: "A", evidence: "へいの はし", localized: true }]} />)
+    expect(container.querySelector("[data-photo-hint]")).toHaveAttribute("cx", "40%")
+    expect(container.querySelector("[data-touch-to-hint]")).toHaveAttribute("y2", "35%")
+    expect(screen.getByText("みる ところ")).toBeInTheDocument()
+  })
+})
+
 describe("ExploreCanvas — keyboard aiming", () => {
   it("taps the center with Enter, and moves the aim with the arrow keys (not stuck at the center)", () => {
     const onTap = vi.fn()
@@ -77,7 +141,7 @@ describe("ExploreCanvas — keyboard aiming", () => {
     loadImage(400, 300)
     const surface = screen.getByLabelText("しゃしんの上を タップして、きけんを さがそう")
     fireEvent.keyDown(surface, { key: "Enter" })
-    expect(onTap).toHaveBeenLastCalledWith({ x: 0.5, y: 0.5 })
+    expect(onTap).toHaveBeenLastCalledWith({ x: 0.5, y: 0.5, photoAspect: 4 / 3, precise: true })
     fireEvent.keyDown(surface, { key: "ArrowLeft" })
     fireEvent.keyDown(surface, { key: "ArrowUp", shiftKey: true })
     fireEvent.keyDown(surface, { key: " " })
@@ -268,7 +332,7 @@ describe("ExploreCanvas — 3ばいレンズ", () => {
     expect(x + width / 2).toBeCloseTo(120, 6)
     expect(y + height / 2).toBeCloseTo(160, 6)
     fireEvent.click(screen.getByRole("button", { name: "ここを しらべる" }))
-    expect(onTap).toHaveBeenCalledExactlyOnceWith({ x: 0.4, y: 0.4 })
+    expect(onTap).toHaveBeenCalledExactlyOnceWith({ x: 0.4, y: 0.4, photoAspect: 3 / 4, precise: true })
     expect(lens()).toHaveAttribute("aria-pressed", "false")
   })
 
@@ -287,7 +351,28 @@ describe("ExploreCanvas — 3ばいレンズ", () => {
     fireEvent.pointerMove(surface, { ...pointer, clientX: 200, clientY: 200 })
     expect(onTap).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "ここを しらべる" }))
-    expect(onTap).toHaveBeenCalledExactlyOnceWith({ x: 110 / 400, y: 25 / 300 })
+    expect(onTap).toHaveBeenCalledExactlyOnceWith({ x: 110 / 400, y: 25 / 300, photoAspect: 4 / 3, precise: true })
+  })
+
+  it("confirms the actual release position with one-screen-pixel fine adjustments", () => {
+    drawSpy()
+    const onTap = vi.fn()
+    render(<ExploreCanvas imageUrl="x.jpg" hazards={[hazard("A")]} foundIds={[]} onTap={onTap} />)
+    loadImage(400, 300)
+    const surface = screen.getByLabelText(label)
+    fireEvent.click(lens())
+    const pointer = { pointerId: 7, isPrimary: true, button: 0, pointerType: "touch" }
+    fireEvent.pointerDown(surface, { ...pointer, clientX: 80, clientY: 25 })
+    fireEvent.pointerMove(surface, { ...pointer, clientX: 117, clientY: 95 })
+    fireEvent.pointerUp(surface, { ...pointer, clientX: 120, clientY: 102 })
+    fireEvent.click(screen.getByRole("button", { name: "みぎに すこし ずらす" }))
+    fireEvent.keyDown(surface, { key: "ArrowUp", altKey: true })
+    expect(onTap).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText("ここを しらべる"))
+    expect(onTap).toHaveBeenCalledTimes(1)
+    expect(onTap.mock.calls[0][0].x).toBeCloseTo(121 / 400, 12)
+    expect(onTap.mock.calls[0][0].y).toBeCloseTo(101 / 300, 12)
+    expect(onTap.mock.calls[0][0].precise).toBe(true)
   })
 
   it("allows precise keyboard aim and requires deliberate confirmation", () => {
@@ -301,7 +386,7 @@ describe("ExploreCanvas — 3ばいレンズ", () => {
     fireEvent.keyDown(surface, { key: "Enter", repeat: true })
     expect(onTap).not.toHaveBeenCalled()
     fireEvent.keyDown(surface, { key: "Enter" })
-    expect(onTap).toHaveBeenCalledExactlyOnceWith({ x: 0.5 - 0.05 / 3, y: 0.5 })
+    expect(onTap).toHaveBeenCalledExactlyOnceWith({ x: 0.5 - 0.05 / 3, y: 0.5, photoAspect: 4 / 3, precise: true })
   })
 
   it("prevents accidental taps during a reason question or after the last discovery", () => {

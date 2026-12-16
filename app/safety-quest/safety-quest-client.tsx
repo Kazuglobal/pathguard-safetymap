@@ -335,6 +335,14 @@ export default function SafetyQuestClient() {
           </Link>
         )}
 
+        {screen === "map" && (
+          <Link href="/safety-quest/hunter-practice" prefetch={false}
+            className="mb-4 flex min-h-14 items-center gap-3 rounded-2xl border-2 border-teal-800 bg-white p-4 font-black text-teal-900">
+            <Camera className="h-6 w-6 shrink-0" aria-hidden />
+            <span>見えない 角で れんしゅう <small className="block font-semibold">ログイン・写真のアップロードなし</small></span>
+          </Link>
+        )}
+
         {notificationMessage && (
           <div className="mb-3 rounded-[18px] border-2 border-[#bfe5ff] bg-white px-4 py-3 text-sm font-black text-[#0b4e91] shadow-sm" role="status">
             {notificationMessage}

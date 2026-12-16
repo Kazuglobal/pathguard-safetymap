@@ -9,6 +9,8 @@
  * node scripts/qa/hunter-photo-journey.cjs direct 1280 800
  * node scripts/qa/hunter-photo-journey.cjs retry-zero
  * node scripts/qa/hunter-photo-journey.cjs street-multi 390 844
+ * node scripts/qa/hunter-photo-journey.cjs precision-direct 390 844
+ * node scripts/qa/hunter-photo-journey.cjs precision-portrait-rotate-reduce 320 568
  *
  * Run at repository root. Separate scenarios with '-' as above. Screenshots
  * use a fresh temp folder. Render timing is sampled rAF, not device GPU time.
@@ -68,6 +70,19 @@ const fixture = {
 if (flag("zero")) {
   fixture.mode = "guide"
   fixture.hazards = []
+}
+if (flag("precision")) {
+  const hazard = fixture.hazards[0]
+  Object.assign(hazard, {
+    region: { x: aimX - 0.16, y: aimY - 0.18, w: 0.31, h: 0.32 },
+    hitRegion: { x: aimX - 0.045, y: aimY - 0.055, w: 0.064, h: 0.073 },
+    focusPoint: { x: aimX - 0.018, y: aimY - 0.018 },
+  })
+  fixture.parentNotes = [{
+    hazardId: hazard.id,
+    evidence: "かどの へいが みちの さきを かくす",
+    localized: !flag("uncertain"),
+  }]
 }
 const street = flag("street") ? require("./hunter-street-journey.cjs") : null
 street?.configure(fixture, flag)
@@ -270,7 +285,7 @@ async function run() {
           pointsAwarded: 0,
           understood: 1,
           accuracy: flag("miss") ? 50 : 100,
-          rules: 2,
+          rules: sessions.at(-1)?.rules ?? 3,
           budget: 4,
           misses: flag("miss") ? 1 : 0,
           discoveries: [{ hazardId: "sess-1-0", understood: true }],
@@ -367,6 +382,18 @@ async function run() {
         await snap("06-miss")
         assert.equal(await page.getByRole("dialog").count(), 0)
       }
+      if (flag("precision")) {
+        // Inside the broad AI context, but outside the small actionable hazard region.
+        // A wide box is an explanation aid, not a physically verified target.
+        const near = await point(aimX - 0.058, aimY - 0.01)
+        await press(near)
+        const pin = page.locator("[data-tap-point]").first()
+        await pin.waitFor()
+        const pinBox = await pin.boundingBox()
+        assert(pinBox && Math.abs(pinBox.x + pinBox.width / 2 - near.x) <= 4 && Math.abs(pinBox.y + pinBox.height / 2 - near.y) <= 4, "user pin stays within 4 CSS px of the actual touch")
+        await snap("06-near-precision")
+        assert.equal(await page.getByRole("dialog").count(), 0, "background near the corner must not be a hit")
+      }
       const useLens = !flag("direct")
       if (useLens) {
         const lens = btn(/3ばい レンズ/)
@@ -403,7 +430,25 @@ async function run() {
       await act(btn(/1ばんから みる/))
       await btn(/ぜんたいを みる/).waitFor()
       await snap("12-detail")
+      if (flag("precision")) {
+        const touch = page.locator("circle[data-touch-pin]")
+        const hint = page.locator("circle[data-photo-hint]")
+        await touch.first().waitFor()
+        assert(await page.getByText("おした ところ", { exact: true }).count())
+        if (flag("uncertain")) {
+          assert.equal(await hint.count(), 0, "uncertain evidence is not an exact AI marker")
+          assert(await page.getByText(/この あたりを かくにん/).count())
+        } else {
+          await hint.first().waitFor()
+          assert(await page.locator("line[data-touch-to-hint]").count())
+          assert(await page.getByText("みる ところ", { exact: true }).count())
+          assert.notEqual(await touch.first().getAttribute("cx"), await hint.first().getAttribute("cx"), "the actual press and suggested feature are plotted separately")
+        }
+      }
       await act(btn(/しるしを かくして さがす/))
+      if (flag("precision")) {
+        assert.equal(await page.locator("circle[data-touch-pin],circle[data-photo-hint]").count(), 0)
+      }
       const recall = btn(/おもいだした ばしょを タップ/)
       await recall.scrollIntoViewIfNeeded()
       const box = await recall.boundingBox()
@@ -424,9 +469,9 @@ async function run() {
       await mode.waitFor()
       assert.equal(sessions.length, 1)
       const scored = sessions[0]
-      assert.equal(scored.rules, 2)
+      assert.equal(scored.rules, 3)
       assert.equal(scored.mode, "explore")
-      assert.equal(scored.taps.length, flag("miss") ? 2 : 1)
+      assert.equal(scored.taps.length, 1 + Number(flag("miss")) + Number(flag("precision")))
       const last = scored.taps.at(-1)
       assert.equal(last.reason, "blind_corner")
       assert(Math.abs(last.x - aimX) < 0.02 && Math.abs(last.y - aimY) < 0.02)

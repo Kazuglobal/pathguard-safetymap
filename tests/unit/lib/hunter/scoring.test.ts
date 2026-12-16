@@ -48,8 +48,8 @@ describe("constants", () => {
   })
 
   it("誤正解を防ぐ当たり判定: HIT_MARGIN は指先補正だけの狭いゾーン", () => {
-    expect(HIT_MARGIN).toBeGreaterThan(0.01)
-    expect(HIT_MARGIN).toBeLessThanOrEqual(0.03)
+    expect(HIT_MARGIN).toBeGreaterThan(0)
+    expect(HIT_MARGIN).toBeLessThan(0.01)
     expect(HIT_MARGIN).toBeLessThan(NEAR_OUTER)
   })
 })
@@ -68,13 +68,21 @@ describe("judgeTap — やさしい当たり判定", () => {
     })
   })
 
-  it("tight の指先ひとつ分だけ外なら hit(bboxズレ救済)", () => {
-    // x=0.32 は tight [0.1,0.3] 外だが、狭い指先補正内。
-    expect(judgeTap({ x: 0.32, y: 0.2 }, hazards, noneFound)).toMatchObject({
-      result: "hit",
-      hazardId: "A",
-      points: 150,
+  it("limits the finger allowance to a short-side radius, never for precise aim", () => {
+    expect(judgeTap({ x: 0.32, y: 0.2 }, hazards, noneFound, { legacy: true })).toMatchObject({
+      result: "hit", hazardId: "A", points: 150,
     })
+    expect(judgeTap({ x: 0.32, y: 0.2 }, hazards, noneFound)).toMatchObject({ result: "near", points: 0 })
+    const outside = { x: 0.306, y: 0.2 }
+    expect(judgeTap(outside, hazards, noneFound)).toMatchObject({
+      result: "hit", hazardId: "A", matchKind: "assisted",
+    })
+    for (const tap of [
+      { ...outside, precise: true as const },
+      { ...outside, photoAspect: 2 },
+      { x: 0.2, y: 0.306, photoAspect: 0.5 },
+      { x: 0.306, y: 0.306 },
+    ]) expect(judgeTap(tap, hazards, noneFound)).toMatchObject({ result: "near", points: 0 })
   })
 
   it("tight から明確に外れた場所を正解にしない", () => {
@@ -83,13 +91,39 @@ describe("judgeTap — やさしい当たり判定", () => {
     expect(out.points).toBe(0)
   })
 
-  it("hit 候補が複数なら severity重み×confidence の高い方を選ぶ", () => {
+  it("keeps legacy priority only for old keys; v3 prefers a direct press over an adjacent severe hazard", () => {
     const high = makeHazard("H", "high", { x: 0.3, y: 0.3, w: 0.1, h: 0.1 }, 0.9)
     const low = makeHazard("L", "low", { x: 0.4, y: 0.4, w: 0.1, h: 0.1 }, 0.9)
-    const out = judgeTap({ x: 0.42, y: 0.42 }, [low, high], noneFound)
-    expect(out.result).toBe("hit")
-    expect(out.hazardId).toBe("H")
-    expect(out.points).toBe(150)
+    const tap = { x: 0.42, y: 0.42 }
+    expect(judgeTap(tap, [low, high], noneFound, { legacy: true })).toMatchObject({
+      result: "hit", hazardId: "H", points: 150,
+    })
+    for (const point of [tap, { x: 0.403, y: 0.403 }]) {
+      expect(judgeTap(point, [high, low], noneFound)).toMatchObject({
+        result: "hit", hazardId: "L", points: 50, matchKind: "direct",
+      })
+      expect(judgeTap(point, [high, low], new Set(["L"]))).toMatchObject({ alreadyFound: true, points: 0 })
+    }
+  })
+
+  it("resolves overlaps by screen distance to focus, not list order, severity or x/y fraction", () => {
+    const zone = { x: 0.42, y: 0.42, w: 0.16, h: 0.16 }
+    const high = { ...makeHazard("H", "high", zone), focusPoint: { x: 0.54, y: 0.5 } }
+    const low = { ...makeHazard("L", "low", zone), focusPoint: { x: 0.5, y: 0.56 } }
+    for (const list of [[high, low], [low, high]]) {
+      expect(judgeTap({ x: 0.5, y: 0.5, photoAspect: 2 }, list, noneFound).hazardId).toBe("L")
+      expect(judgeTap({ x: 0.5, y: 0.5, photoAspect: 0.5 }, list, noneFound).hazardId).toBe("H")
+      expect(judgeTap(low.focusPoint, list, new Set(["L"])).alreadyFound).toBe(true)
+      expect(judgeTap(high.focusPoint, list, new Set(["L"])).hazardId).toBe("H")
+    }
+  })
+
+  it("points a near miss to the closest edge, not across a long thin subject", () => {
+    const bar = {
+      ...hazardA, hitRegion: { x: 0.2, y: 0.45, w: 0.6, h: 0.025 }, focusPoint: { x: 0.21, y: 0.46 },
+    }
+    expect(judgeTap({ x: 0.78, y: 0.49 }, [bar, hazardB], noneFound))
+      .toMatchObject({ result: "near", direction: "up", nearestId: "A" })
   })
 
   it("hit ゾーン外でも near ゾーン内なら near + 温度/方向/最近傍", () => {

@@ -28,7 +28,7 @@ function toRegion(raw: Record<string, unknown> | null): HunterRegion | null {
   if (!raw) return null
   const { x, y, w, h } = raw
   if (!isUnit(x) || !isUnit(y) || !isUnit(w) || !isUnit(h)) return null
-  if (w <= 0 || h <= 0 || x + w > 1.0001 || y + h > 1.0001) return null
+  if (x >= 1 || y >= 1 || w <= 0 || h <= 0 || x + w > 1.0001 || y + h > 1.0001) return null
   return { x, y, w: Math.min(w, 1 - x), h: Math.min(h, 1 - y) }
 }
 
@@ -93,12 +93,16 @@ export function detectionsToHazards(
   sessionId: string,
 ): HunterHazard[] {
   const parsed = detections.map(parseDetection).filter((d): d is ParsedDetection => d !== null)
-  const allStored = parsed.every((d) => d.hit !== null)
-  const derived = allStored ? null : fitHitZones(parsed.map((d) => ({ region: d.base.region, focus: d.focus })))
+  // 1 件だけ古い・壊れた行でも、ほかの有効な当たり枠を大きな表示枠から作り直さない。
+  const derived = parsed.some((d) => !d.hit)
+    ? fitHitZones(parsed.map((d) => ({ region: d.hit ?? d.base.region, focus: d.focus })))
+    : null
   return parsed.map((d, i) => {
-    const hit = d.hit as HunterRegion
-    const zone = derived ? derived[i] : { hitRegion: hit, focusPoint: d.focus ?? centerOf(hit) }
-    return { id: `${sessionId}-${i}`, ...d.base, hitRegion: zone.hitRegion, focusPoint: zone.focusPoint }
+    const hitRegion = d.hit ?? derived![i].hitRegion
+    const focus = d.hit ? d.focus : derived![i].focusPoint
+    const focusPoint = focus && focus.x >= hitRegion.x && focus.x <= hitRegion.x + hitRegion.w
+      && focus.y >= hitRegion.y && focus.y <= hitRegion.y + hitRegion.h ? focus : centerOf(hitRegion)
+    return { id: `${sessionId}-${i}`, ...d.base, hitRegion, focusPoint }
   })
 }
 

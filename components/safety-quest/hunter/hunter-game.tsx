@@ -587,6 +587,7 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
         maskedUrl={maskedUrl}
         hazards={hazards}
         foundIds={foundIds}
+        parentNotes={parentNotes}
         lastTap={round.state.lastTap}
         lastOutcome={lastOutcome}
         busy={busy}
@@ -614,7 +615,7 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
     content = (
       <AnswerRevealScreen
         imageUrl={maskedUrl}
-        items={buildRevealItems(hazards, discoveries, parentNotes)}
+        items={buildRevealItems(hazards, discoveries, parentNotes, { taps: exploreTaps, outcomes: round.summary.replay.outcomes })}
         accident={accident}
         doneLabel={revealFrom === "result" ? "けっかに もどる" : "けっかを みる"}
         onDone={toResult}
@@ -656,7 +657,7 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
           missionsCompleted={result.missionsCompleted}
           persistError={result.persistError}
           accuracy={mode === "explore" ? result.accuracy : undefined}
-          understood={mode === "explore" && result.rules >= HUNTER_RULES_VERSION ? result.understood : undefined}
+          understood={mode === "explore" && result.rules >= 2 ? result.understood : undefined}
           magnifiersLeft={mode === "explore" ? result.magnifiersLeft : null}
           understoodIds={mode === "explore" ? resultUnderstoodIds : []}
           onReveal={
@@ -891,6 +892,14 @@ function HomeScreen({
             <MapIcon className="h-5 w-5" aria-hidden="true" />
             きろく・きけんマップ
           </PrimaryCTA>
+          <a
+            href="/safety-quest/hunter-practice"
+            className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border-2 bg-white px-3 py-2 text-center text-[14px] font-black ${tokens.cls.focus}`}
+            style={{ color: C.primaryStrong, borderColor: C.primaryStrong }}
+          >
+            <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+            見えない 角で れんしゅうする
+          </a>
           <a
             href="/safety-quest/adventure"
             className={`inline-flex min-h-[44px] items-center gap-1 text-center text-[14px] font-black underline decoration-2 underline-offset-4 ${tokens.cls.focus}`}

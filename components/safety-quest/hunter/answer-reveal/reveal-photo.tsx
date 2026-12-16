@@ -7,13 +7,14 @@ import { Eye, ScanSearch, CheckCircle2 } from "lucide-react"
 import { containRect, type Size } from "@/lib/hunter/image-geometry"
 import { photoAspectRatio } from "@/lib/hunter/photo-aspect"
 import { focusTransform, type RevealItem } from "@/lib/hunter/reveal"
-import { tapWithinRegion } from "@/lib/hunter/spatial-hit"
+import { tapHitsZone, tapWithinRegion } from "@/lib/hunter/spatial-hit"
 import type { HunterPoint, HunterRegion } from "@/lib/hunter/types"
 
 import { RubyText } from "../ruby-text"
 import { PhotoFrame, tokens } from "../theme"
 import { useContainerBox } from "../use-container-box"
 import { markerPositions } from "./marker-positions"
+import { RevealKey, RevealPoints } from "./reveal-points"
 import { STATUS_STYLE } from "./reveal-status"
 
 const C = tokens.color
@@ -55,6 +56,7 @@ export function RevealPhoto({
   const current = selected === null ? null : items[selected] ?? null
   const recall = current && attempt?.id === current.id ? attempt : null
   const looking = recall?.result === "looking"
+  const pin = recall?.result === "found" ? recall.pin : current?.touch
   const zoom = focusTransform(looking ? null : current?.region ?? null)
   const contain = useMemo(() => (natural && box ? containRect(natural, box) : null), [natural, box])
   const positions = useMemo(
@@ -74,8 +76,11 @@ export function RevealPhoto({
     if (!width || !height) return
     const pin = { x: (event.clientX - left) / width, y: (event.clientY - top) / height }
     if (pin.x < 0 || pin.x > 1 || pin.y < 0 || pin.y > 1) return
-    if (tapWithinRegion(pin, current.region)) {
-      setAttempt({ id: current.id, result: "found" })
+    const hit = current.severity
+      ? tapHitsZone({ ...pin, photoAspect: width / height, ...((event.nativeEvent as PointerEvent).pointerType !== "touch" ? { precise: true as const } : {}) }, current.region)
+      : tapWithinRegion(pin, current.region)
+    if (hit) {
+      setAttempt({ id: current.id, result: "found", pin })
       controlRef.current?.focus({ preventScroll: true })
     } else {
       setAttempt({ id: current.id, result: "looking", pin })
@@ -166,19 +171,23 @@ export function RevealPhoto({
                       style={{
                         position: "absolute", ...pct(item.region),
                         borderRadius: 8 / zoom.scale,
-                        border: `${(current ? 3 : 2) / zoom.scale}px ${item.status === "missed" ? "dashed" : "solid"} ${line}`,
+                        border: `${(current ? 3 : 2) / zoom.scale}px ${item.status === "missed" || item.localized === false ? "dashed" : "solid"} ${line}`,
                         boxShadow: current ? "0 0 0 9999px rgba(12,31,28,.49)" : "0 0 0 1px #102c2a88",
                         pointerEvents: "none",
                       }}
                     />
                   )
                 })}
+                {current?.where && !looking && (
+                  <RevealPoints item={current} pin={pin} scale={zoom.scale} />
+                )}
               </div>
 
               {positions && (
                 <>
                   <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full">
                     {positions.map((p, i) => {
+                      if (items[i].localized === false) return null
                       const a = items[i].anchor
                       return (
                         <g key={items[i].id} style={{ filter: "drop-shadow(0 1px 1px #132d2c)" }}>
@@ -214,12 +223,14 @@ export function RevealPhoto({
           )}
         </div>
       </PhotoFrame>
-      {!positions && !looking && (
+      {current?.where && !looking && !failed && natural && contain && <RevealKey item={current} pin={pin} />}
+      {!positions && !looking && (!current || failed || !natural || !contain) && (
         <div className="mt-1 flex flex-wrap items-center justify-center gap-1">{markers}</div>
       )}
       {current && !failed && natural && contain && (
-        <div className="mt-1 flex flex-wrap justify-center gap-2">
-          <div role="status" className="self-center text-center text-sm font-black" style={{ color: C.night }}>
+        <div className="mt-1 flex flex-wrap items-center justify-center gap-1">
+          {!looking && markers}
+          <div role="status" className="self-center text-center text-sm font-black empty:hidden" style={{ color: C.night }}>
             {looking ? (
               <>
                 <RubyText text={`「${current.title}」は どこ？ しゃしんを タップ！`} />
@@ -235,7 +246,7 @@ export function RevealPhoto({
             type="button"
             ref={controlRef}
             onClick={() => setAttempt(looking ? null : { id: current.id, result: "looking" })}
-            className={`inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-sm font-black ${tokens.cls.focus}`}
+            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-sm font-black ${tokens.cls.focus}`}
             style={{ color: C.primaryStrong, background: C.primarySoft, border: "1px solid #a1cebd" }}
           >
             {looking ? <Eye aria-hidden="true" size={18} /> : <ScanSearch aria-hidden="true" size={18} />}

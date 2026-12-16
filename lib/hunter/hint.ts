@@ -6,7 +6,7 @@
 // =============================================
 
 import { nearestUnfound } from "@/lib/hunter/scoring"
-import type { HunterHazard } from "@/lib/hunter/types"
+import type { HunterHazard, HunterTap } from "@/lib/hunter/types"
 
 /**
  * ヒント発火のしきい値(missStreak: 連続した「よく見たはずれ」/ idleMs: 最後の発見からの経過)。
@@ -52,14 +52,14 @@ export function computeHintLevel(
  * - lastTap があればそれに最も近い未発見、無ければ未発見の先頭(rank 降順前提)。
  */
 export function selectHintTarget(
-  lastTap: { x: number; y: number } | null,
+  lastTap: HunterTap | null,
   hazards: readonly HunterHazard[],
   foundIds: ReadonlySet<string>,
 ): HunterHazard | null {
   const hasUnfound = hazards.some((h) => !foundIds.has(h.id))
   if (!hasUnfound) return null
   if (lastTap) {
-    // 近さは focus(無ければ当たり枠の中心)まで。nearestUnfound が anchorOf で測る。
+    // 判定と同じく、当たり枠のいちばん近い辺までの距離で選ぶ。
     const near = nearestUnfound(lastTap, hazards, foundIds)
     if (near.hazardId) return hazards.find((h) => h.id === near.hazardId) ?? null
   }

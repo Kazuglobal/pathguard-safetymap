@@ -35,3 +35,16 @@ describe("hunter replay — stored detections → hazards", () => {
     expect(hazards[0].id).toBe("sess-0")
   })
 })
+
+it("preserves a stored precise target in a mixed album, ignoring invalid focus and collapsed rows", () => {
+  const hitRegion = { x: 0.41, y: 0.53, w: 0.02, h: 0.04 }
+  const replay = detectionsToHazards([
+    { ...good, region: { ...good.region, hitRegion, focusPoint: { x: 0.99, y: 0.99 } } },
+    { ...good, region: { x: 1, y: 0.1, w: 0.00001, h: 0.21 } },
+    good,
+  ], "sim")
+  expect(replay).toHaveLength(2)
+  expect(replay[0].hitRegion).toEqual(hitRegion)
+  expect(replay[0].focusPoint?.x).toBeCloseTo(0.42)
+  expect(replay[0].focusPoint?.y).toBeCloseTo(0.55)
+})

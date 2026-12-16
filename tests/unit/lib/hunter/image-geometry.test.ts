@@ -87,3 +87,23 @@ describe("toContainerPct round-trip", () => {
     expect(back!.y).toBeCloseTo(rel.y, 5)
   })
 })
+
+describe("fractional viewport precision", () => {
+  it.each([
+    [4032, 1290, 286.75, 452.4],
+    [1320, 4012, 1256.6, 675.9],
+    [1242, 900, 376.7, 115.7],
+  ])("retains corners and arbitrary points: %i×%i in %f×%f", (w, h, width, height) => {
+    const box = { w: width, h: height }
+    const fit = containRect({ w, h }, box)
+    const rect = { left: 13.45, top: -42.25, width, height }
+    for (const point of [{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 0.312345, y: 0.782543 }]) {
+      const { leftPct, topPct } = toContainerPct(point, fit, box)
+      const result = toImageCoords(rect.left + leftPct * width / 100, rect.top + topPct * height / 100, rect, fit)
+      expect(result?.x).toBeCloseTo(point.x, 12)
+      expect(result?.y).toBeCloseTo(point.y, 12)
+    }
+    expect(toImageCoords(NaN, 1, rect, fit)).toBeNull()
+    expect(toImageCoords(1, Infinity, rect, fit)).toBeNull()
+  })
+})

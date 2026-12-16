@@ -1,5 +1,5 @@
 // =============================================
-// きけんハンター たんけん 採点ルール v2 (純粋ロジック)
+// きけんハンター たんけん 採点ルール v2/v3 (純粋ロジック)
 // 「適当に押しても正解」をなくすための採点。クライアントとサーバが同じ関数で数えるので、
 // 画面の結果とサーバの再採点は必ず一致する。
 //  - 虫めがね = 危険の数 + MAGNIFIER_EXTRA。はずれ(おしい含む)で 1 つ減り、0 で おしまい。
@@ -14,8 +14,8 @@ import { canAskReason } from "@/lib/hunter/reason-choices"
 import { comboMultiplier, judgeTap, scoreSession, SEVERITY_POINTS } from "@/lib/hunter/scoring"
 import type { HunterDiscovery, HunterHazard, HunterTap, HunterTapOutcome } from "@/lib/hunter/types"
 
-/** 採点ルールの版。正解鍵(answer-cache)にこの値があるときだけ v2 で数える。 */
-export const HUNTER_RULES_VERSION = 2
+/** 採点ルールの版。v3 は押した位置を優先。発行済み v2 鍵は従来の指先補正と重み順を維持。 */
+export const HUNTER_RULES_VERSION = 3
 /** 危険の数に足す、虫めがねのおまけ。 */
 export const MAGNIFIER_EXTRA = 3
 /** 場所だけ当たって理由がちがうときの達成度。 */
@@ -96,7 +96,7 @@ export function isRoundOpen(state: { misses: number; found: number }, total: num
 
 const IGNORED: HunterTapOutcome = { result: "miss", hazardId: null, points: 0, ignored: true }
 
-function applyHit(state: ReplayState, hazard: HunterHazard, tap: HunterTap): ReplayState {
+function applyHit(state: ReplayState, hazard: HunterHazard, tap: HunterTap, outcome: HunterTapOutcome): ReplayState {
   const combo = state.combo + 1
   const reasonCorrect = isReasonCorrect(hazard, tap)
   const location = Math.round(SEVERITY_POINTS[hazard.severity] * comboMultiplier(combo))
@@ -108,23 +108,23 @@ function applyHit(state: ReplayState, hazard: HunterHazard, tap: HunterTap): Rep
     comboMax: Math.max(state.comboMax, combo),
     outcomes: [
       ...state.outcomes,
-      { result: "hit", hazardId: hazard.id, points: location + reason, reasonCorrect },
+      { ...outcome, points: location + reason, reasonCorrect },
     ],
     discoveries: [...state.discoveries, { hazardId: hazard.id, understood: reasonCorrect }],
   }
 }
 
 /** タップ 1 回ぶん進める(新しい状態を返す)。 */
-function stepTap(state: ReplayState, tap: HunterTap, hazards: readonly HunterHazard[]): ReplayState {
+function stepTap(state: ReplayState, tap: HunterTap, hazards: readonly HunterHazard[], rules: 2 | 3): ReplayState {
   const total = hazards.length
   if (!isRoundOpen({ misses: state.misses, found: state.discoveries.length }, total)) {
     return { ...state, ignoredTaps: state.ignoredTaps + 1, outcomes: [...state.outcomes, IGNORED] }
   }
   const foundIds = new Set(state.discoveries.map((d) => d.hazardId))
-  const outcome = judgeTap(tap, hazards, foundIds)
+  const outcome = judgeTap(tap, hazards, foundIds, { legacy: rules === 2 })
   if (outcome.result === "hit" && outcome.hazardId) {
     const hazard = hazards.find((h) => h.id === outcome.hazardId) as HunterHazard
-    return applyHit(state, hazard, tap)
+    return applyHit(state, hazard, tap, outcome)
   }
   if (outcome.alreadyFound === true) {
     // 見つけ済みの枠: 虫めがねは減らさず、コンボもそのまま。
@@ -133,12 +133,13 @@ function stepTap(state: ReplayState, tap: HunterTap, hazards: readonly HunterHaz
   return { ...state, combo: 0, misses: state.misses + 1, outcomes: [...state.outcomes, outcome] }
 }
 
-/** taps を順に数える(採点ルール v2)。 */
+/** taps を順に数える。新しいプレイには最新ルールを使う。 */
 export function replayExplore(
   taps: readonly HunterTap[],
   hazards: readonly HunterHazard[],
+  rules: 2 | 3 = HUNTER_RULES_VERSION,
 ): ExploreReplayResult {
-  const final = taps.reduce((state, tap) => stepTap(state, tap, hazards), INITIAL_STATE)
+  const final = taps.reduce((state, tap) => stepTap(state, tap, hazards, rules), INITIAL_STATE)
   const matches = final.discoveries.length
   const understood = final.discoveries.filter((d) => d.understood).length
   return {
@@ -156,12 +157,12 @@ export function replayExplore(
 }
 
 export interface ExploreSessionScore extends ExploreReplayResult {
-  /** 実際に使ったルール(1=旧: 回数制限・理由なし / 2=v2)。 */
-  readonly rules: 1 | 2
+  /** 実際に使ったルール(1=旧: 回数制限・理由なし / 2=理由あり / 3=位置優先・理由あり)。 */
+  readonly rules: 1 | 2 | 3
 }
 
 /**
- * session ルート用の入口。rules=2 なら v2、それ以外は旧ルール(scoreSession)で数え、
+ * session ルート用の入口。rules=2,3 なら各版、それ以外は旧ルール(scoreSession)で数え、
  * 同じ形で返す(旧ルールは理由を問わないので understood=matches、虫めがねは無制限扱い)。
  */
 export function scoreExploreSession(
@@ -169,7 +170,7 @@ export function scoreExploreSession(
   hazards: readonly HunterHazard[],
   rules: number | undefined | null,
 ): ExploreSessionScore {
-  if (rules === HUNTER_RULES_VERSION) return { ...replayExplore(taps, hazards), rules: 2 }
+  if (rules === 2 || rules === HUNTER_RULES_VERSION) return { ...replayExplore(taps, hazards, rules), rules }
   const legacy = scoreSession(taps, hazards)
   const discoveries = legacy.outcomes.flatMap((o) =>
     o.result === "hit" && o.hazardId ? [{ hazardId: o.hazardId, understood: true }] : [],

@@ -15,9 +15,9 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 import { motion, useReducedMotion } from "framer-motion"
-import { Check, ScanSearch, Sparkles, X, ZoomIn } from "lucide-react"
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ScanSearch, Sparkles, X, ZoomIn } from "lucide-react"
 
-import type { HunterDirection, HunterHazard, HunterTapOutcome } from "@/lib/hunter/types"
+import type { HunterDirection, HunterHazard, HunterParentNote, HunterPoint, HunterTap, HunterTapOutcome } from "@/lib/hunter/types"
 import { anchorOf } from "@/lib/hunter/hit-zone"
 import { containRect, toContainerPct, toImageCoords, type Size } from "@/lib/hunter/image-geometry"
 import { computeHintLevel, selectHintTarget } from "@/lib/hunter/hint"
@@ -25,7 +25,7 @@ import { photoAspectRatio } from "@/lib/hunter/photo-aspect"
 
 import { ExploreHintOverlay } from "./explore-hint-overlay"
 import { ExploreTapFeedback, TapPulse, TEMPERATURE_LABEL, type FeedbackKind, type TapFeedback } from "./explore-tap-feedback"
-import { HitOutline } from "./hit-outline"
+import { HitKey, HitOutline } from "./hit-outline"
 import { ObservationLens } from "./observation-lens"
 import { Celebrate, PhotoFrame, StampSeal, tokens } from "./theme"
 import { useContainerBox } from "./use-container-box"
@@ -34,9 +34,10 @@ export interface ExploreCanvasProps {
   imageUrl: string
   hazards: readonly HunterHazard[]
   foundIds: readonly string[]
-  onTap: (tap: { x: number; y: number }) => void
+  parentNotes?: readonly HunterParentNote[]
+  onTap: (tap: HunterTap) => void
   /** 直近のタップ位置(画像内相対 0..1)。フィードバック/ヒントのアンカー。 */
-  lastTap?: { x: number; y: number } | null
+  lastTap?: HunterTap | null
   lastOutcome?: HunterTapOutcome | null
   /** 理由まで分かった危険(スタンプが「わかった」になる)。 */
   understoodIds?: readonly string[]
@@ -65,6 +66,7 @@ const defaultFoundLabel = (title: string, understood: boolean) =>
   `みつけた きをつけるところ: ${title}${understood ? "（りゆうも わかった）" : ""}`
 
 /** キーボードの照準を 1 回で動かす量(Shift で大きく)。 */
+const TAP_SLOP_PX = 8
 const CURSOR_STEP = 0.05
 const CURSOR_STEP_BIG = 0.15
 const ARROW_DELTA: Record<string, { dx: number; dy: number }> = {
@@ -111,7 +113,8 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
   const reduce = useReducedMotion()
   const containerRef = useRef<HTMLDivElement>(null)
   const imageRef = useRef<HTMLImageElement>(null)
-  const lensPointer = useRef<number | null>(null)
+  const pointer = useRef<{ id: number; x: number; y: number; point: HunterPoint; lens: boolean } | null>(null)
+  const skipClick = useRef(false)
   const [looking, setLooking] = useState(false)
   const box = useContainerBox(containerRef)
   const [imageFailed, setImageFailed] = useState(false)
@@ -132,10 +135,12 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
   const contain = useMemo(() => (natural && box ? containRect(natural, box) : null), [natural, box])
   const blocked = locked || paused || remaining === 0 || imageFailed || !contain
   const inspecting = looking && !blocked
-  const activeHazard = useMemo(
-    () => (activeHazardId ? hazards.find((h) => h.id === activeHazardId) ?? null : null),
-    [hazards, activeHazardId],
-  )
+  // 理由を選んだあとも次のタップまで、同じ写真上に2つの位置を残す。
+  const shownId = activeHazardId ?? (lastTap && lastOutcome?.result === "hit" ? lastOutcome.hazardId : null)
+  const activeHazard = shownId ? hazards.find((h) => h.id === shownId) ?? null : null
+  const localized = activeTone === "green" || Boolean(props.parentNotes?.some(
+    (note) => note.hazardId === shownId && note.localized === true,
+  ))
 
   /** 画像内相対座標 → 枠に対する % 位置。 */
   const place = useCallback(
@@ -193,22 +198,27 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
     if (inspecting) return "しゃしんを なぞって、しらべる ところを えらぼう。"
     if (!feedback) return ""
     if (feedback.kind === "hit") return ANNOUNCE.hit
+    if (feedback.kind === "near" && feedback.direction && lastOutcome?.deliberate) {
+      return `おしい！${DIRECTION_JP[feedback.direction]}のほうを みてね。`
+    }
     if (hintLevel >= 1 && feedback.temperature && (feedback.kind === "near" || feedback.kind === "miss")) {
       const dir = feedback.direction ? `、${DIRECTION_JP[feedback.direction]}のほう` : ""
       return `${TEMPERATURE_LABEL[feedback.temperature]}${dir}`
     }
     return ANNOUNCE[feedback.kind]
-  }, [feedback, hintLevel, locked, paused, inspecting])
+  }, [feedback, hintLevel, locked, paused, inspecting, lastOutcome])
 
   const pointAt = (clientX: number, clientY: number) => {
     const el = containerRef.current
-    if (!el || blocked || !contain) return null
-    return toImageCoords(clientX, clientY, el.getBoundingClientRect(), contain)
+    if (!el || blocked || !natural) return null
+    // 回転直後・アニメ中は ResizeObserver より先にタップが届く。現在の箱から再計算する。
+    const rect = el.getBoundingClientRect()
+    return toImageCoords(clientX, clientY, rect, containRect(natural, { w: rect.width, h: rect.height }))
   }
 
   // 拡大はヒントでも採点でもない。クリック・ドラッグ・キャンセルで虫めがねを減らさない。
   const toggleLens = () => {
-    lensPointer.current = null
+    pointer.current = null
     if (!inspecting) {
       if (blocked) return
       if (!keyboardMode) setCursor(lastTap ?? { x: 0.5, y: 0.5 })
@@ -217,13 +227,27 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
     setLooking(!inspecting)
     containerRef.current?.focus({ preventScroll: true })
   }
-  const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.pointerId === lensPointer.current) lensPointer.current = null
+  const submitPoint = (point: HunterPoint, precise: boolean) => {
+    if (!natural || blocked) return
+    onTap({
+      x: point.x, y: point.y, photoAspect: natural.w / natural.h,
+      ...(precise ? { precise: true } : {}),
+    })
+  }
+  const cancelPointer = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerId === pointer.current?.id) pointer.current = null
   }
   const checkAim = () => {
-    if (blocked || lensPointer.current !== null) return
+    if (blocked || pointer.current !== null) return
     if (inspecting) toggleLens()
-    onTap(cursor)
+    submitPoint(cursor, true)
+  }
+  const nudge = (dx: number, dy: number) => {
+    if (!contain || !inspecting || pointer.current) return
+    setCursor((c) => ({
+      x: Math.min(1, Math.max(0, c.x + dx / contain.drawW)),
+      y: Math.min(1, Math.max(0, c.y + dy / contain.drawH)),
+    }))
   }
 
   // キーボード: やじるしキーで照準を動かし、Enter/Space でその場所をしらべる
@@ -238,6 +262,10 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
     const delta = ARROW_DELTA[event.key]
     if (delta) {
       event.preventDefault()
+      if (inspecting && event.altKey) {
+        nudge(delta.dx, delta.dy)
+        return
+      }
       const step = event.shiftKey ? CURSOR_STEP_BIG : inspecting ? CURSOR_STEP / 3 : CURSOR_STEP
       setKeyboardMode(true)
       setCursor((c) => ({
@@ -258,7 +286,7 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
   const visibleFeedback = locked || inspecting ? null : feedback
   const isHit = visibleFeedback?.kind === "hit"
   // 答え待ちの危険はスタンプではなく、ふちどりで見せる
-  const stamped = hazards.filter((h) => foundSet.has(h.id) && h.id !== activeHazardId)
+  const stamped = hazards.filter((h) => foundSet.has(h.id) && h.id !== shownId)
 
   return (
     <div style={{ position: "relative", width: "100%" }}>
@@ -290,28 +318,52 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
           aria-describedby={describedById}
           aria-disabled={blocked || undefined}
           onClick={(event) => {
+            // PointerEvent がない環境・支援技術用。端末が合成した click は二重に数えない。
+            if (skipClick.current) {
+              skipClick.current = false
+              return
+            }
             if (inspecting || event.button !== 0) return
             const point = pointAt(event.clientX, event.clientY)
-            if (point) onTap(point)
+            if (point) submitPoint(point, true)
           }}
           onPointerDown={(event) => {
+            skipClick.current = true
+            pointer.current = null
             if (blocked || event.button !== 0 || !event.isPrimary) return
             setKeyboardMode(false)
-            if (!inspecting) return
             const point = pointAt(event.clientX, event.clientY)
             if (!point) return
-            event.currentTarget.setPointerCapture(event.pointerId)
-            lensPointer.current = event.pointerId
-            setCursor(point)
+            event.currentTarget.setPointerCapture?.(event.pointerId)
+            pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY, point, lens: inspecting }
+            if (inspecting) setCursor(point)
           }}
           onPointerMove={(event) => {
-            if (!inspecting || event.pointerId !== lensPointer.current) return
-            const point = pointAt(event.clientX, event.clientY)
-            if (point) setCursor(point)
+            const start = pointer.current
+            if (!start || event.pointerId !== start.id) return
+            if (start.lens && inspecting) {
+              const point = pointAt(event.clientX, event.clientY)
+              if (point) setCursor(point)
+            } else if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_SLOP_PX) {
+              pointer.current = null
+            }
           }}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
-          onLostPointerCapture={endDrag}
+          onPointerUp={(event) => {
+            const start = pointer.current
+            if (!start || start.id !== event.pointerId) return
+            pointer.current = null
+            const point = pointAt(event.clientX, event.clientY)
+            if (!point || start.lens !== inspecting || event.button !== 0) return
+            if (inspecting) {
+              // 最後の move と指が離れた位置が異なる端末でも、レンズの中心と採点を一致させる。
+              setCursor(point)
+            } else if (Math.hypot(event.clientX - start.x, event.clientY - start.y) <= TAP_SLOP_PX) {
+              // 指を離すときの揺れや、タッチ後に丸められた合成 click の座標ではなく押した瞬間。
+              submitPoint(start.point, event.pointerType !== "touch")
+            }
+          }}
+          onPointerCancel={cancelPointer}
+          onLostPointerCapture={cancelPointer}
           onContextMenu={(event) => { if (inspecting) event.preventDefault() }}
           onKeyDown={handleKeyDown}
           className={tokens.cls.focus}
@@ -351,7 +403,12 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
           )}
 
           <ExploreHintOverlay level={hintLevel} target={inspecting ? null : hintTarget} contain={contain} box={box} />
-          <HitOutline hazard={activeHazard} contain={contain} box={box} tone={activeTone} />
+          {!inspecting && activeHazard && !activeHazardId && foundSet.has(activeHazard.id) && (
+            <span className="sr-only" role="img" aria-label={foundLabel(activeHazard.type, understoodSet.has(activeHazard.id))} />
+          )}
+          {!inspecting && !locked && (
+            <HitOutline hazard={activeHazard} tap={lastTap} contain={contain} box={box} tone={activeTone} localized={localized} />
+          )}
 
           {/* 発見済みマーカー(スタンプ)は focus の上に押す。◎=りゆうも わかった / ○=ばしょを みつけた。
               位置合わせは外側の div、動きは内側の motion.div(framer の transform に中央寄せを上書きさせない) */}
@@ -390,6 +447,10 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
         </div>
       </PhotoFrame>
 
+      {!inspecting && !locked && lastTap && activeHazard && (
+        <HitKey localized={localized} tone={activeTone} assisted={lastOutcome?.matchKind === "assisted"} />
+      )}
+
       {/* 操作とヒントは写真の外へ。下端の側溝・足もとや、小さな手がかりを隠さない。 */}
       {!blocked ? (
         <div className="mt-2.5 flex min-h-[46px] items-center justify-between gap-2" style={{ color: C.night }}>
@@ -404,7 +465,7 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
               ここを しらべる
             </button>
           ) : visibleFeedback ? (
-            <ExploreTapFeedback feedback={visibleFeedback} showHint={hintLevel >= 1} />
+            <ExploreTapFeedback feedback={visibleFeedback} showHint={hintLevel >= 1 || (visibleFeedback.kind === "near" && lastOutcome?.deliberate === true)} />
           ) : (
             <span className="text-[14px] font-black leading-snug">
               {hintLevel === 3 ? "てんせんの なかを みてみよう" : hintLevel === 2 ? "ひかる ところに ちゅうもく！" : props.guideText ?? DEFAULT_GUIDE}
@@ -429,9 +490,19 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
         </div>
       ) : null}
       {inspecting ? (
-        <p className="mt-2 text-center text-sm font-bold" style={{ color: C.night }}>
-          しゃしんを なぞって えらぼう
-        </p>
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-1 text-sm font-bold" style={{ color: C.night }}>
+          <span>すこし ずらす</span>
+          {([["left", ArrowLeft, -1, 0], ["up", ArrowUp, 0, -1], ["down", ArrowDown, 0, 1], ["right", ArrowRight, 1, 0]] as const)
+            .map(([direction, Icon, dx, dy]) => (
+              <button
+                key={direction} type="button" aria-label={`${DIRECTION_JP[direction]}に すこし ずらす`}
+                onClick={() => nudge(dx, dy)}
+                className={`grid h-11 w-11 place-items-center rounded-xl border-2 bg-white active:translate-y-0.5 ${tokens.cls.focus}`}
+              >
+                <Icon size={20} aria-hidden="true" />
+              </button>
+            ))}
+        </div>
       ) : null}
     </div>
   )

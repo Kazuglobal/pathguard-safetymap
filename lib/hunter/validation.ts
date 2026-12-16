@@ -48,6 +48,8 @@ export const hunterHazardSchema = z.object({
 export const hunterTapSchema = z.object({
   x: z.number().gte(0).lte(1),
   y: z.number().gte(0).lte(1),
+  photoAspect: z.number().finite().positive().optional().catch(undefined),
+  precise: z.literal(true).optional().catch(undefined),
   // 「どうして あぶない？」で選んだ kind。不正な値はセッションごと 400 にせず、捨てるだけ。
   reason: z.enum(KID_DANGER_KINDS).optional().catch(undefined),
 })

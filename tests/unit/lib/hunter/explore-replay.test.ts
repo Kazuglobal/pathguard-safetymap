@@ -149,9 +149,22 @@ describe("discoveryAccuracy", () => {
 })
 
 describe("scoreExploreSession", () => {
+  it("retains v2 grading for old keys and agrees with the active round for v3", () => {
+    const off = { x: 0.232, y: 0.16, photoAspect: 0.75 }
+    const taps = [off, { ...onA, precise: true as const, reason: "blind_corner" as const }]
+    const current = scoreExploreSession(taps, HAZARDS, HUNTER_RULES_VERSION)
+    expect(current).toEqual({ ...replayExplore(taps, HAZARDS), rules: 3 })
+    expect(current.outcomes[0]).toMatchObject({ result: "near", points: 0, direction: "left" })
+    expect(current.outcomes[1]).toMatchObject({ result: "hit", matchKind: "direct", reasonCorrect: true })
+    const old = scoreExploreSession(taps, HAZARDS, 2)
+    expect(old.outcomes[0]).toMatchObject({ result: "hit", reasonCorrect: false })
+    expect(old.outcomes[1]).toMatchObject({ alreadyFound: true })
+    expect(old).toMatchObject({ misses: 0, understood: 0, rules: 2 })
+  })
+
   it("uses v2 only for rules 2", () => {
     const taps = [{ ...onA, reason: "blind_corner" as const }, nowhere, onB]
-    const v2 = scoreExploreSession(taps, HAZARDS, HUNTER_RULES_VERSION)
+    const v2 = scoreExploreSession(taps, HAZARDS, 2)
     expect(v2.rules).toBe(2)
     expect(v2.budget).toBe(6)
     expect(v2.understood).toBe(1)
