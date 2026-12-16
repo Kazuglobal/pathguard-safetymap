@@ -215,3 +215,107 @@ describe("ExploreCanvas — feedback and no auto-discovery", () => {
     expect(screen.getByRole("status")).toHaveTextContent("おしい")
   })
 })
+
+describe("ExploreCanvas — 3ばいレンズ", () => {
+  const label = "しゃしんの上を タップして、きけんを さがそう"
+  const lens = () => screen.getByRole("button", { name: /3ばい レンズ/ })
+
+  function drawSpy() {
+    const drawImage = vi.fn()
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      fillRect: vi.fn(),
+      drawImage,
+    } as unknown as CanvasRenderingContext2D)
+    return drawImage
+  }
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it("uses the already-rendered masked photo, never checks on zoom, drag, or exit", () => {
+    const draw = drawSpy()
+    const onTap = vi.fn()
+    render(<ExploreCanvas imageUrl="masked" hazards={[hazard("A")]} foundIds={[]} onTap={onTap} />)
+    loadImage(400, 300)
+    const surface = screen.getByLabelText(label)
+    fireEvent.click(lens())
+    expect(surface).toHaveFocus()
+    expect(draw.mock.calls[0][0]).toBe(screen.getByAltText("つうがくろの しゃしん"))
+    expect(document.querySelectorAll("img")).toHaveLength(1)
+    expect(lens()).toHaveAttribute("aria-pressed", "true")
+    fireEvent.click(surface, { clientX: 160, clientY: 120 })
+    fireEvent.keyDown(surface, { key: "ArrowRight" })
+    fireEvent.keyDown(surface, { key: "Escape" })
+    expect(lens()).toHaveAttribute("aria-pressed", "false")
+    expect(onTap).not.toHaveBeenCalled()
+    expect(screen.queryByText("ここを しらべる")).toBeNull()
+  })
+
+  it("keeps the chosen image point at the center of the lens and ignores portrait margins", () => {
+    const draw = drawSpy()
+    const onTap = vi.fn()
+    render(<ExploreCanvas imageUrl="masked" hazards={[hazard("A")]} foundIds={[]} onTap={onTap} />)
+    loadImage(300, 400)
+    const surface = screen.getByLabelText(label)
+    surface.setPointerCapture = vi.fn()
+    fireEvent.click(lens())
+    const pointer = { pointerId: 7, isPrimary: true, button: 0, pointerType: "touch" }
+    fireEvent.pointerDown(surface, { ...pointer, clientX: 110, clientY: 25 })
+    fireEvent.pointerMove(surface, { ...pointer, clientX: 177.5, clientY: 120 })
+    fireEvent.pointerMove(surface, { ...pointer, clientX: 35, clientY: 150 })
+    fireEvent.pointerUp(surface, { ...pointer, clientX: 35, clientY: 150 })
+    expect(onTap).not.toHaveBeenCalled()
+    const [, x, y, width, height] = draw.mock.calls[draw.mock.calls.length - 1]
+    expect(x + width / 2).toBeCloseTo(120, 6)
+    expect(y + height / 2).toBeCloseTo(160, 6)
+    fireEvent.click(screen.getByRole("button", { name: "ここを しらべる" }))
+    expect(onTap).toHaveBeenCalledExactlyOnceWith({ x: 0.4, y: 0.4 })
+    expect(lens()).toHaveAttribute("aria-pressed", "false")
+  })
+
+  it("does not spend a tap on right-click or cancellation, and can aim again", () => {
+    drawSpy()
+    const onTap = vi.fn()
+    render(<ExploreCanvas imageUrl="masked" hazards={[hazard("A")]} foundIds={[]} onTap={onTap} />)
+    loadImage(400, 300)
+    const surface = screen.getByLabelText(label)
+    surface.setPointerCapture = vi.fn()
+    fireEvent.click(surface, { button: 2, clientX: 200, clientY: 150 })
+    fireEvent.click(lens())
+    const pointer = { pointerId: 7, isPrimary: true, button: 0, pointerType: "touch" }
+    fireEvent.pointerDown(surface, { ...pointer, clientX: 110, clientY: 25 })
+    fireEvent.pointerCancel(surface, pointer)
+    fireEvent.pointerMove(surface, { ...pointer, clientX: 200, clientY: 200 })
+    expect(onTap).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "ここを しらべる" }))
+    expect(onTap).toHaveBeenCalledExactlyOnceWith({ x: 110 / 400, y: 25 / 300 })
+  })
+
+  it("allows precise keyboard aim and requires deliberate confirmation", () => {
+    drawSpy()
+    const onTap = vi.fn()
+    render(<ExploreCanvas imageUrl="masked" hazards={[hazard("A")]} foundIds={[]} onTap={onTap} />)
+    loadImage(400, 300)
+    const surface = screen.getByLabelText(label)
+    fireEvent.click(lens())
+    fireEvent.keyDown(surface, { key: "ArrowLeft" })
+    fireEvent.keyDown(surface, { key: "Enter", repeat: true })
+    expect(onTap).not.toHaveBeenCalled()
+    fireEvent.keyDown(surface, { key: "Enter" })
+    expect(onTap).toHaveBeenCalledExactlyOnceWith({ x: 0.5 - 0.05 / 3, y: 0.5 })
+  })
+
+  it("prevents accidental taps during a reason question or after the last discovery", () => {
+    const onTap = vi.fn()
+    const props = { imageUrl: "masked", hazards: [hazard("A")], onTap }
+    const { rerender } = render(<ExploreCanvas {...props} foundIds={[]} paused />)
+    loadImage(400, 300)
+    const surface = screen.getByLabelText(label)
+    fireEvent.click(surface, { clientX: 140, clientY: 108 })
+    fireEvent.keyDown(surface, { key: "Enter" })
+    rerender(<ExploreCanvas {...props} foundIds={["A"]} />)
+    fireEvent.click(surface, { clientX: 140, clientY: 108 })
+    fireEvent.keyDown(surface, { key: "Enter" })
+    expect(screen.queryByRole("button", { name: "3ばい レンズ" })).toBeNull()
+    expect(onTap).not.toHaveBeenCalled()
+  })
+})
