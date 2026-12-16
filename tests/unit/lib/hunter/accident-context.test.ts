@@ -341,6 +341,7 @@ describe("childRiskHint", () => {
 
   it("escalates wording with risk score without asserting safety", () => {
     expect(childRiskHint(60)).toContain("止まって");
+    expect(childRiskHint(60)).not.toContain("車が おおい");
     expect(childRiskHint(0)).not.toContain("止まって");
   });
 });
@@ -392,5 +393,46 @@ describe("buildAccidentPromptContext with hotspots", () => {
       }),
     );
     expect(context).toContain("半径300m以内に事故多発地点が1か所（最大: 半径30m以内で12件・主に車両相互・85m先）。");
+  });
+});
+
+describe("street coverage from D1", () => {
+  const scope = { latitude: 0, longitude: 0, radius_meters: 300, years: 5, min_year: 2021, max_year: 2025 };
+  const expected = { radiusMeters: 300, minYear: 2021, maxYear: 2025 };
+
+  it("only forwards radius and year span; verified zero is not an outage", () => {
+    const summary = buildAccidentSummary(makeStats({ search_params: scope }));
+    expect(summary.coverage).toEqual(expected);
+    expect(summary.hasData).toBe(false);
+    expect(summary.kidMessage).toContain("事故の 記録は なかった");
+    expect(summary.kidMessage).toContain("安全とは かぎらない");
+    expect(buildAccidentSummary(null).coverage).toBeUndefined();
+    expect(buildAccidentSummary(null).kidMessage).toContain("たしかめられなかった");
+    expect(JSON.stringify(summary)).not.toMatch(/latitude|longitude|search_params|accident_records/);
+  });
+
+  it("never fills in a missing year or uses incomplete totals", () => {
+    for (const patch of [
+      { search_params: { ...scope, min_year: undefined } },
+      { search_params: { ...scope, years: 2 } },
+      { total_accidents: 1 },
+      { by_year: { 2019: 1 }, total_accidents: 1 },
+      { total_accidents: 0, total_fatalities: 1 },
+    ]) {
+      expect(buildAccidentSummary(makeStats({ search_params: scope, ...patch })).coverage).toBeUndefined();
+    }
+  });
+
+  it("recognizes pedal bikes, not mopeds; omits false child statistics from AI context", () => {
+    const base = makeStats({
+      search_params: scope, by_year: { "2023": 1 }, total_accidents: 1,
+      child_data_available: false, by_party_type: { "二輪車－一般原付自転車": 1 },
+    });
+    const first = buildAccidentSummary(base);
+    expect(first.coverage).toEqual(expected);
+    expect(first.bicycleReported).toBeUndefined();
+    expect(first.childDataAvailable).toBe(false);
+    expect(buildAccidentPromptContext(base)).not.toContain("子ども関与");
+    expect(buildAccidentSummary({ ...base, by_party_type: { "軽車両－駆動補助機付自転車": 1 } }).bicycleReported).toBe(true);
   });
 });

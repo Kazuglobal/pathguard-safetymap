@@ -60,6 +60,9 @@ vi.mock("@/lib/hunter/audit", () => ({
 }))
 
 import { getActor } from "@/lib/auth/actor"
+import { fetchNearbyAccidentStats } from "@/lib/traffic-accident/server"
+import type { AccidentStats } from "@/lib/traffic-accident-data"
+import { buildStreetScenes, streetEvidence } from "@/lib/hunter/street-scenes"
 import { getHunterPhoto } from "@/lib/db/repos/hunter.repo"
 import { applyMissionProgress, recordSafetyQuestAttemptAndAward } from "@/lib/db/repos/gamification.repo"
 import { analyzeHunterImage } from "@/lib/hunter/hunter-ai"
@@ -191,6 +194,49 @@ describe("/api/hunter/analyze", () => {
     expect(body.accident.hasData).toBe(false)
     // 画像は保存しない: レスポンスに画像が含まれない
     expect(JSON.stringify(body)).not.toContain("base64")
+  })
+
+  const nearby = {
+    search_params: { ...validBody.pin, min_year: 2021, max_year: 2025, radius_meters: 300, years: 5 },
+    by_year: { 2023: 1 }, by_accident_type: { 人対車両: 1 }, by_party_type: { "軽車両－自転車": 1 },
+    time_analysis: { peak_hour: null }, nearest_accidents: [], child_data_available: false,
+    total_accidents: 1, child_involved: 0, pedestrian_involved: 1, fatal_accidents: 0,
+    total_fatalities: 0, total_injuries: 1, risk_score: 15,
+  } as AccidentStats
+
+  it("uses the selected pin once, passes aggregate context only, and makes a playable photo example", async () => {
+    vi.mocked(fetchNearbyAccidentStats).mockResolvedValueOnce(nearby)
+    vi.mocked(analyzeHunterImage).mockResolvedValueOnce(exploreResult([detectedHazard]) as any)
+    const { POST } = await import("@/app/api/hunter/analyze/route")
+    const res = await POST(makeJsonRequest("http://localhost/api/hunter/analyze", validBody))
+    const body = await res.json()
+    expect(res.status).toBe(200)
+    expect(fetchNearbyAccidentStats).toHaveBeenCalledTimes(1)
+    expect(fetchNearbyAccidentStats).toHaveBeenCalledWith(validBody.pin)
+    expect(streetEvidence(body.accident)).toMatchObject({ status: "records", title: "半径300m・2021〜2025年・1件" })
+    const options = vi.mocked(analyzeHunterImage).mock.calls[0][1]
+    expect(options.accidentContext).toContain("人対車両")
+    expect(JSON.stringify([body.accident, options])).not.toMatch(/latitude|longitude|nearest_accidents|search_params|子ども関与/)
+    expect(buildStreetScenes(body.hazards, body.accident)[0].priorityReason).toContain("自転車の関与")
+    expect(uploadMaskedPhoto).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { ...nearby, search_params: { ...nearby.search_params, latitude: validBody.pin.latitude + 0.1 } },
+    { ...nearby, search_params: { ...nearby.search_params, max_year: undefined } },
+    { ...nearby, by_year: {} },
+  ])("does not use a mismatched pin, missing scope or partial stats, even in the AI prompt", async stats => {
+    vi.mocked(fetchNearbyAccidentStats).mockResolvedValueOnce(stats)
+    vi.mocked(analyzeHunterImage).mockResolvedValueOnce(exploreResult([detectedHazard]) as any)
+    const { POST } = await import("@/app/api/hunter/analyze/route")
+    const res = await POST(makeJsonRequest("http://localhost/api/hunter/analyze", validBody))
+    const body = await res.json()
+    expect(res.status).toBe(200)
+    expect(streetEvidence(body.accident).status).toBe("unknown")
+    const options = vi.mocked(analyzeHunterImage).mock.calls[0][1]
+    expect(options.accidentContext).toBe("")
+    expect(options.accidentSummary.hasData).toBe(false)
+    expect(buildStreetScenes(body.hazards, body.accident)[0].priorityReason).toBeNull()
   })
 
   it("logs every AI call with its real tokens so the admin cost page sees the hunter (Claude and Gemini)", async () => {

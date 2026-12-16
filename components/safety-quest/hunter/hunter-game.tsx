@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import Image from "next/image"
 import dynamic from "next/dynamic"
@@ -15,6 +15,7 @@ import {
   Eye,
   Home,
   Images,
+  Layers,
   Lightbulb,
   Lock,
   Map as MapIcon,
@@ -28,6 +29,7 @@ import { mutate } from "swr"
 import { pickDailyMission, type HunterDailyMode } from "@/lib/hunter/daily-mission"
 import { loadLastPin, saveLastPin } from "@/lib/hunter/last-pin"
 import { HUNTER_RULES_VERSION } from "@/lib/hunter/explore-replay"
+import { buildStreetScenes } from "@/lib/hunter/street-scenes"
 import { buildRevealItems } from "@/lib/hunter/reveal"
 import {
   classifySessionFailure,
@@ -80,6 +82,7 @@ type Screen =
   | "explore"
   | "quiz"
   | "safe"
+  | "street"
   | "reveal"
   | "result"
   | "records"
@@ -108,6 +111,9 @@ const ANALYZE_TIMEOUT_MS = 95_000
 
 const C = tokens.color
 
+// 模擬空間と音源はこのモードを選んだときだけ読み込む。地図・AIを再度呼び出さない。
+const StreetExperience = lazy(() => import("./street/street-experience"))
+
 // These screens embed Mapbox and are only reachable after an explicit user
 // action. Keeping them client-only avoids shipping Mapbox in the Worker.
 const DangerMapScreen = dynamic(
@@ -132,6 +138,7 @@ const SCREEN_DEPTH: Record<Screen, number> = {
   explore: 7,
   quiz: 7,
   safe: 7,
+  street: 7,
   reveal: 8,
   result: 9,
 }
@@ -180,6 +187,10 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
   const resetRound = round.reset
   const foundIds = round.summary.foundIds
   const quizItems = quiz
+  const streetScenes = useMemo(
+    () => analysisMode === "guide" ? [] : buildStreetScenes(hazards, accident),
+    [analysisMode, hazards, accident],
+  )
 
   useEffect(() => {
     setShowOnboarding(!hasSeenOnboarding())
@@ -278,8 +289,9 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
         setQuiz(body.quiz ?? [])
         setSafePoints(body.safePoints ?? [])
         setSessionId(body.sessionId ?? null)
-        setAnalysisMode(body.mode === "guide" ? "guide" : "explore")
-        setNoHazardFollow(body.noHazardFollow ?? null)
+        setAnalysisMode(body.mode === "guide" || body.usedFallback || !body.hazards?.length ? "guide" : "explore")
+        // 0件は「危険が少ない」根拠にならない。確認できなかったことだけ伝える。
+        setNoHazardFollow(body.fallbackReason === "empty" ? null : body.noHazardFollow ?? null)
         setParentNotes(Array.isArray(body.parentNotes) ? body.parentNotes : [])
         const photoId = typeof body.photoId === "string" && !body.savedError ? body.photoId : null
         setSavedPhotoId(photoId)
@@ -510,6 +522,8 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
       <ModeSelectScreen
         accident={accident}
         canQuiz={quizItems.length > 0}
+        streetCount={streetScenes.length}
+        onStreet={() => navigate("street")}
         analysisMode={analysisMode}
         noHazardFollow={noHazardFollow}
         safeCount={safePoints.length}
@@ -525,6 +539,20 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
         }}
         onSafeHunt={() => navigate("safe")}
       />
+    )
+  } else if (screen === "street" && maskedUrl && streetScenes.length) {
+    title = "もしも たいけん"
+    onBack = () => navigate("mode")
+    content = (
+      <Suspense fallback={<p role="status" className="p-6 text-center font-bold">れんしゅうの みちを よみこんでいるよ</p>}>
+        <StreetExperience
+          imageUrl={maskedUrl}
+          scenes={streetScenes}
+          candidateCount={hazards.length}
+          accident={accident}
+          onDone={onBack}
+        />
+      </Suspense>
     )
   } else if (screen === "quiz" && maskedUrl) {
     title = "クイズモード"
@@ -614,7 +642,7 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
     )
   } else if (screen === "result" && result) {
     title = mode === "quiz" ? "クイズの けっか" : "たんけんの けっか"
-    const canOtherModes = quizItems.length > 0 || safePoints.length > 0
+    const canOtherModes = quizItems.length > 0 || safePoints.length > 0 || streetScenes.length > 0
     content = (
       <div className="flex-1 overflow-y-auto px-4 pb-6 pt-2">
         <ResultCard
@@ -1056,7 +1084,7 @@ function ConsentScreen({
               <Lock className="h-5 w-5" />
             </span>
             <p className="text-[14.5px] font-bold leading-relaxed" style={{ color: C.ink }}>
-              この しゃしんと、えらんだ ばしょを おくるよ。AIと いっしょに きけんを さがすよ。おうちの
+              この しゃしんと、えらんだ ばしょを おくるよ。AIと しゃしんを しらべて、ちかくの じこの きろくも たしかめるよ。おうちの
               <R k="人" y="ひと" />と かくにんしてから すすんでね。
             </p>
           </div>
@@ -1239,17 +1267,17 @@ function ModeCard({
   desc: string
   eyebrow?: string
   onClick: () => void
-  tone: "green" | "sun" | "accent"
+  tone: "green" | "sun" | "accent" | "night"
 }) {
   // 白文字の説明文が読めるよう、緑/オレンジは濃いめの面にする(コントラスト確保)
-  const bg = tone === "green" ? C.primaryStrong : tone === "sun" ? C.sun : C.accentStrong
+  const bg = tone === "night" ? C.night : tone === "green" ? C.primaryStrong : tone === "sun" ? C.sun : C.accentStrong
   const fg = tone === "sun" ? C.ink : "#FFFFFF"
   const press =
     tone === "green"
       ? "0 4px 0 #075C3F"
       : tone === "sun"
         ? tokens.shadow.pressSun
-        : "0 4px 0 #A44E06"
+        : tone === "night" ? "0 4px 0 #112C26" : "0 4px 0 #A44E06"
   return (
     <button
       type="button"
@@ -1281,6 +1309,8 @@ function ModeCard({
 function ModeSelectScreen({
   accident,
   canQuiz,
+  streetCount,
+  onStreet,
   analysisMode,
   noHazardFollow,
   safeCount,
@@ -1291,6 +1321,8 @@ function ModeSelectScreen({
 }: {
   accident: HunterAccidentSummary | null
   canQuiz: boolean
+  streetCount: number
+  onStreet: () => void
   analysisMode: HunterAnalysisMode
   noHazardFollow: string | null
   safeCount: number
@@ -1323,7 +1355,7 @@ function ModeSelectScreen({
       mode: "quiz",
       icon: <Lightbulb className="h-6 w-6" strokeWidth={2.6} />,
       title: "クイズモード",
-      desc: "あんぜんな あるきかたを クイズで まなぶ",
+      desc: isGuide ? "しゃしんとは べつの もんだいで れんしゅう" : "あんぜんな あるきかたを クイズで まなぶ",
       onClick: onQuiz,
       tone: "sun",
     })
@@ -1350,7 +1382,7 @@ function ModeSelectScreen({
     <div className="mx-auto flex w-full max-w-md min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pb-6 pt-2">
       <SpeechBubble mood={isGuide ? "happy" : "cheer"}>
         {isGuide
-          ? "この しゃしんでは あぶないところは 見つからなかったよ。クイズや あんぜんさがしで れんしゅうしよう！"
+          ? "しゃしんでは きけんを たしかめられなかったよ。見えていない きけんも あるよ。"
           : dailyMission
             ? `きょうの 3分ミッションは「${dailyMission.title}」。${dailyMission.detail}`
             : "じゅんび かんりょう！ どの あそびかたに する？"}
@@ -1373,7 +1405,7 @@ function ModeSelectScreen({
             {saveNotice === "ok"
               ? "きろくに のこしたよ！あとで 危険マップで 見られるよ"
               : saveNotice === "skipped"
-                ? "こんかいは あぶないところが なかったので、きろくには のこさなかったよ"
+                ? "しゃしんで きけんを たしかめられず、きろくには のこさなかったよ"
                 : "きろくの ほぞんに しっぱいしたよ(あそびは そのまま できるよ)"}
           </motion.p>
         )}
@@ -1390,6 +1422,20 @@ function ModeSelectScreen({
             </span>
           </p>
         </PaperPanel>
+      ) : null}
+
+      {streetCount > 0 ? (
+        <ModeCard
+          icon={<Layers className="h-6 w-6" strokeWidth={2.5} />}
+          title="もしも たいけん"
+          desc={`しゃしんを ヒントに つくった みちで れんしゅう・${streetCount}ばめん`}
+          tone="night"
+          onClick={onStreet}
+        />
+      ) : !isGuide ? (
+        <p className="text-sm font-bold" style={{ color: C.inkSoft }}>
+          この しゃしんでは、もしもの ばめんを つくれなかったよ。しゃしんを よく 見て さがしてね。
+        </p>
       ) : null}
 
       {accident && <CareCard accident={accident} />}

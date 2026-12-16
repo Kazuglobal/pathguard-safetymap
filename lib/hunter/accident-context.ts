@@ -6,7 +6,9 @@
 
 // 重要: traffic-accident-data は "use client" のため、runtime値はimportせず型のみimportする。
 import type { AccidentStats } from "@/lib/traffic-accident-data";
-import type { HunterAccidentSummary } from "@/lib/hunter/types";
+import type { HunterAccidentCoverage, HunterAccidentSummary, HunterPin } from "@/lib/hunter/types";
+import { accidentStatsIntegrityError, assertAccidentStatsResponse } from "@/lib/traffic-accident/stats-integrity";
+import { ACCIDENT_DATA_MAX_YEAR, ACCIDENT_DATA_MIN_YEAR, ACCIDENT_IMAGE_CONTEXT_PARAMS } from "@/lib/accident-stats-year-window";
 import { hotspotPromptLine } from "@/lib/traffic-accident/hotspot-presentation";
 
 /** リスクレベルの表示メタ情報 (本モジュール内で自前定義)。 */
@@ -95,10 +97,10 @@ export function kidAccidentLabel(raw: string | null | undefined): string {
  */
 export function childRiskHint(riskScore: number): string {
   if (riskScore >= 50) {
-    return "ここは 車が おおいみたい。止まって 左右を 見る れんしゅうを しよう。";
+    return "道を わたる まえに、止まって 左右を 見る れんしゅうを しよう。";
   }
   if (riskScore >= 30) {
-    return "ここは すこし 気をつける ばしょだよ。まわりを よく 見よう。";
+    return "道の かげに 気をつけて、まわりを よく 見よう。";
   }
   return "ゆっくり あるいて、まわりを よく 見て あんぜんに いこう。";
 }
@@ -115,7 +117,7 @@ const EMPTY_SUMMARY: HunterAccidentSummary = {
   topAccidentType: null,
   topAccidentTypes: [],
   peakTimeSlot: null,
-  kidMessage: "このあたりの きろくは 少ないよ。でも ゆだんは きんもつ！",
+  kidMessage: "このあたりの 記録を たしかめられなかったよ。ゆだんせず、まわりを よく 見よう。",
 };
 
 function hasAccidentData(stats: AccidentStats | null): stats is AccidentStats {
@@ -130,7 +132,38 @@ function buildKidMessage(
   if (childInvolved > 0) {
     return `このあたりでは、子どもが かかわる 事故が ${childInvolved}けん あったよ。${riskLabel}だから 気をつけて 練習しよう！`;
   }
-  return `このあたりは ${riskLabel}な ばしょだよ。まわりを よく見て あんぜんに 歩こう！`;
+  return "ここを 歩く ときは、まわりを よく 見て、気をつけよう！";
+}
+
+/**
+ * D1 が返した実際の集計範囲だけを渡す。現在年やアプリの既定値での補完はしない。
+ * 明細の上限と集計の上限は別。年別合計と全件数の一致も確認する。
+ */
+function verifiedCoverage(stats: AccidentStats | null, expectedPin?: HunterPin): HunterAccidentCoverage | undefined {
+  if (!stats) return;
+  if (expectedPin) {
+    try {
+      assertAccidentStatsResponse(stats, { ...expectedPin, ...ACCIDENT_IMAGE_CONTEXT_PARAMS });
+    } catch {
+      return;
+    }
+  } else if (accidentStatsIntegrityError(stats)) return;
+  const { min_year: minYear, max_year: maxYear, radius_meters: radiusMeters, years } = stats.search_params;
+  if (
+    minYear == null || maxYear == null ||
+    !Number.isSafeInteger(minYear) || !Number.isSafeInteger(maxYear) ||
+    minYear < ACCIDENT_DATA_MIN_YEAR || maxYear > ACCIDENT_DATA_MAX_YEAR ||
+    maxYear - minYear + 1 !== years || !stats.by_year ||
+    !stats.by_accident_type || !stats.time_analysis
+  ) return;
+  let total = 0;
+  for (const [year, count] of Object.entries(stats.by_year)) {
+    if (!/^\d{4}$/.test(year) || +year < minYear || +year > maxYear ||
+        !Number.isSafeInteger(count) || count < 0) return;
+    total += count;
+  }
+  if (total !== stats.total_accidents) return;
+  return { radiusMeters, minYear, maxYear };
 }
 
 /**
@@ -139,9 +172,18 @@ function buildKidMessage(
  */
 export function buildAccidentSummary(
   stats: AccidentStats | null,
+  expectedPin?: HunterPin,
 ): HunterAccidentSummary {
-  if (!hasAccidentData(stats)) {
+  const coverage = verifiedCoverage(stats, expectedPin);
+  // 認証済みの解析経路は必ずピンを渡す。範囲違い・不完全な統計は AI にも使わせない。
+  if (expectedPin && !coverage) {
     return EMPTY_SUMMARY;
+  }
+  if (!hasAccidentData(stats)) {
+    return coverage ? {
+      ...EMPTY_SUMMARY, coverage,
+      kidMessage: "このはんいに 事故の 記録は なかったよ。でも 安全とは かぎらないよ。",
+    } : EMPTY_SUMMARY;
   }
 
   const riskScore = stats.risk_score;
@@ -149,10 +191,16 @@ export function buildAccidentSummary(
   const sortedTypes = sortAccidentTypesByCount(stats.by_accident_type);
   const topAccidentType = sortedTypes.length > 0 ? sortedTypes[0] : null;
   const peakTimeSlot = resolvePeakTimeSlot(stats.time_analysis.peak_hour);
-  const childInvolved = stats.child_involved;
+  const childInvolved = stats.child_data_available === false ? 0 : stats.child_involved;
+  // 原付自転車を自転車と取り違えない。上位の内訳にない場合は推測しない。
+  const bicycleReported = coverage && ["軽車両－自転車", "軽車両－駆動補助機付自転車"]
+    .some((label) => Number.isSafeInteger(stats.by_party_type?.[label]) && stats.by_party_type[label] > 0);
 
   return {
     hasData: true,
+    ...(coverage ? { coverage } : {}),
+    ...(bicycleReported ? { bicycleReported: true } : {}),
+    ...(stats.child_data_available === false ? { childDataAvailable: false } : {}),
     riskScore,
     riskLevel: riskMeta.level,
     riskLabel: riskMeta.label,
@@ -179,9 +227,8 @@ export function buildAccidentPromptContext(stats: AccidentStats | null): string 
   const peakTimeSlot = resolvePeakTimeSlot(stats.time_analysis.peak_hour);
 
   const lines: string[] = ["【この地点の過去の事故傾向】"];
-  lines.push(
-    `この付近では過去に事故が${stats.total_accidents}件（うち子ども関与${stats.child_involved}件）記録されています。`,
-  );
+  const children = stats.child_data_available === false ? "" : `（うち子ども関与${stats.child_involved}件）`;
+  lines.push(`この付近では過去に事故が${stats.total_accidents}件${children}記録されています。`);
   if (topTypes.length > 0) {
     lines.push(`多い事故タイプ: ${topTypes.join("、")}。`);
   }
