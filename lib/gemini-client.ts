@@ -1,8 +1,11 @@
+import { createProviderGuard } from "./provider-guard"
 import { aiBinding } from "./ai-binding"
 import { getSanitizedGeminiApiKey } from "./gemini-util"
 
 type Operation = "generateContent" | "predict"
 type Payload = Pick<RequestInit, "body" | "signal">
+
+const guardedRequest = createProviderGuard('gemini', 16)
 
 // Only Google publisher model calls can use the GCP binding. Never pass a
 // model-provided URL (including a file URI) to this privileged fetcher.
@@ -27,7 +30,7 @@ export function geminiClient() {
     // Workers supports manual on our compatibility date. Callers reject
     // non-2xx responses and must never forward credentials to a redirect.
     const init: RequestInit = { method: "POST", headers, body, signal, redirect: "manual" }
-    return binding ? binding.fetch(url, init) : fetch(url, init)
+    return guardedRequest(() => binding ? binding.fetch(url, init) : fetch(url, init))
   }
 
   return { request, downloadKey }

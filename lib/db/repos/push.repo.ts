@@ -33,7 +33,7 @@ export function isDangerReportNotificationReady(report: {
   ) && (report.aiModerationStatus === 'approved' || Boolean(report.humanApprovedAt))
 }
 
-function dangerReportNotificationReadyPredicate() {
+export function dangerReportNotificationReadyPredicate() {
   return and(
     inArray(dangerReports.status, [...DANGER_REPORT_NOTIFICATION_STATUSES]),
     or(eq(dangerReports.aiModerationStatus, 'approved'), isNotNull(dangerReports.humanApprovedAt)),
@@ -41,7 +41,14 @@ function dangerReportNotificationReadyPredicate() {
 }
 
 /** 承認された時刻(人の承認 → AI の審査 → 作成の順に使う)。通知の取りこぼしを拾う範囲に使う */
-const dangerReportApprovedAt = sql<string>`coalesce(${dangerReports.humanApprovedAt}, ${dangerReports.aiModerationCheckedAt}, ${dangerReports.createdAt})`
+export const dangerReportApprovedAt = sql<string>`coalesce(${dangerReports.humanApprovedAt}, ${dangerReports.aiModerationCheckedAt}, ${dangerReports.createdAt})`
+
+// Recovery is restricted to timestamped claims. Never reclaim completed ISO timestamps.
+function availablePushClaim() {
+  return or(isNull(dangerReports.pushNotifiedAt), sql`
+    ${dangerReports.pushNotifiedAt} GLOB 'claim:[0-9]*:*'
+    AND substr(${dangerReports.pushNotifiedAt}, 7, 13) < ${String(Date.now() - 30 * 60_000)}`)
+}
 
 export interface LocalAlertWriteInput {
   prefecture: string
@@ -159,7 +166,7 @@ export function createPushRepo(db: AppDb) {
     async listPendingReportIds(actor: Actor, since: string) {
       if (actor.kind !== 'service') throw new Error('Service actor is required')
       return db.select({ id: dangerReports.id }).from(dangerReports).where(and(
-        gte(dangerReportApprovedAt, since), isNull(dangerReports.pushNotifiedAt),
+        gte(dangerReportApprovedAt, since), availablePushClaim(),
         dangerReportNotificationReadyPredicate(),
       )).orderBy(asc(dangerReports.createdAt)).limit(500)
     },
@@ -176,13 +183,16 @@ export function createPushRepo(db: AppDb) {
         longitude: dangerReports.longitude, pushNotifiedAt: dangerReports.pushNotifiedAt,
       }).from(dangerReports).where(and(...predicates)).limit(1)
       if (!existing) return { status: 'not_found' as const }
-      if (existing.pushNotifiedAt) return { status: 'already_claimed' as const }
+      const lease = existing.pushNotifiedAt?.match(/^claim:(\d{13}):/)
+      if (existing.pushNotifiedAt && (!lease || Number(lease[1]) >= Date.now() - 30 * 60_000)) {
+        return { status: 'already_claimed' as const }
+      }
       if (!isDangerReportNotificationReady(existing)) return { status: 'not_ready' as const }
-      const claimedAt = `claim:${crypto.randomUUID()}`
+      const claimedAt = `claim:${Date.now()}:${crypto.randomUUID()}`
       const [claimed] = await db.update(dangerReports).set({ pushNotifiedAt: claimedAt })
         .where(and(
           ...predicates,
-          isNull(dangerReports.pushNotifiedAt),
+          availablePushClaim(),
           dangerReportNotificationReadyPredicate(),
         )).returning({
           id: dangerReports.id, dangerType: dangerReports.dangerType,
@@ -221,18 +231,23 @@ export function createPushRepo(db: AppDb) {
       return Boolean(completed)
     },
 
-    async listRoutesWithGeometry(actor: Actor) {
+    async listRoutesWithGeometry(actor: Actor, point: { latitude: number; longitude: number }, after = '') {
       if (actor.kind !== 'service') throw new Error('Service actor is required')
-      const rows: Array<Pick<typeof userRoutes.$inferSelect, 'id' | 'userId' | 'name' | 'routeGeometry'>> = []
-      const pageSize = 1_000
-      for (let offset = 0; ; offset += pageSize) {
-        const page = await db.select({
-          id: userRoutes.id, userId: userRoutes.userId, name: userRoutes.name,
-          routeGeometry: userRoutes.routeGeometry,
-        }).from(userRoutes).limit(pageSize).offset(offset)
-        rows.push(...page)
-        if (page.length < pageSize) return rows
-      }
+      // Conservative envelope for 300 m. Retain long and date-line routes for exact Turf checks.
+      const lat = point.latitude
+      const lng = point.longitude
+      const dx = 0.005 / Math.max(0.00001, Math.cos(Math.min(90, Math.abs(lat) + 0.005) * Math.PI / 180))
+      const candidates = sql`SELECT route_id FROM notification_bounds
+        WHERE route_id > ${after} AND north - south <= 1 AND east - west <= 1
+          AND south BETWEEN ${lat - 1.005} AND ${lat + 0.005} AND north >= ${lat - 0.005}
+          AND (west <= ${lng + dx} AND east >= ${lng - dx}
+            OR west <= ${lng + dx - 360} OR east >= ${lng - dx + 360})
+        UNION ALL SELECT route_id FROM notification_bounds
+          WHERE route_id > ${after} AND (north - south > 1 OR east - west > 1)
+        ORDER BY route_id LIMIT 250`
+      return db.select({
+        id: userRoutes.id, userId: userRoutes.userId, routeGeometry: userRoutes.routeGeometry,
+      }).from(userRoutes).where(sql`${userRoutes.id} IN (${candidates})`).orderBy(asc(userRoutes.id))
     },
 
     /**
@@ -353,7 +368,9 @@ export function claimDangerReport(actor: Actor, reportId: string, userId?: strin
 export function releaseDangerReportClaim(actor: Actor, reportId: string, claimedAt: string) { return createPushRepo(getDb()).releaseReportClaim(actor, reportId, claimedAt) }
 export function confirmDangerReportClaim(actor: Actor, reportId: string, claimedAt: string) { return createPushRepo(getDb()).confirmReportClaim(actor, reportId, claimedAt) }
 export function completeDangerReportClaim(actor: Actor, reportId: string, claimedAt: string) { return createPushRepo(getDb()).completeReportClaim(actor, reportId, claimedAt) }
-export function listNotificationRoutes(actor: Actor) { return createPushRepo(getDb()).listRoutesWithGeometry(actor) }
+export function listNotificationRoutes(actor: Actor, point: { latitude: number; longitude: number }, after?: string) {
+  return createPushRepo(getDb()).listRoutesWithGeometry(actor, point, after)
+}
 export function listDistrictBoundariesAround(actor: Actor, report: { longitude: number; latitude: number; prefecture: string | null }) {
   return createPushRepo(getDb()).listDistrictBoundariesAround(actor, report)
 }

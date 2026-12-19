@@ -103,6 +103,12 @@ describe('buildDailyOpsReportMail', () => {
     },
   }
 
+  it('通知が2回分の定期処理を超えて遅れたら警告する', () => {
+    const mail = buildDailyOpsReportMail({ ...baseMetrics, delayedPushReports: 3 })
+    expect(mail.hasWarnings).toBe(true)
+    expect(mail.text).toContain('通知が完了していない報告が 3 件')
+  })
+
   it('異常が無いときは「異常なし」件名になり、予算アラート対象は空', () => {
     const mail = buildDailyOpsReportMail(baseMetrics)
     expect(mail.hasWarnings).toBe(false)

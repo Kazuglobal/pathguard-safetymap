@@ -14,6 +14,7 @@ export interface AuthContextValue {
   user: User | null
   /** 表示名。未設定・読み込み中は null(lib/user-display-name.ts の規則) */
   displayName: string | null
+  isAdmin?: boolean
   isLoggingOut: boolean
   /** ログアウトして LOGGED_OUT_PATH へ移る(全画面共通の入口) */
   logout: () => Promise<void>

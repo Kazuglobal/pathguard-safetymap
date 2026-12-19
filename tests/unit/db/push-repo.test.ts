@@ -12,6 +12,45 @@ const owner: Actor = { kind: 'user', id: 'user-1', email: null, isAdmin: false }
 const admin: Actor = { kind: 'user', id: 'admin-1', email: null, isAdmin: true }
 
 describe('danger report push D1 repository', () => {
+  it.runIf(process.env.RUN_REPORT_LOAD_100K === '1')('paginates nearby routes from 100k stored geometries', async () => {
+    const repo = createPushRepo(database.db as unknown as AppDb)
+    const insert = database.sqlite.prepare(`INSERT INTO user_routes
+      (id,user_id,name,start_address,start_lat,start_lng,end_address,end_lat,end_lng,route_geometry)
+      VALUES (?, 'u','route','a',35,139,'b',35,139,?)`)
+    const line = (lat: number) => JSON.stringify({ type: 'LineString', coordinates: [[139,lat],[139.01,lat]] })
+    database.sqlite.transaction(() => {
+      for (let i = 0; i < 100000; i++) insert.run('r'+i, line(i < 300 ? 35 : 39))
+    })()
+    database.sqlite.exec('ANALYZE')
+    const point = { latitude: 35, longitude: 139.005 }
+    const first = await repo.listRoutesWithGeometry(service, point)
+    expect(first).toHaveLength(250)
+    const second = await repo.listRoutesWithGeometry(service, point, first[249].id)
+    expect(second).toHaveLength(50)
+    expect(new Set([...first, ...second].map(row => row.id)).size).toBe(300)
+  }, 60000)
+
+  it('filters notification routes by stored geometry and follows updates and deletes', async () => {
+    const repo = createPushRepo(database.db as unknown as AppDb)
+    const insert = database.sqlite.prepare(`INSERT INTO user_routes
+      (id,user_id,name,start_address,start_lat,start_lng,end_address,end_lat,end_lng,route_geometry)
+      VALUES (?, 'u','route','a',35,139,'b',35,139,?)`)
+    const line = (x: number) => JSON.stringify({ type: 'LineString', coordinates: [[x,35],[x+0.01,35]] })
+    insert.run('a', line(139))
+    insert.run('b', line(140))
+    insert.run('c', null)
+    const point = { latitude: 35.002, longitude: 139.005 }
+    const read = async (after = '') => (await repo.listRoutesWithGeometry(service, point, after)).map(r => r.id)
+    expect(await read()).toEqual(['a'])
+    database.sqlite.prepare("UPDATE user_routes SET route_geometry=? WHERE id='b'").run(line(139))
+    expect(await read('a')).toEqual(['b'])
+    database.sqlite.exec("DELETE FROM user_routes WHERE id='a'")
+    expect(await read()).toEqual(['b'])
+    database.sqlite.exec("UPDATE user_routes SET route_geometry=NULL WHERE id='b'")
+    expect(await read()).toEqual([])
+    await expect(repo.listRoutesWithGeometry(owner, point)).rejects.toThrow()
+  })
+
   let database: TestDatabase
   beforeEach(() => { database = createTestDatabase() })
   afterEach(() => database.sqlite.close())
@@ -36,6 +75,17 @@ describe('danger report push D1 repository', () => {
       createdAt: '2026-09-03T00:00:00.000Z',
     })
   }
+
+  it('reclaims expired notification work but protects the new claim from late completion', async () => {
+    const repo = createPushRepo(database.db as unknown as AppDb)
+    const old = `claim:${Date.now() - 31 * 60_000}:old`
+    await insertReport('expired', 'approved', 'approved', old)
+    await insertReport('active', 'approved', 'approved', `claim:${Date.now()}:new`)
+    expect(await repo.listPendingReportIds(service, '2026-09-01')).toEqual([{ id: 'expired' }])
+    expect((await repo.claimReport(service, 'expired')).status).toBe('claimed')
+    expect(await repo.completeReportClaim(service, 'expired', old)).toBe(false)
+    expect((await repo.claimReport(service, 'expired')).status).toBe('already_claimed')
+  })
 
   it('lists only unnotified public reports whose AI moderation is approved', async () => {
     await Promise.all([

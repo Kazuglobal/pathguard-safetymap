@@ -25,15 +25,17 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ processed: 0, notified: 0, failed: 0, skipped: 0 })
   }
 
-  const results = await Promise.allSettled(
-    reports.map(async (report) => {
+  // The pending D1 rows are the durable queue. Only claim work as slots open.
+  const results = []
+  for (let i = 0; i < reports.length; i += 4) {
+    results.push(...await Promise.allSettled(reports.slice(i, i + 4).map(async (report) => {
       const dispatched = await dispatchDangerReportNotification({ reportId: report.id })
       if (dispatched.status !== 'notified') {
         return { notified: 0, skipped: 1 }
       }
       return { notified: dispatched.notified, skipped: 0 }
-    })
-  )
+    })))
+  }
 
   const totalNotified = results.reduce((sum, result) => {
     return sum + (result.status === 'fulfilled' ? result.value.notified : 0)

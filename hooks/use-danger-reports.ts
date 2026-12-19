@@ -28,7 +28,10 @@ interface DangerReportFilterOptions {
   bounds?: DangerReportBounds | null
 }
 
+import type { OverviewCell } from '@/lib/db/repos/report-overview'
+
 interface UseDangerReportsParams {
+  overview?: boolean
   supabase: any
   filterOptions: DangerReportFilterOptions
   toast: ReturnType<typeof useToast>["toast"]
@@ -41,8 +44,10 @@ interface UseDangerReportsParams {
  * 公開レポートと自分の審査中レポートの両方に同じ条件を使う
  * (pending側にだけ適用し忘れると、絞り込み中も審査中リストに全件出続ける)。
  */
-function reportQuery(filterOptions: DangerReportFilterOptions): string {
+function reportQuery(filterOptions: DangerReportFilterOptions, overview: boolean): string {
   const params = new URLSearchParams({ limit: "2000" })
+  const b = filterOptions.bounds
+  if (overview && b && Math.max(b.maxLng - b.minLng, b.maxLat - b.minLat) >= 1) params.set('overview', '1')
   PUBLIC_DANGER_REPORT_STATUSES.forEach((status) => params.append("status", status))
   if (filterOptions.showPending) params.append("status", "pending")
   if (filterOptions.prefecture && filterOptions.prefecture !== NATIONWIDE) {
@@ -91,7 +96,9 @@ export function useDangerReports({
   toast,
   setIsLoading,
   enabled = true,
+  overview = false,
 }: UseDangerReportsParams) {
+  const [cells, setCells] = useState<OverviewCell[]>([])
   const [dangerReports, setDangerReports] = useState<DangerReport[]>([])
   // 審査中の報告を保持する状態
   const [pendingReports, setPendingReports] = useState<DangerReport[]>([])
@@ -138,14 +145,15 @@ export function useDangerReports({
           }
 
           try {
-            const response = await fetch(reportQuery(filterOptions), {
+            const response = await fetch(reportQuery(filterOptions, overview), {
               signal: abortController.signal,
               credentials: "same-origin",
             })
             if (!response.ok) throw new Error(`danger_reports request failed (${response.status})`)
-            const payload = await response.json() as { reports?: DangerReport[] }
+            const payload = await response.json() as { reports?: DangerReport[]; cells?: OverviewCell[] }
             const rows = payload.reports ?? []
             if (abortController.signal.aborted || requestId !== reportsFetchRequestIdRef.current) return
+            setCells(payload.cells ?? [])
             setDangerReports(rows.filter((report) => report.status !== "pending"))
             const userPendingReports = filterOptions.showPending
               ? rows.filter((report) => report.status === "pending")
@@ -201,7 +209,7 @@ export function useDangerReports({
     return () => {
       abortController.abort()
     }
-  }, [supabase, filterOptions, toast, setIsLoading, enabled])
+  }, [supabase, filterOptions, toast, setIsLoading, enabled, overview])
 
-  return { dangerReports, pendingReports, setDangerReports, setPendingReports, isFilterRefreshing, reportsLoadState }
+  return { cells, dangerReports, pendingReports, setDangerReports, setPendingReports, isFilterRefreshing, reportsLoadState }
 }

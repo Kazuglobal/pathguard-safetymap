@@ -69,21 +69,26 @@ function asLineString(value: Record<string, unknown> | null): GeoJSON.LineString
 }
 
 async function listUsersNearReport(report: DangerReportLocation): Promise<string[]> {
-  const routes = await listNotificationRoutes(getServiceActor())
+  let after = ''
   const notifiedUserIds = new Set<string>()
-  for (const route of routes) {
-    const geometry = asLineString(route.routeGeometry)
-    if (!geometry) continue
-    try {
-      const nearby = findDangersNearRoute(
-        geometry,
-        [report as unknown as Parameters<typeof findDangersNearRoute>[1][number]],
-        NOTIFICATION_RADIUS_METERS,
-      )
-      if (nearby.length > 0) notifiedUserIds.add(route.userId)
-    } catch {
-      // Invalid historical geometry is skipped; other routes still receive notifications.
+  for (;;) {
+    const routes = await listNotificationRoutes(getServiceActor(), report, after)
+    for (const route of routes) {
+      const geometry = asLineString(route.routeGeometry)
+      if (!geometry) continue
+      try {
+        const nearby = findDangersNearRoute(
+          geometry,
+          [report as unknown as Parameters<typeof findDangersNearRoute>[1][number]],
+          NOTIFICATION_RADIUS_METERS,
+        )
+        if (nearby.length > 0) notifiedUserIds.add(route.userId)
+      } catch {
+        // Invalid historical geometry is skipped; other routes still receive notifications.
+      }
     }
+    if (routes.length < 250) break
+    after = routes[routes.length - 1].id
   }
   return [...notifiedUserIds]
 }
@@ -131,16 +136,21 @@ async function notifyUsers(report: DangerReportLocation, recipients: Recipients)
     dangerType: report.dangerType,
     prefecture: report.prefecture,
   })
-  const counts = await Promise.all([
-    ...recipients.nearRoute.map((userId) => sendPushToUser(userId, routePayload, 'danger_reports')),
-    ...recipients.byDistrict.map((recipient) => sendPushToUser(recipient.userId, buildDangerReportPushPayload({
+  const deliveries = [
+    ...recipients.nearRoute.map((userId) => () => sendPushToUser(userId, routePayload, 'danger_reports')),
+    ...recipients.byDistrict.map((recipient) => () => sendPushToUser(recipient.userId, buildDangerReportPushPayload({
       reportId: report.id,
       dangerType: report.dangerType,
       prefecture: report.prefecture,
       areaLabel: recipient.districtName || null,
     }), 'danger_reports')),
-  ])
-  return counts.reduce((sum, count) => sum + count, 0)
+  ]
+  let sent = 0
+  for (let i = 0; i < deliveries.length; i += 8) {
+    const counts = await Promise.all(deliveries.slice(i, i + 8).map(send => send()))
+    sent += counts.reduce((sum, count) => sum + count, 0)
+  }
+  return sent
 }
 
 export async function notifyUsersNearReport(report: DangerReportLocation): Promise<number> {
