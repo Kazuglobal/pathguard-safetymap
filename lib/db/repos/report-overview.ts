@@ -30,23 +30,30 @@ type Grid = NonNullable<ReturnType<typeof overviewGrid>>
 // Keep D1 statements request-local and reuse only the column metadata.
 const reportColumns = Object.entries(getTableColumns(dangerReports))
 
+// Only the query text is shared. Without statistics the planner otherwise
+// favors status/created_at and scans every pending submission for empty owners.
+const pendingSql = `
+  SELECT * FROM danger_reports INDEXED BY idx_dr_user
+  WHERE user_id = ? AND status = 'pending'
+    AND round(latitude, 3) BETWEEN ? AND ?
+    AND round(longitude, 3) BETWEEN ? AND ?
+  ORDER BY created_at DESC LIMIT ?
+`
+
 export async function pendingForOverview(
-  db: AppDb,
+  db: Pick<AppDb, '$client'>,
   actor: Extract<Actor, { kind: 'user' }>,
   bounds: NonNullable<DangerReportListInput['bounds']>,
   limit?: number,
 ) {
   const maxRows = validateListInput({ bounds, limit })
   assertCan(actor, 'select', 'danger_reports', { ownerId: actor.id, status: 'pending' })
-  // Without statistics the planner favors status/created_at, scanning every
-  // pending submission for users with none. Restrict the scan to the owner.
-  const rows = await db.all<Record<string, unknown>>(sql`
-    SELECT * FROM danger_reports INDEXED BY idx_dr_user
-    WHERE user_id = ${actor.id} AND status = 'pending'
-      AND round(latitude, 3) BETWEEN ${bounds.minLat} AND ${bounds.maxLat}
-      AND round(longitude, 3) BETWEEN ${bounds.minLng} AND ${bounds.maxLng}
-    ORDER BY created_at DESC LIMIT ${maxRows}
-  `)
+  const params = [actor.id, bounds.minLat, bounds.maxLat, bounds.minLng, bounds.maxLng, maxRows]
+  const statement = db.$client.prepare(pendingSql)
+  // Local SQLite takes parameters at execution. D1 binds a fresh statement.
+  const rows: Record<string, unknown>[] = 'reader' in statement
+    ? (statement as unknown as import('better-sqlite3').Statement<unknown[], Record<string, unknown>>).all(...params)
+    : (await statement.bind(...params).all()).results
   return rows.map(row => Object.fromEntries(reportColumns.map(([key, column]) => {
     const value = row[column.name]
     return [key, value == null ? null : column.mapFromDriverValue(value)]
@@ -55,7 +62,7 @@ export async function pendingForOverview(
 
 export function viewerPending(actor: Extract<Actor, { kind: 'user' }>, input: DangerReportListInput) {
   if (!input.bounds) throw new RangeError('Missing map bounds')
-  return pendingForOverview(getDb(), actor, input.bounds, input.limit)
+  return pendingForOverview(getDb('binding'), actor, input.bounds, input.limit)
 }
 
 // Public counts only. No user IDs, images, text, or pending rows enter the shared cache.

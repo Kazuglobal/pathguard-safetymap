@@ -7,9 +7,13 @@ type D1Binding = Parameters<typeof drizzle>[0]
 
 export type AppDb = ReturnType<typeof drizzle<typeof schema>>
 
-export function getDb(): AppDb {
+// Fixed SQL only needs the request's binding, without building the relational schema.
+export function getDb(mode: 'binding'): Pick<AppDb, '$client'>
+export function getDb(): AppDb
+export function getDb(mode?: 'binding') {
   const context = getCloudflareContext()
   const env = context.env as unknown as { DB: D1Binding }
+  if (mode === 'binding') return { $client: env.DB }
   return drizzle(env.DB, { schema })
 }
 

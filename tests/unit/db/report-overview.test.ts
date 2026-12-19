@@ -60,6 +60,19 @@ it('keeps owner-only rows identical to the regular list across updates and filte
   } finally { database.sqlite.close() }
 })
 
+it('binds owner and viewport separately for every D1 read', async () => {
+  const bind = vi.fn(() => ({ all: async () => ({ results: [] }) }))
+  const prepare = vi.fn(() => ({ bind }))
+  const db = { $client: { prepare } } as unknown as AppDb
+  await pendingForOverview(db, actor, bounds, 4)
+  await pendingForOverview(db, { ...actor, id: 'other' }, bounds, 2)
+  expect(prepare).toHaveBeenCalledTimes(2)
+  expect(bind.mock.calls).toEqual([
+    ['viewer', 34, 36, 139, 141, 4],
+    ['other', 34, 36, 139, 141, 2],
+  ])
+})
+
 it('expires hot counts on the original deadline and never reuses a private response', async () => {
   vi.useFakeTimers()
   const grid = overviewGrid(input)!
@@ -105,12 +118,15 @@ it.runIf(process.env.RUN_REPORT_LOAD_100K === '1')('measures actual report query
       }
     })()
     // Also verify an unanalyzed database, where the previous query preferred status.
+    const prepared = vi.spyOn(sqlite, 'prepare')
     const privateStart = performance.now()
     for (let i = 0; i < 100; i++) {
       const rows = await pendingForOverview(db as unknown as AppDb, { ...actor, id: 'u'+i }, bounds)
       expect(rows.length).toBe(i % 5 ? 0 : 1)
     }
-    const privatePlan = sqlite.prepare('EXPLAIN QUERY PLAN '+query).all(...params)
+    const privateSql = prepared.mock.calls.at(-1)![0]
+    prepared.mockRestore()
+    const privatePlan = sqlite.prepare('EXPLAIN QUERY PLAN '+privateSql).all('u99', 34, 36, 139, 141, 100)
     console.info('100 owner lookups on 100k reports', { ms: performance.now() - privateStart, privatePlan })
     expect(JSON.stringify(privatePlan)).toContain('idx_dr_user')
     sqlite.exec('ANALYZE')
