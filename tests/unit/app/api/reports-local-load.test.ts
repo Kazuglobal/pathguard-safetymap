@@ -160,6 +160,7 @@ it.runIf(process.env.RUN_MAP_BURST_100K === '1')('holds 100k map GETs at auth, t
   let aborted = false
   let misses = 0
   let hits = 0
+  let dbCalls = 0
   let peakRss = 0
   let expires = 0
   let cached: string | undefined
@@ -222,17 +223,21 @@ it.runIf(process.env.RUN_MAP_BURST_100K === '1')('holds 100k map GETs at auth, t
       releasedAt[i] = performance.now()
       gate.release()
       await Promise.all(pending.slice(i * batch, (i + 1) * batch))
+      dbCalls += getDb.mock.calls.length
       getDb.mockClear()
       guard()
       await new Promise<void>(resolve => setImmediate(resolve))
     }
     const seconds = (performance.now() - start) / 1000
     const p95 = (values: number[]) => values.sort((a,b) => a-b)[94999]
-    console.info('Map burst', { statuses, seconds, hits, misses, peakMiB: peakRss / 1024 ** 2,
+    const memoryHits = users - hits - misses
+    console.info('Map burst', { statuses, seconds, memoryHits, hits, misses, dbCalls, peakMiB: peakRss / 1024 ** 2,
       p95IncludingWaitMs: p95(queued), p95AfterReleaseMs: p95(latency), networkAttempts: blocked.mock.calls.length })
     expect(done).toBe(users)
     expect(statuses).toEqual({ 200: users })
-    expect(hits + misses).toBe(users)
+    expect(memoryHits).toBeGreaterThan(0)
+    expect(misses).toBeGreaterThan(0)
+    expect(dbCalls).toBe(users + misses)
     expect(misses).toBeLessThanOrEqual(batch * Math.ceil(seconds / 30))
     expect(JSON.parse(cached!)).toEqual([{ latitude: expect.any(Number), longitude: expect.any(Number), count: 1, level: 3 }])
     expect(blocked).not.toHaveBeenCalled()

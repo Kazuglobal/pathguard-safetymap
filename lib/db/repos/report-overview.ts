@@ -1,4 +1,5 @@
-import { sql } from 'drizzle-orm'
+import { getTableColumns, sql } from 'drizzle-orm'
+import { assertCan, type Actor } from '../authz'
 import { getDb, type AppDb } from '../client'
 import { validateListInput, type DangerReportListInput } from './danger-reports.repo'
 import { dangerReports } from '../schema'
@@ -25,6 +26,38 @@ export function overviewGrid(input: DangerReportListInput) {
 
 type Grid = NonNullable<ReturnType<typeof overviewGrid>>
 
+// One indexed query per viewer, even when they have no pending reports.
+// Keep D1 statements request-local and reuse only the column metadata.
+const reportColumns = Object.entries(getTableColumns(dangerReports))
+
+export async function pendingForOverview(
+  db: AppDb,
+  actor: Extract<Actor, { kind: 'user' }>,
+  bounds: NonNullable<DangerReportListInput['bounds']>,
+  limit?: number,
+) {
+  const maxRows = validateListInput({ bounds, limit })
+  assertCan(actor, 'select', 'danger_reports', { ownerId: actor.id, status: 'pending' })
+  // Without statistics the planner favors status/created_at, scanning every
+  // pending submission for users with none. Restrict the scan to the owner.
+  const rows = await db.all<Record<string, unknown>>(sql`
+    SELECT * FROM danger_reports INDEXED BY idx_dr_user
+    WHERE user_id = ${actor.id} AND status = 'pending'
+      AND round(latitude, 3) BETWEEN ${bounds.minLat} AND ${bounds.maxLat}
+      AND round(longitude, 3) BETWEEN ${bounds.minLng} AND ${bounds.maxLng}
+    ORDER BY created_at DESC LIMIT ${maxRows}
+  `)
+  return rows.map(row => Object.fromEntries(reportColumns.map(([key, column]) => {
+    const value = row[column.name]
+    return [key, value == null ? null : column.mapFromDriverValue(value)]
+  })) as typeof dangerReports.$inferSelect)
+}
+
+export function viewerPending(actor: Extract<Actor, { kind: 'user' }>, input: DangerReportListInput) {
+  if (!input.bounds) throw new RangeError('Missing map bounds')
+  return pendingForOverview(getDb(), actor, input.bounds, input.limit)
+}
+
 // Public counts only. No user IDs, images, text, or pending rows enter the shared cache.
 export async function readOverview(db: AppDb, grid: Grid): Promise<OverviewCell[]> {
   const { size, south, north, east, west } = grid
@@ -46,19 +79,56 @@ export async function readOverview(db: AppDb, grid: Grid): Promise<OverviewCell[
   }))
 }
 
+// Store only completed public counts. Never share a Worker request's promises,
+// D1 handles, response streams or private data with another request.
+const hot = new Map<string, { cells: OverviewCell[]; expires: number }>()
+const ttl = 30_000
+
+// Serialized responses for empty private lists contain only the public cells.
+// A new array on refresh automatically invalidates its serialized representation.
+const publicBodies = new WeakMap<OverviewCell[], string>()
+export function overviewResponse(cells: OverviewCell[], reports: unknown[]) {
+  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'application/json' }
+  if (reports.length) return Response.json({ cells, reports }, { headers })
+  let body = publicBodies.get(cells)
+  if (!body) {
+    body = JSON.stringify({ cells, reports: [] })
+    publicBodies.set(cells, body)
+  }
+  return new Response(body, { headers })
+}
+
+function remember(key: string, cells: OverviewCell[], expires: number) {
+  if (expires <= Date.now() || !Number.isFinite(expires)) return
+  if (!hot.has(key) && hot.size >= 64) hot.delete(hot.keys().next().value!)
+  hot.set(key, { cells, expires })
+}
+
 export async function cachedOverview(grid: Grid, origin: string) {
   const cache = (globalThis.caches as (CacheStorage & { default?: Cache }) | undefined)?.default
-  const key = new Request(new URL('/__map-counts-v1/' + Object.values(grid).join('/'), origin))
+  const id = origin + '/__map-counts-v2/' + Object.values(grid).join('/')
+  const local = hot.get(id)
+  if (local && local.expires > Date.now()) return local.cells
+  const key = new Request(id)
   if (cache) {
     try {
       const hit = await cache.match(key)
-      if (hit) return await hit.json() as OverviewCell[]
+      if (hit) {
+        const expires = Number(hit.headers.get('X-Overview-Expires'))
+        if (!expires || expires > Date.now()) {
+          const cells = await hit.json() as OverviewCell[]
+          if (expires) remember(id, cells, Math.min(expires, Date.now() + ttl))
+          return cells
+        }
+      }
     } catch { /* Cache errors must not hide the map. */ }
   }
   const cells = await readOverview(getDb(), grid)
+  const expires = Date.now() + ttl
+  remember(id, cells, expires)
   if (cache) {
     try {
-      await cache.put(key, Response.json(cells, { headers: { 'Cache-Control': 'public, max-age=30' } }))
+      await cache.put(key, Response.json(cells, { headers: { 'Cache-Control': 'public, max-age=30', 'X-Overview-Expires': String(expires) } }))
     } catch { /* The source of truth remains D1. */ }
   }
   return cells
