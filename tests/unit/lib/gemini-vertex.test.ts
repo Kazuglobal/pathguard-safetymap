@@ -44,6 +44,11 @@ it("accepts inline Vertex images without requesting model-supplied file URLs", a
   expect(result.images[0].dataUrl).toBe("data:image/png;base64," + data)
   expect(bound).toHaveBeenCalledOnce()
   expect(bound.mock.calls[0][0]).toBe(base + "gemini-nano-banana-3:generateContent")
+  const { generationConfig } = JSON.parse(bound.mock.calls[0][1].body)
+  expect(generationConfig).toEqual({
+    responseModalities: ["IMAGE", "TEXT"],
+    imageConfig: { imageSize: "1K" },
+  })
   expect(direct).not.toHaveBeenCalled()
 })
 
