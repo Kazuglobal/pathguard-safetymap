@@ -144,8 +144,7 @@ function buildGenerateContentRequestBody({
       },
     ],
     generationConfig: {
-      temperature: 0.4,
-      topP: 0.9,
+      // Nano Banana 3 rejects custom sampling parameters on Vertex AI.
       responseModalities: imageOnly ? ["IMAGE"] : ["IMAGE", "TEXT"],
       imageConfig: { imageSize: "1K" },
     },
