@@ -68,3 +68,13 @@ it("keeps unconfigured deployments on the Developer API with a header only", asy
   expect(direct.mock.calls[0][0]).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
   expect(direct.mock.calls[0][1].headers["X-Goog-Api-Key"]).toBe("test")
 })
+
+it("uses Workers manual redirects and leaves a 302 as an unsuccessful response", async () => {
+  bound.mockResolvedValue(Response.redirect("https://example.org/", 302))
+  const response = await geminiClient().request("gemini-3.5-flash", {})
+  expect(bound.mock.calls[0][1].redirect).toBe("manual")
+  expect(response.ok).toBe(false)
+  expect(response.status).toBe(302)
+  expect(bound).toHaveBeenCalledOnce()
+  expect(direct).not.toHaveBeenCalled()
+})
