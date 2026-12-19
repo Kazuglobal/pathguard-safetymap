@@ -22,5 +22,18 @@ export function aiCredentials(env) {
     excluded.add('OPENAI_API_KEY')
     excluded.add('OPENAI_ORG_ID')
   }
+  const project = env.VERTEX_AI_PROJECT_ID?.trim()
+  const identity = env.VERTEX_AI_WORKLOAD_IDENTITY_PROVIDER?.trim()
+  if (project || identity) {
+    if (!project || !identity) throw new Error('Incomplete Vertex AI configuration')
+    if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project) ||
+        !/^projects\/\d+\/locations\/global\/workloadIdentityPools\/(?!gcp-)[a-z0-9-]{4,32}\/providers\/(?!gcp-)[a-z0-9-]{4,32}$/.test(identity)) {
+      throw new Error('Invalid Vertex AI project or workload identity provider')
+    }
+    credentials.push({ binding: 'VERTEX_AI', provider: 'gcp', workload_identity_provider: identity })
+    excluded.add('GOOGLE_API_KEY')
+    excluded.add('GEMINI_API_KEY')
+    return { credentials, excluded, vertexProject: project }
+  }
   return { credentials, excluded }
 }

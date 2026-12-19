@@ -1,5 +1,6 @@
+import { geminiClient } from "./gemini-client"
 import { callClaudeVision, hasClaudeApiKey } from "./claude-vision"
-import { getSanitizedGeminiApiKey, getSanitizedGeminiVisionModel } from "./gemini-util"
+import { getSanitizedGeminiVisionModel } from "./gemini-util"
 import {
   FALLBACK_SIMULATION_PROMPTS,
   FALLBACK_VIZ_PROMPT,
@@ -7,7 +8,6 @@ import {
 } from "./disaster-image-prompt-fallbacks"
 
 const CLAUDE_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"])
-const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta"
 
 function extractFirstJson(text: string): any {
   const fence = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)
@@ -100,7 +100,6 @@ export async function generateDisasterPrompts(
     throw new Error("\u753b\u50cf\u30c7\u30fc\u30bf\u304c\u4e0d\u8db3\u3057\u3066\u3044\u307e\u3059")
   }
 
-  const apiKey = getSanitizedGeminiApiKey()
   const model = getSanitizedGeminiVisionModel("gemini-2.5-flash")
 
   let mimeType = "image/jpeg"
@@ -240,15 +239,13 @@ Do not output anything except the JSON object.`
 
   if (typeof textPart !== "string") {
     const parts: any[] = [
-      { inline_data: { mime_type: mimeType, data: dataBase64 } },
+      { inlineData: { mimeType, data: dataBase64 } },
       { text: instruction },
     ]
 
-    const res = await fetch(
-      `${GEMINI_API_URL}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+    const res = await geminiClient().request(
+      model,
       {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ role: "user", parts }],
           generationConfig: {

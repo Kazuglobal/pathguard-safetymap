@@ -1,7 +1,7 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare"
 
 type AiBinding = { fetch: typeof globalThis.fetch }
-type AiEnvironment = Partial<Record<"CLAUDE" | "OPENAI", AiBinding>>
+type AiEnvironment = Partial<Record<"CLAUDE" | "OPENAI" | "VERTEX_AI", AiBinding>>
 
 export function aiBinding(name: keyof AiEnvironment): AiBinding | undefined {
   let env: AiEnvironment

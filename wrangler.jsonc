@@ -87,6 +87,7 @@
     ]
   },
   "vars": {
+    "VERTEX_AI_PROJECT_ID": "",
     // Replace both sentinels before remote deployment. D1_BACKUP_API_TOKEN is a Wrangler secret.
     "CLOUDFLARE_ACCOUNT_ID": "64a7afb6120cc316b618480f4a17cc21",
     "D1_DATABASE_ID": "8e92d8a8-4b40-4530-89a9-43f6cbc37099"

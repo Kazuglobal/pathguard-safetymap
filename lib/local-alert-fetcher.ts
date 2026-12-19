@@ -1,5 +1,6 @@
+import { vertexCompatibleModel } from "./gemini-util"
+import { geminiClient, type GeminiClient } from "./gemini-client"
 import { z } from 'zod'
-import { getSanitizedGeminiApiKey } from './gemini-util'
 
 export type LocalAlertCategory = 'suspicious' | 'voice_call' | 'following' | 'other'
 
@@ -25,7 +26,6 @@ export const LocalAlertInputSchema = z.object({
 export type LocalAlertInput = z.infer<typeof LocalAlertInputSchema>
 export type LocalAlertStorageInput = Omit<LocalAlertInput, 'city'> & { city: string }
 
-const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta'
 const GEMINI_MODEL = 'gemini-2.5-flash'
 
 const SEARCH_PROMPT = `過去24時間以内に日本国内で発生した「声かけ事案」「不審者情報」「つきまとい」などの
@@ -97,25 +97,22 @@ export function normalizeAlertForStorage(alert: LocalAlertInput): LocalAlertStor
 }
 
 export async function fetchLocalAlertsFromGemini(): Promise<LocalAlertStorageInput[]> {
-  let apiKey: string
+  let client: GeminiClient
   try {
-    apiKey = getSanitizedGeminiApiKey()
+    client = geminiClient()
   } catch (err) {
-    console.error('[local-alert-fetcher] API key error', err)
+    console.error('[local-alert-fetcher] configuration error', err)
     return []
   }
 
-  const url = `${GEMINI_API_BASE}/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`
   const body = {
-    contents: [{ parts: [{ text: SEARCH_PROMPT }] }],
+    contents: [{ role: 'user', parts: [{ text: SEARCH_PROMPT }] }],
     tools: [{ googleSearch: {} }],
   }
 
   let response: Response
   try {
-    response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+    response = await client.request(vertexCompatibleModel(GEMINI_MODEL), {
       body: JSON.stringify(body),
     })
   } catch (err) {

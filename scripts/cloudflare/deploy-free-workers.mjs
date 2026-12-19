@@ -95,6 +95,7 @@ for (const envFile of ['.env.production.local', '.env.local', '.env.production']
 }
 
 if (!dryRun) assertProductionSource({ cwd: projectRoot, skipBuild })
+const { credentials, excluded, vertexProject } = aiCredentials(process.env)
 if (!skipBuild) run([buildScript])
 if (!dryRun) assertProductionSource({ cwd: projectRoot, skipBuild })
 
@@ -124,7 +125,6 @@ if (!existsSync(openNextWorkerEntry)) {
   throw new Error(`OpenNext worker entry is missing: ${openNextWorkerEntry}`)
 }
 
-const { credentials, excluded } = aiCredentials(process.env)
 const secretValues = Object.fromEntries(
   secretNames
     .filter((name) => !excluded.has(name))
@@ -149,7 +149,9 @@ try {
   if (credentials.length) {
     const parsed = ts.parseConfigFileTextToJson(routerConfig, readFileSync(routerConfig, 'utf8'))
     if (parsed.error) throw new Error('Cannot parse wrangler.jsonc')
-    writeFileSync(deployConfig, JSON.stringify({ ...parsed.config, federated_credentials: credentials }), { flag: 'wx' })
+    const config = { ...parsed.config, federated_credentials: credentials }
+    if (vertexProject) config.vars = { ...config.vars, VERTEX_AI_PROJECT_ID: vertexProject }
+    writeFileSync(deployConfig, JSON.stringify(config), { flag: 'wx' })
   }
   const routerArgs = [wranglerCli, 'deploy', '--config', deployConfig, '--keep-vars']
   if (dryRun) {

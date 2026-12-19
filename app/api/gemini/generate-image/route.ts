@@ -1,3 +1,4 @@
+import { getSanitizedGeminiVisionModel } from "@/lib/gemini-util"
 import { NextRequest, NextResponse } from "next/server"
 import { generateImageWithGeminiWithModel, FORCED_GEMINI_IMAGE_MODEL } from "@/lib/gemini-image"
 import { generateImageWithOpenAIWithModel, FORCED_OPENAI_IMAGE_MODEL } from "@/lib/openai-image"
@@ -37,7 +38,6 @@ export const runtime = "nodejs"
 export const maxDuration = 180
 
 const ROUTE_TIMEOUT_MS = 175_000 // maxDuration(180s) - 5s buffer
-const VERIFICATION_MODEL_FOR_COST = "gemini-2.5-flash"
 const ESTIMATED_VERIFICATION_INPUT_TOKENS = 1400
 const ESTIMATED_VERIFICATION_OUTPUT_TOKENS = 120
 
@@ -314,7 +314,7 @@ export async function POST(req: NextRequest) {
               estimateImageGenerationCost(first.model, apiRequestCount - verified.verificationRequestCount) +
               calculateCost({
                 provider: "gemini",
-                model: VERIFICATION_MODEL_FOR_COST,
+                model: getSanitizedGeminiVisionModel(),
                 inputTokens: verified.verificationRequestCount * ESTIMATED_VERIFICATION_INPUT_TOKENS,
                 outputTokens: verified.verificationRequestCount * ESTIMATED_VERIFICATION_OUTPUT_TOKENS,
               })
