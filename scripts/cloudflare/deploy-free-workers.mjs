@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
+import ts from 'typescript'
+import { aiCredentials } from './ai-credentials.mjs'
 import dotenv from 'dotenv'
 import { isSensitiveBuildVariable } from './secret-policy.mjs'
 import { assertProductionSource } from './production-source-guard.mjs'
@@ -122,8 +124,10 @@ if (!existsSync(openNextWorkerEntry)) {
   throw new Error(`OpenNext worker entry is missing: ${openNextWorkerEntry}`)
 }
 
+const { credentials, excluded } = aiCredentials(process.env)
 const secretValues = Object.fromEntries(
   secretNames
+    .filter((name) => !excluded.has(name))
     .map((name) => [name, typeof process.env[name] === 'string' ? process.env[name].trim() : process.env[name]])
     .filter((entry) => typeof entry[1] === 'string' && entry[1].length > 0),
 )
@@ -137,8 +141,17 @@ if (dryRun) {
   writeFileSync(tempSecretPath, JSON.stringify(secretValues), { encoding: 'utf8', mode: 0o600 })
 }
 
+// Keep relative paths anchored next to wrangler.jsonc. Preview uses a separate config.
+const deployConfig = credentials.length
+  ? path.join(projectRoot, `wrangler.oidc.${randomUUID()}.json`)
+  : routerConfig
 try {
-  const routerArgs = [wranglerCli, 'deploy', '--config', routerConfig, '--keep-vars']
+  if (credentials.length) {
+    const parsed = ts.parseConfigFileTextToJson(routerConfig, readFileSync(routerConfig, 'utf8'))
+    if (parsed.error) throw new Error('Cannot parse wrangler.jsonc')
+    writeFileSync(deployConfig, JSON.stringify({ ...parsed.config, federated_credentials: credentials }), { flag: 'wx' })
+  }
+  const routerArgs = [wranglerCli, 'deploy', '--config', deployConfig, '--keep-vars']
   if (dryRun) {
     routerArgs.push('--dry-run', '--outdir', path.join(dryRunRoot, 'pathguardian'), '--metafile')
   } else if (Object.keys(secretValues).length > 0) {
@@ -149,4 +162,5 @@ try {
   else run(routerArgs)
 } finally {
   if (existsSync(tempSecretPath)) rmSync(tempSecretPath, { force: true })
+  if (credentials.length) rmSync(deployConfig, { force: true })
 }

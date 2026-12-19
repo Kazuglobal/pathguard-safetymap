@@ -115,6 +115,12 @@ jobs:
         run: python -B -m unittest discover -s tests/scripts -p 'test_verified*stage.py'
 
       - name: Build and deploy all production Workers
+        env:
+          CLAUDE_OIDC_ORGANIZATION_ID: ${{ vars.CLAUDE_OIDC_ORGANIZATION_ID }}
+          CLAUDE_OIDC_FEDERATION_RULE_ID: ${{ vars.CLAUDE_OIDC_FEDERATION_RULE_ID }}
+          CLAUDE_OIDC_WORKSPACE_ID: ${{ vars.CLAUDE_OIDC_WORKSPACE_ID }}
+          OPENAI_OIDC_IDENTITY_PROVIDER_ID: ${{ vars.OPENAI_OIDC_IDENTITY_PROVIDER_ID }}
+          OPENAI_OIDC_SERVICE_ACCOUNT_ID: ${{ vars.OPENAI_OIDC_SERVICE_ACCOUNT_ID }}
         run: pnpm deploy:cloudflare
 
       - name: Verify production is reachable

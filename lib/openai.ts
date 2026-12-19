@@ -1,38 +1,6 @@
 import OpenAI from "openai"
 
-// OpenAI クライアントを初期化して再利用できるようにエクスポートします。
-// 環境変数に OPENAI_API_KEY と（必要なら）OPENAI_ORG_ID を設定してください。
-// 例: .env.local
-//      OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxx
-//      OPENAI_ORG_ID=org_xxxxxxxxxxxxx
-
-// OpenAI API key validation
-const validateOpenAIConfig = () => {
-  const apiKey = process.env.OPENAI_API_KEY
-  console.log('Checking OpenAI API key...')
-  console.log('API key present:', !!apiKey)
-  console.log('API key length:', apiKey?.length)
-  console.log('API key starts with "sk-":', apiKey?.startsWith('sk-') ?? false)
-  
-  if (!apiKey) {
-    console.error('OPENAI_API_KEY is not set in environment variables')
-    throw new Error('OPENAI_API_KEY environment variable is not set')
-  }
-  if (!apiKey.startsWith('sk-')) {
-    console.error('Invalid OpenAI API key format - should start with "sk-"')
-    throw new Error('Invalid OpenAI API key format')
-  }
-  
-  // OpenAI API keys are typically around 51-56 characters
-  // The current key in .env.local is 164 characters which is too long
-  if (apiKey.length > 100) {
-    console.warn('WARNING: API key length is unusually long:', apiKey.length, 'characters')
-    console.warn('Typical OpenAI API keys are 51-56 characters')
-    console.warn('This might be a malformed or invalid key')
-  }
-  
-  return apiKey
-}
+import { aiBinding } from "./ai-binding"
 
 // Simple circuit breaker for OpenAI API
 class OpenAICircuitBreaker {
@@ -67,75 +35,21 @@ class OpenAICircuitBreaker {
 
 const circuitBreaker = new OpenAICircuitBreaker()
 
-// Test API key validity
-const testOpenAIKey = async (client: OpenAI): Promise<boolean> => {
-  try {
-    console.log('Testing OpenAI API key validity...')
-    // Simple test request to verify API key works
-    const response = await client.chat.completions.create({
-      model: "gpt-3.5-turbo",
-      messages: [{ role: "user", content: "Hello" }],
-      max_tokens: 5,
-    })
-    console.log('API key test successful')
-    return true
-  } catch (error) {
-    console.error('API key test failed:', error)
-    return false
-  }
-}
-
-// Initialize OpenAI client with validation (lazy initialization)
-let openaiClient: OpenAI | null = null
-
-// Force client recreation when API key changes
-let lastApiKey: string | null = null
-
+// Keep the Worker binding within the current request.
 const getOpenAIClient = (): OpenAI => {
-  const currentApiKey = process.env.OPENAI_API_KEY
-  
-  // Log current state
-  console.log('getOpenAIClient called')
-  console.log('Current API key available:', !!currentApiKey)
-  console.log('Client already exists:', !!openaiClient)
-  console.log('Last API key match:', lastApiKey === currentApiKey)
-  
-  // Recreate client if API key changed
-  if (openaiClient && lastApiKey !== currentApiKey) {
-    console.log('API key changed, recreating OpenAI client...')
-    openaiClient = null
-  }
-  
-  if (!openaiClient) {
-    try {
-      console.log('Initializing OpenAI client...')
-      const apiKey = validateOpenAIConfig()
-      console.log('API key length:', apiKey.length)
+  const binding = aiBinding("OPENAI")
+  const apiKey = binding ? "binding" : process.env.OPENAI_API_KEY
+  if (!apiKey) throw new Error("OPENAI_API_KEY environment variable is not set")
+  if (!binding && !apiKey.startsWith("sk-")) throw new Error("Invalid OpenAI API key format")
 
-      openaiClient = new OpenAI({
-        apiKey,
-        organization: process.env.OPENAI_ORG_ID,
-        timeout: 60000, // Increased to 60 second timeout
-        maxRetries: 3, // Increased retry attempts
-      })
-      console.log('OpenAI client initialized successfully')
-      console.log('Organization ID:', process.env.OPENAI_ORG_ID || 'Not set')
-      
-      // Store the API key used
-      lastApiKey = apiKey
-    } catch (error) {
-      console.error('OpenAI initialization failed:', error)
-      if (error instanceof Error) {
-        console.error('Init error details:', {
-          name: error.name,
-          message: error.message,
-          stack: error.stack?.split('\n').slice(0, 3)
-        })
-      }
-      throw error
-    }
-  }
-  return openaiClient
+  return new OpenAI({
+    apiKey,
+    ...(binding
+      ? { baseURL: "https://api.openai.com/v1", fetch: binding.fetch.bind(binding), organization: null, project: null }
+      : { organization: process.env.OPENAI_ORG_ID }),
+    timeout: 60000,
+    maxRetries: 3,
+  })
 }
 
 export const openai = getOpenAIClient
@@ -265,7 +179,6 @@ export async function analyzeImageForHazards(
   console.log('=== ANALYZE IMAGE FOR HAZARDS CALLED ===')
   console.log('Input image base64 length:', imageBase64?.length ?? 0)
   console.log('User detected hazards:', userDetectedHazards)
-  console.log('API key available:', !!process.env.OPENAI_API_KEY)
   console.log('Current timestamp:', new Date().toISOString())
   
   // Check circuit breaker before making API call
@@ -327,9 +240,7 @@ JSON形式で回答してください。
         
         // Check for common authentication errors
         if (healthError.message.includes('401') || healthError.message.includes('Incorrect API key') || healthError.message.includes('Unauthorized')) {
-          const apiKey = process.env.OPENAI_API_KEY
-          const keyInfo = apiKey ? `(現在のキーの長さ: ${apiKey.length}文字、正常: 51-56文字)` : ''
-          throw new Error(`OpenAI APIキーが無効です ${keyInfo}。.env.localファイルのOPENAI_API_KEYを確認し、有効なAPIキーに更新してください。新しいAPIキーは https://platform.openai.com/api-keys から取得できます。`)
+          throw new Error('OpenAI の認証設定を確認してください。')
         }
         if (healthError.message.includes('429') && !healthError.message.includes('quota')) {
           throw new Error('APIのレート制限に達しました。しばらく待ってから再試行してください。')
