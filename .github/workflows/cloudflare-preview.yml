@@ -127,6 +127,10 @@ jobs:
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Set CLOUDFLARE_API_TOKEN in the cloudflare-preview environment'; exit 1; }
           node --test scripts/cloudflare/preview-config.test.mjs scripts/cloudflare/deploy-retry.test.mjs
+      - name: Verify map upgrades and apply to preview D1
+        run: |
+          pnpm exec vitest run tests/unit/db/map-scale-upgrade.test.ts tests/unit/db/report-overview.test.ts tests/unit/db/push-repo.test.ts --maxWorkers=1
+          node scripts/cloudflare/apply-map-upgrade.mjs preview
       - name: Build and deploy isolated preview Workers
         id: deploy
         run: pnpm deploy:cloudflare-preview -- --preview=pr-${{ github.event.pull_request.number }}
