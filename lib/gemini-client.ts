@@ -24,7 +24,9 @@ export function geminiClient() {
     const url = `${base}/${model}:${operation}`
     const headers: Record<string, string> = { "Content-Type": "application/json" }
     if (downloadKey) headers["X-Goog-Api-Key"] = downloadKey
-    const init: RequestInit = { method: "POST", headers, body, signal, redirect: "error" }
+    // Workers supports manual on our compatibility date. Callers reject
+    // non-2xx responses and must never forward credentials to a redirect.
+    const init: RequestInit = { method: "POST", headers, body, signal, redirect: "manual" }
     return binding ? binding.fetch(url, init) : fetch(url, init)
   }
 
