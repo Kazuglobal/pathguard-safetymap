@@ -201,8 +201,11 @@ export async function checkApiRateLimit(
   identifier: string,
   { requireBackend = false }: { requireBackend?: boolean } = {},
 ): Promise<RateLimitResult> {
+  const isMapbox = /^mapbox-(directions|matrix|tilequery):/.test(identifier)
+  const blocked = isMapbox && localBudgetRejection('mapbox')
+  if (blocked) return blocked
   const result = await checkLimit('api', identifier, 60, 60, { requireBackend })
-  return result.success && /^mapbox-(directions|matrix|tilequery):/.test(identifier)
+  return result.success && isMapbox
     ? checkSharedBudget('mapbox') : result
 }
 
@@ -213,12 +216,16 @@ export async function checkContactRateLimit(identifier: string): Promise<RateLim
 
 /** Gemini API: 10リクエスト/分 */
 export async function checkGeminiRateLimit(identifier: string): Promise<RateLimitResult> {
+  const blocked = localBudgetRejection('ai')
+  if (blocked) return blocked
   const result = await checkLimit('gemini', identifier, 10, 60, { requireBackend: true })
   return result.success ? checkSharedBudget('ai') : result
 }
 
 /** 両方の写真解析ルートで共有する、ボディ読込前の20リクエスト/分。 */
 export async function checkHazardAnalysisUploadRateLimit(userId: string): Promise<RateLimitResult> {
+  const blocked = localBudgetRejection('ai')
+  if (blocked) return blocked
   return checkLimit('hazard-analysis-upload', userId, 20, 60, { requireBackend: true })
 }
 
@@ -276,6 +283,13 @@ function sharedWindows(kind: string, now: number): Window[] {
   return windows
 }
 
+// An explicitly disabled or undersized window can reject locally before the
+// per-user limiter contacts Redis. The atomic check still runs for other calls.
+function localBudgetRejection(kind: string, cost = 1): RateLimitResult | undefined {
+  const blocked = sharedWindows(kind, Date.now()).filter(w => w.limit < cost)
+  if (blocked.length) return { success: false, reset: Math.max(...blocked.map(w => w.reset)) }
+}
+
 export function reserveModerationBudget(cost: number) {
   if (!Number.isSafeInteger(cost) || cost <= 0) throw new RangeError('Invalid moderation cost')
   return checkSharedBudget('ai', cost)
@@ -328,6 +342,8 @@ export async function checkPaidApiRateLimit(
   if (!Number.isSafeInteger(cost) || cost < 1) {
     throw new RangeError('Rate limit cost must be a positive safe integer')
   }
+  const blocked = localBudgetRejection(kind, cost)
+  if (blocked) return blocked
   if (!isConfigured()) return fallbackResult('missing_configuration', undefined, true)
 
   const policy = PAID_API_POLICY[kind]
@@ -370,6 +386,8 @@ function boundedPositiveInteger(
 export async function checkImageGenerationRateLimit(
   identifier: string,
 ): Promise<RateLimitResult> {
+  const blocked = localBudgetRejection('image-generation')
+  if (blocked) return blocked
   const requests = boundedPositiveInteger(
     process.env.IMAGE_GENERATION_RATE_LIMIT_REQUESTS,
     20,

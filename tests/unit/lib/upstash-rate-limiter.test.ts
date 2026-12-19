@@ -326,6 +326,24 @@ describe("checkPaidApiRateLimit", () => {
     expect(mocks.limit).toHaveBeenCalledWith("user-1", { rate: 1 })
   })
 
+  it.each(['0', 'bad', '-1', ''])('blocks disabled or invalid shared budgets before Redis (%j)', async raw => {
+    for (const kind of ['AI', 'MAPBOX', 'IMAGE_GENERATION', 'IMAGE_PROCESSING']) {
+      vi.stubEnv('GLOBAL_' + kind + '_MONTH_UNITS', raw)
+    }
+    const api = await import('@/lib/upstash-rate-limiter')
+    const results = await Promise.all([
+      api.checkApiRateLimit('mapbox-matrix:u'), api.checkApiRateLimit('mapbox-directions:u'),
+      api.checkApiRateLimit('mapbox-tilequery:u'), api.checkPaidApiRateLimit('mapbox', 'u'),
+      api.checkGeminiRateLimit('u'), api.checkHazardAnalysisUploadRateLimit('u'),
+      api.checkPaidApiRateLimit('ai', 'u'), api.reserveModerationBudget(1),
+      api.checkPaidApiRateLimit('image-processing', 'u'), api.checkImageGenerationRateLimit('u'),
+    ])
+    expect(results.every(result => !result.success && Number(result.reset) > Date.now())).toBe(true)
+    expect(mocks.limit).not.toHaveBeenCalled()
+    expect(mocks.eval).not.toHaveBeenCalled()
+    expect((await api.checkApiRateLimit('report-create:u')).success).toBe(true)
+  })
+
   it('reserves shared windows with the user counter and honors a monthly rejection', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-09-04T01:00:00Z'))

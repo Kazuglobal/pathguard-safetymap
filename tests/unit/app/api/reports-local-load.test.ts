@@ -27,14 +27,14 @@ async function setupReports() {
   const blocked = vi.fn((): never => { throw new Error('Network disabled') })
   vi.stubGlobal('fetch', blocked)
   vi.spyOn(Socket.prototype, 'connect').mockImplementation(blocked)
-  const { POST } = await import('@/app/api/reports/route')
+  const { GET, POST } = await import('@/app/api/reports/route')
   const body = JSON.stringify({
     title: 'Crosswalk', danger_type: 'traffic', danger_level: 3,
     latitude: 35, longitude: 139, prefecture: '東京都', route_context_name: 'School route',
   })
   const { db, sqlite } = createTestDatabase()
   getDb.mockReturnValue(db)
-  return { blocked, POST, sqlite, body }
+  return { blocked, GET, POST, sqlite, body }
 }
 
 it('enforces rolling report quotas across bursts of identical submissions', async () => {
@@ -145,3 +145,101 @@ it.runIf(process.env.RUN_REPORT_LOAD_100K === '1')('accepts one report per 100,0
     sqlite.close()
   }
 }, 260_000)
+
+it.runIf(process.env.RUN_MAP_BURST_100K === '1')('holds 100k map GETs at auth, then drains 100 at a time', async () => {
+  const { GET, blocked, sqlite } = await setupReports()
+  const users = 100_000
+  const batch = 100
+  const gates = Array.from({ length: users / batch }, () => {
+    let release!: () => void
+    const ready = new Promise<void>(resolve => { release = resolve })
+    return { ready, release }
+  })
+  let entered = 0
+  let done = 0
+  let aborted = false
+  let misses = 0
+  let hits = 0
+  let peakRss = 0
+  let expires = 0
+  let cached: string | undefined
+  const start = performance.now()
+  const latency: number[] = []
+  const queued: number[] = []
+  const statuses: Record<number, number> = {}
+  const pending: Promise<void>[] = []
+  const request = new Request('https://example.invalid/api/reports?overview=1&status=approved,published,resolved,pending&minLng=139&maxLng=141&minLat=34&maxLat=36')
+  function guard() {
+    peakRss = Math.max(peakRss, process.memoryUsage.rss())
+    if (blocked.mock.calls.length || peakRss > 1024 ** 3 || performance.now() - start > 180000) {
+      throw new Error('Map burst exceeded network, memory or time guard')
+    }
+  }
+  try {
+    sqlite.exec(`INSERT INTO danger_reports (id,user_id,title,danger_type,danger_level,latitude,longitude,status)
+      VALUES ('one','author','public','traffic',3,35,140,'approved'),
+             ('two','u0','private','traffic',2,35,140,'pending')`)
+    vi.stubGlobal('caches', { default: {
+      async match() {
+        if (!cached || performance.now() >= expires) { misses++; return undefined }
+        hits++
+        return new Response(cached)
+      },
+      async put(_key: Request, response: Response) {
+        if (response.headers.get('cache-control') !== 'public, max-age=30') throw new Error('Missing cache TTL')
+        cached = await response.text()
+        expires = performance.now() + 30_000
+      },
+    } })
+    getActor.mockImplementation(async () => {
+      const id = entered++
+      await gates[Math.floor(id / batch)].ready
+      if (aborted) throw new Error('Load run stopped')
+      return { kind: 'user', id: 'u' + id, isAdmin: false, email: null }
+    })
+    // GET reads only the URL. Share the immutable request and isolate the actor per invocation.
+    const releasedAt: number[] = []
+    for (let i = 0; i < users; i++) {
+      const before = performance.now()
+      pending.push(GET(request).then(async response => {
+        const payload = await response.json()
+        const end = performance.now()
+        statuses[response.status] = (statuses[response.status] ?? 0) + 1
+        if (payload.cells?.[0]?.count !== 1 || payload.reports?.length !== (i === 0 ? 1 : 0)
+            || (i === 0 && payload.reports[0].id !== 'two') || response.headers.get('cache-control') !== 'private, no-store') {
+          throw new Error('Unexpected public aggregate or private report exposure')
+        }
+        queued.push(end - before)
+        latency.push(end - releasedAt[Math.floor(i / batch)])
+        done++
+      }))
+      if (i % 1000 === 0) guard()
+    }
+    expect(entered).toBe(users)
+    expect(done).toBe(0)
+    console.info('Pending map handlers', entered)
+    for (const [i, gate] of gates.entries()) {
+      releasedAt[i] = performance.now()
+      gate.release()
+      await Promise.all(pending.slice(i * batch, (i + 1) * batch))
+      getDb.mockClear()
+      guard()
+      await new Promise<void>(resolve => setImmediate(resolve))
+    }
+    const seconds = (performance.now() - start) / 1000
+    const p95 = (values: number[]) => values.sort((a,b) => a-b)[94999]
+    console.info('Map burst', { statuses, seconds, hits, misses, peakMiB: peakRss / 1024 ** 2,
+      p95IncludingWaitMs: p95(queued), p95AfterReleaseMs: p95(latency), networkAttempts: blocked.mock.calls.length })
+    expect(done).toBe(users)
+    expect(statuses).toEqual({ 200: users })
+    expect(hits + misses).toBe(users)
+    expect(misses).toBeLessThanOrEqual(batch * Math.ceil(seconds / 30))
+    expect(JSON.parse(cached!)).toEqual([{ latitude: expect.any(Number), longitude: expect.any(Number), count: 1, level: 3 }])
+    expect(blocked).not.toHaveBeenCalled()
+  } finally {
+    aborted = true
+    for (const gate of gates) gate.release()
+    await Promise.allSettled(pending)
+    sqlite.close()
+  }
+}, 210000)

@@ -276,7 +276,8 @@ async function runScheduledRoutes(
   const outcomes = await Promise.all(
     routes.map(async (route) => {
       try {
-        const request = new Request(`https://pathguardian.internal${route}`, {
+        // Scheduled calls carry no incoming edge metadata or outgoing cf options.
+        const request = new Request<unknown, never>(`https://pathguardian.internal${route}`, {
           headers: { authorization: `Bearer ${env.CRON_SECRET}` },
         })
         const response = await openNextWorker.fetch(request, env, ctx)
@@ -316,7 +317,7 @@ const worker = {
     const url = new URL(request.url)
     if (url.hostname === 'path-guardian.com' && url.protocol === 'http:') {
       url.protocol = 'https:'
-      return Response.redirect(url, 308)
+      return Response.redirect(url.href, 308)
     }
     if (url.pathname === '/api/traffic-accidents/__health') {
       return handleTrafficAccidentsHealth(request, env)

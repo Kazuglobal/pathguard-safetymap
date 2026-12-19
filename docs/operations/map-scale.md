@@ -25,3 +25,29 @@ pnpm exec vitest run tests/unit/app/api/reports-local-load.test.ts --maxWorkers=
 ```
 
 投稿は100件ずつ計10万件をローカル関数に渡す。別途、合成報告10万件で索引と集計を、合成通学路10万件で候補のページ送りを確認する。外部サービスや10万同時接続の検証は含まない。
+
+## 既存データの移行と地図の集中アクセス
+
+以下は独立した作業ツリーで動くローカル検査。大規模試験はほかの試験と並列に実行しない。試験用フラグは実行後に元に戻す。
+
+```powershell
+npm run typecheck
+$oldUpgrade = $env:RUN_MAP_UPGRADE_100K
+$oldBurst = $env:RUN_MAP_BURST_100K
+try {
+  $env:RUN_MAP_UPGRADE_100K = '1'
+  pnpm exec vitest run tests/unit/db/map-scale-upgrade.test.ts --maxWorkers=1 --silent=false
+  if ($LASTEXITCODE -ne 0) { throw 'DB移行検査に失敗' }
+  $env:RUN_MAP_BURST_100K = '1'
+  pnpm exec vitest run tests/unit/app/api/reports-local-load.test.ts --maxWorkers=1 --silent=false
+  if ($LASTEXITCODE -ne 0) { throw '地図負荷試験に失敗' }
+} finally {
+  $env:RUN_MAP_UPGRADE_100K = $oldUpgrade
+  $env:RUN_MAP_BURST_100K = $oldBurst
+}
+```
+
+- Workerの型検査はビルド前にOpenNext付属の型定義を参照する。ビルドでは実際の worker.js の生成を別に検査する。
+- 移行前のメモリDBに合成した報告10万件と通学路10万件を入れる。移行後に元の件数、経路形状、派生矩形、更新・削除、外部キー、DB整合性を検査する。実D1の移行時間やクエリ上限は別途確認する。
+- 地図は同じ広域表示のGETを10万件開始し、全件を模擬認証で待たせてから100件ずつ通す。地図データは公開1件と本人限定1件。30秒キャッシュを模擬し、ほかのユーザーに本人限定の報告が渡らないことを検査する。待ち時間を含めたp95と、通過後のp95を分けて記録する。10万端末、異なる地域、実際の認証やCDNは再現しない。
+- 利用停止の検査は tests/unit/lib/upstash-rate-limiter.test.ts で実行する。テスト内だけで GLOBAL_AI_MONTH_UNITS、GLOBAL_MAPBOX_MONTH_UNITS、GLOBAL_IMAGE_PROCESSING_MONTH_UNITS、GLOBAL_IMAGE_GENERATION_MONTH_UNITS をゼロにし、対象の制限関数がRedisへ行く前に拒否することを確認する。これらの設定は本番へ自動で適用されない。個別の認証、DB、ブラウザからの直接通信などの課金までは停止できない。

@@ -85,6 +85,9 @@ if (result.error) throw result.error
 if (result.status !== 0) process.exit(result.status ?? 1)
 
 const buildTimeSecretValues = scrubOpenNextBuildEnvironment()
+if (!existsSync(path.join(openNextDir, 'worker.js'))) {
+  throw new Error('OpenNext build did not emit the Worker entry point')
+}
 const handlerPath = path.join(openNextDir, 'server-functions', 'default', 'handler.mjs')
 if (!existsSync(handlerPath)) {
   throw new Error(`OpenNext default server handler was not found: ${handlerPath}`)
