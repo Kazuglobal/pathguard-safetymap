@@ -1,3 +1,4 @@
+import { geminiClient, type GeminiClient } from "./gemini-client"
 import { randomUUID } from "node:crypto"
 
 import { z } from "zod"
@@ -6,7 +7,6 @@ import { callGeminiVision } from "@/lib/gemini-hazard"
 // Keep provider fanout aligned with the API's paid reservation and image loader.
 import { MAX_MODERATION_IMAGES } from '@/lib/danger-report-moderation-images'
 import {
-  getSanitizedGeminiApiKey,
   getSanitizedGeminiVisionModel,
 } from "@/lib/gemini-util"
 import {
@@ -19,8 +19,6 @@ import {
 
 export const DANGER_MODERATION_PROMPT_VERSION = "v2"
 
-const GEMINI_API_URL =
-  "https://generativelanguage.googleapis.com/v1beta"
 const TEXT_MODERATION_TIMEOUT_MS = 15_000
 const IMAGE_MODERATION_TIMEOUT_MS = 25_000
 const AUTO_APPROVE_MIN_CONFIDENCE = 0.7
@@ -166,14 +164,12 @@ function parseJsonLoose(text: string): unknown {
 
 async function callGeminiTextJson(
   prompt: string,
-  apiKey: string,
+  client: GeminiClient,
   model: string,
 ): Promise<string> {
-  const response = await fetch(
-    `${GEMINI_API_URL}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+  const response = await client.request(
+    model,
     {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig: {
@@ -206,13 +202,13 @@ async function callGeminiTextJson(
 
 async function moderateTextWithLlm(
   input: DangerModerationInput,
-  apiKey: string,
+  client: GeminiClient,
   model: string,
 ): Promise<DangerAiVerdict | null> {
   try {
     const raw = await callGeminiTextJson(
       buildDangerModerationPrompt(input),
-      apiKey,
+      client,
       model,
     )
     const parsed = dangerVerdictSchema.safeParse(parseJsonLoose(raw))
@@ -421,10 +417,10 @@ export async function moderateDangerReportWithAi(
   const startedAt = Date.now()
   const heuristic = moderateDangerReport(input)
 
-  let apiKey: string
+  let client: GeminiClient
   let model: string
   try {
-    apiKey = getSanitizedGeminiApiKey()
+    client = geminiClient()
     model = getSanitizedGeminiVisionModel("gemini-2.5-flash")
   } catch {
     return fallbackResult(heuristic, startedAt, null)
@@ -432,7 +428,7 @@ export async function moderateDangerReportWithAi(
 
   try {
     const [aiVerdict, imageFindings] = await Promise.all([
-      moderateTextWithLlm(input, apiKey, model),
+      moderateTextWithLlm(input, client, model),
       input.hasImage && input.imageDataUrls?.length
         ? moderateImagesWithVision(input.imageDataUrls)
         : Promise.resolve(null),

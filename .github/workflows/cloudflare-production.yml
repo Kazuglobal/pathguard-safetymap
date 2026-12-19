@@ -41,7 +41,7 @@ jobs:
       CONTACT_FROM_EMAIL: ${{ vars.CONTACT_FROM_EMAIL }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       CLAUDE_VISION_MODEL: ${{ vars.CLAUDE_VISION_MODEL }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_API_KEY: ${{ !vars.VERTEX_AI_PROJECT_ID && !vars.VERTEX_AI_WORKLOAD_IDENTITY_PROVIDER && secrets.GEMINI_API_KEY || '' }}
       GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL }}
       GEMINI_VISION_MODEL: ${{ vars.GEMINI_VISION_MODEL }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
@@ -115,6 +115,14 @@ jobs:
         run: python -B -m unittest discover -s tests/scripts -p 'test_verified*stage.py'
 
       - name: Build and deploy all production Workers
+        env:
+          VERTEX_AI_PROJECT_ID: ${{ vars.VERTEX_AI_PROJECT_ID }}
+          VERTEX_AI_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.VERTEX_AI_WORKLOAD_IDENTITY_PROVIDER }}
+          CLAUDE_OIDC_ORGANIZATION_ID: ${{ vars.CLAUDE_OIDC_ORGANIZATION_ID }}
+          CLAUDE_OIDC_FEDERATION_RULE_ID: ${{ vars.CLAUDE_OIDC_FEDERATION_RULE_ID }}
+          CLAUDE_OIDC_WORKSPACE_ID: ${{ vars.CLAUDE_OIDC_WORKSPACE_ID }}
+          OPENAI_OIDC_IDENTITY_PROVIDER_ID: ${{ vars.OPENAI_OIDC_IDENTITY_PROVIDER_ID }}
+          OPENAI_OIDC_SERVICE_ACCOUNT_ID: ${{ vars.OPENAI_OIDC_SERVICE_ACCOUNT_ID }}
         run: pnpm deploy:cloudflare
 
       - name: Verify production is reachable

@@ -3,7 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { assessAlertLocation, readAlertSource } from '@/lib/local-alert-location'
 
 vi.mock('@/lib/mapbox-config', () => ({ getMapboxToken: () => 'pk.test' }))
-vi.mock('@/lib/gemini-util', () => ({ getSanitizedGeminiApiKey: () => 'test-key' }))
+vi.mock(import('@/lib/gemini-util'), async (importOriginal) => ({
+  ...await importOriginal(),
+  getSanitizedGeminiApiKey: () => 'test-key',
+}))
 const address = '新宿区高田馬場1-25-21'
 const evidence = `${address}で声かけ事案が発生しました。`
 const alert = { prefecture: '東京都', city: '新宿区', category: 'voice_call' as const, description: '通学中の児童への声かけが発生しました', source_url: 'https://www.city.shinjuku.lg.jp/alert', occurred_at: '2026-10-10T00:00:00.000Z' }

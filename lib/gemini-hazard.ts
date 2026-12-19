@@ -1,3 +1,4 @@
+import { geminiClient } from "./gemini-client"
 import type {
   PromptType,
   VisionResult,
@@ -37,11 +38,9 @@ export type HazardAnalysisResult = {
 }
 
 import {
-  getSanitizedGeminiApiKey,
   getSanitizedGeminiVisionModel,
 } from "./gemini-util"
 
-const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta"
 
 // ---- JSON 抽出 ----
 
@@ -98,7 +97,7 @@ export async function callGeminiVision(
     throw new Error("画像データが不足しています")
   }
 
-  const apiKey = getSanitizedGeminiApiKey()
+  const client = geminiClient()
   const model = getSanitizedGeminiVisionModel(defaultModel)
 
   let mimeType = "image/jpeg"
@@ -117,7 +116,7 @@ export async function callGeminiVision(
   }
 
   const parts: any[] = [
-    { inline_data: { mime_type: mimeType, data: dataBase64 } },
+    { inlineData: { mimeType, data: dataBase64 } },
     { text: prompt },
   ]
 
@@ -132,11 +131,9 @@ export async function callGeminiVision(
     }),
   }
 
-  const res = await fetch(
-    `${GEMINI_API_URL}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+  const res = await client.request(
+    model,
     {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(requestBody),
       ...(timeoutSignal(generationConfig?.timeoutMs) ? { signal: timeoutSignal(generationConfig?.timeoutMs) } : {}),
     }

@@ -1,3 +1,4 @@
+import { geminiClient, type GeminiClient } from "./gemini-client"
 export type GeneratedImage = {
   mimeType: string
   dataUrl: string
@@ -14,8 +15,6 @@ export type GenerateImageResult = {
   model: string
 }
 
-const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta"
-import { getSanitizedGeminiApiKey } from "./gemini-util"
 export const FORCED_GEMINI_IMAGE_MODEL = "gemini-nano-banana-3"
 
 // Security: Allowed domains for file downloads (SSRF protection)
@@ -154,7 +153,7 @@ function buildGenerateContentRequestBody({
 }
 
 async function tryImagesGenerate(
-  apiKey: string,
+  client: GeminiClient,
   model: string,
   prompt: string,
   timeoutMs: number,
@@ -177,17 +176,10 @@ async function tryImagesGenerate(
     body.instances[0].referenceImage = { mimeType: sanitizeMimeType(imageMimeType), data: imageBase64 }
   }
 
-  const url = `${GEMINI_API_URL}/models/${safeModel}:predict`
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": apiKey
-    },
+  return client.request(safeModel, {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(timeoutMs),
-  })
-  return res
+  }, "predict")
 }
 
 async function downloadToBase64(uri: string, apiKey: string): Promise<{ mimeType: string; dataUrl: string } | null> {
@@ -243,7 +235,7 @@ async function downloadToBase64(uri: string, apiKey: string): Promise<{ mimeType
   }
 }
 
-async function extractImagesFromAny(data: any, apiKey: string): Promise<GeneratedImage[]> {
+async function extractImagesFromAny(data: any, apiKey?: string): Promise<GeneratedImage[]> {
   const images: GeneratedImage[] = []
   const fileUris: { uri: string; mimeType?: string }[] = []
 
@@ -310,6 +302,7 @@ async function extractImagesFromAny(data: any, apiKey: string): Promise<Generate
   visit(data)
   // Download any referenced files
   for (const it of fileUris) {
+    if (!apiKey) break
     if (images.length >= MAX_IMAGE_COUNT) break
     const mt = (it.mimeType as string | undefined) || 'image/png'
     if (!mt.startsWith('image/')) continue
@@ -341,7 +334,7 @@ export async function generateImageWithGeminiWithModel({
   imageBase64,
   imageMimeType,
 }: GenerateImageParams): Promise<GenerateImageResult> {
-  const apiKey = getSanitizedGeminiApiKey()
+  const client = geminiClient()
 
   if (imageBase64) {
     const validatedMimeType = validateInputMimeType(imageMimeType)
@@ -381,10 +374,10 @@ export async function generateImageWithGeminiWithModel({
     // Imagen models use :predict endpoint
     if (isImagenModel(model)) {
       try {
-        const primary = await tryImagesGenerate(apiKey, model, text, initialCallTimeoutMs, imageBase64, imageMimeType)
+        const primary = await tryImagesGenerate(client, model, text, initialCallTimeoutMs, imageBase64, imageMimeType)
         if (primary.ok) {
           const payload = await primary.json()
-          const primaryImages = await extractImagesFromAny(payload, apiKey)
+          const primaryImages = await extractImagesFromAny(payload, client.downloadKey)
           if (primaryImages.length > 0) {
             console.log(`[Gemini] Success with model: ${model} via :predict`)
             return { images: primaryImages, model }
@@ -423,15 +416,10 @@ export async function generateImageWithGeminiWithModel({
           imageOnly,
         })
 
-        const res = await fetch(
-          `${GEMINI_API_URL}/models/${encodeURIComponent(safeModel)}:generateContent`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-Goog-Api-Key": apiKey },
-            body: JSON.stringify(requestBody),
-            signal: AbortSignal.timeout(callTimeoutMs),
-          }
-        )
+        const res = await client.request(safeModel, {
+          body: JSON.stringify(requestBody),
+          signal: AbortSignal.timeout(callTimeoutMs),
+        })
 
         if (!res.ok) {
           const errText = await res.text()
@@ -441,7 +429,7 @@ export async function generateImageWithGeminiWithModel({
         }
 
         const data = await res.json()
-        return extractImagesFromAny(data, apiKey)
+        return extractImagesFromAny(data, client.downloadKey)
       }
 
       const tryGenerateContentWithTimeoutRetry = async (imageOnly: boolean): Promise<GeneratedImage[] | null> => {

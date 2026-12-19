@@ -16,7 +16,14 @@ export function getSanitizedGeminiModel(defaultModel = "gemini-2.5-flash"): stri
 
 export function getSanitizedGeminiVisionModel(defaultModel = "gemini-2.5-flash"): string {
   const raw = process.env.GEMINI_VISION_MODEL || defaultModel
-  return raw.trim()
+  return vertexCompatibleModel(raw.trim())
+}
+
+// Vertex AI retired 2.5 Flash in October 2026. Keep the Developer API unchanged.
+export function vertexCompatibleModel(model: string): string {
+  return process.env.VERTEX_AI_PROJECT_ID && model === "gemini-2.5-flash"
+    ? REALTIME_VISION_DEFAULT_MODEL
+    : model
 }
 
 /**

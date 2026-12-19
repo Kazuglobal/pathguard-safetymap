@@ -77,7 +77,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unsupported image format' }, { status: 400 })
     }
     const base64 = Buffer.from(await object.arrayBuffer()).toString('base64')
-    // ANTHROPIC_API_KEY があれば Claude Haiku、無ければ従来どおり Gemini を使う。
+    // Claude の認証設定があれば Claude Haiku、無ければ従来どおり Gemini を使う。
     const responseText = hasClaudeApiKey()
       ? await callClaudeVision({
         base64,

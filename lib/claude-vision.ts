@@ -1,6 +1,7 @@
 // WorkersではNode用のnode-fetch/https.Agentを使わず、標準Fetch APIで通信する。
 import "@anthropic-ai/sdk/shims/web"
 import Anthropic from "@anthropic-ai/sdk"
+import { aiBinding } from "./ai-binding"
 
 /** 画像解析に使う既定モデル。環境変数 CLAUDE_VISION_MODEL で上書きできる。 */
 export const CLAUDE_VISION_DEFAULT_MODEL = "claude-haiku-5-5"
@@ -8,7 +9,7 @@ export const CLAUDE_VISION_DEFAULT_MODEL = "claude-haiku-5-5"
 type ImageMediaType = "image/jpeg" | "image/png" | "image/gif" | "image/webp"
 
 export function hasClaudeApiKey(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY?.trim())
+  return Boolean(aiBinding("CLAUDE") || process.env.ANTHROPIC_API_KEY?.trim())
 }
 
 /** 実際に呼ぶモデル名(座標の基準になる画像の大きさもモデルで決まる)。 */
@@ -41,12 +42,14 @@ export async function callClaudeVision(params: {
   /** 応答が届いたら(断り・打ち切りで throw する前にも)使ったトークンを渡す。 */
   onUsage?: (usage: ClaudeUsage) => void
 }): Promise<string> {
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim()
+  const binding = aiBinding("CLAUDE")
+  const apiKey = binding ? "binding" : process.env.ANTHROPIC_API_KEY?.trim()
   if (!apiKey) throw new Error("Missing ANTHROPIC_API_KEY")
 
   const client = new Anthropic({
     apiKey,
-    fetch: globalThis.fetch,
+    ...(binding ? { baseURL: "https://api.anthropic.com", authToken: null } : {}),
+    fetch: binding ? binding.fetch.bind(binding) : globalThis.fetch,
     maxRetries: 0,
     timeout: params.timeoutMs ?? DEFAULT_TIMEOUT_MS,
   })

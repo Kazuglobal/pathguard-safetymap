@@ -1,3 +1,4 @@
+import { geminiClient } from "./gemini-client"
 // =============================================
 // 不審者アラート AI一次審査（LLM/Vision 実審査）
 // 設計書: docs/plans/2026-06-28-suspicious-alert-map-visualization-plan.md §1.5
@@ -18,7 +19,7 @@
 import { z } from "zod"
 
 import { callGeminiVision } from "@/lib/gemini-hazard"
-import { getSanitizedGeminiApiKey, getSanitizedGeminiVisionModel } from "@/lib/gemini-util"
+import { getSanitizedGeminiVisionModel } from "@/lib/gemini-util"
 import {
   moderateSuspiciousAlert,
   type ModerationStatus,
@@ -32,7 +33,6 @@ export interface AiModerationInput {
   imageDataUrls?: readonly string[]
 }
 
-const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta"
 
 /** テキスト審査のタイムアウト。超過時はヒューリスティックへフォールバック。 */
 const TEXT_MODERATION_TIMEOUT_MS = 15_000
@@ -101,14 +101,12 @@ ${text}
 
 /** Gemini へのテキストのみの generateContent 呼び出し（構造化JSON出力・低温度・タイムアウト付き）。 */
 async function callGeminiTextJson(prompt: string): Promise<string> {
-  const apiKey = getSanitizedGeminiApiKey()
+  const client = geminiClient()
   const model = getSanitizedGeminiVisionModel("gemini-2.5-flash")
 
-  const res = await fetch(
-    `${GEMINI_API_URL}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+  const res = await client.request(
+    model,
     {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig: {
@@ -321,7 +319,7 @@ function joinReasons(parts: string[], maxLength = 400): string {
  *
  * - まずヒューリスティック（moderateSuspiciousAlert）で下限の判定を作り、
  *   AI審査は判定を「厳しくする方向」にのみ作用する。
- * - APIキー未設定・AI失敗時はヒューリスティック判定をそのまま返す（後方互換）。
+ * - Gemini 認証未設定・AI失敗時はヒューリスティック判定をそのまま返す（後方互換）。
  * - 決して throw しない。
  */
 export async function moderateSuspiciousAlertWithAi(
@@ -331,9 +329,9 @@ export async function moderateSuspiciousAlertWithAi(
   const hasImage = Boolean(input.hasImage)
   const heuristic = moderateSuspiciousAlert({ text, hasImage })
 
-  // APIキー未設定（ローカル開発等）はヒューリスティックのみで動く。
+  // Gemini 認証未設定（ローカル開発等）はヒューリスティックのみで動く。
   try {
-    getSanitizedGeminiApiKey()
+    geminiClient()
   } catch {
     return heuristic
   }
