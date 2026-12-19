@@ -52,6 +52,14 @@ describe('GET /api/cron/moderation-sweep (D1)', () => {
     expect(mocks.list).not.toHaveBeenCalled()
   })
 
+  it('defers all remaining work when shared AI usage is paused', async () => {
+    vi.stubEnv('GLOBAL_AI_DAY_UNITS', '0')
+    mocks.list.mockResolvedValue([{ id: 'r-1' }, { id: 'r-2' }])
+    const response = await GET(request())
+    expect(await response.json()).toMatchObject({ processed: 0, deferred: 2 })
+    expect(mocks.moderate).not.toHaveBeenCalled()
+  })
+
   it('reserves execution time for the current report', () => {
     expect(hasModerationSweepTimeRemaining(1_000, 220_999)).toBe(true)
     expect(hasModerationSweepTimeRemaining(1_000, 221_000)).toBe(false)

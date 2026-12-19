@@ -326,6 +326,47 @@ describe("checkPaidApiRateLimit", () => {
     expect(mocks.limit).toHaveBeenCalledWith("user-1", { rate: 1 })
   })
 
+  it.each(['0', 'bad', '-1', ''])('blocks disabled or invalid shared budgets before Redis (%j)', async raw => {
+    for (const kind of ['AI', 'MAPBOX', 'IMAGE_GENERATION', 'IMAGE_PROCESSING']) {
+      vi.stubEnv('GLOBAL_' + kind + '_MONTH_UNITS', raw)
+    }
+    const api = await import('@/lib/upstash-rate-limiter')
+    const results = await Promise.all([
+      api.checkApiRateLimit('mapbox-matrix:u'), api.checkApiRateLimit('mapbox-directions:u'),
+      api.checkApiRateLimit('mapbox-tilequery:u'), api.checkPaidApiRateLimit('mapbox', 'u'),
+      api.checkGeminiRateLimit('u'), api.checkHazardAnalysisUploadRateLimit('u'),
+      api.checkPaidApiRateLimit('ai', 'u'), api.reserveModerationBudget(1),
+      api.checkPaidApiRateLimit('image-processing', 'u'), api.checkImageGenerationRateLimit('u'),
+    ])
+    expect(results.every(result => !result.success && Number(result.reset) > Date.now())).toBe(true)
+    expect(mocks.limit).not.toHaveBeenCalled()
+    expect(mocks.eval).not.toHaveBeenCalled()
+    expect((await api.checkApiRateLimit('report-create:u')).success).toBe(true)
+  })
+
+  it('reserves shared windows with the user counter and honors a monthly rejection', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-09-04T01:00:00Z'))
+    vi.stubEnv('GLOBAL_AI_DAY_UNITS', '100')
+    vi.stubEnv('GLOBAL_AI_MONTH_UNITS', '500')
+    try {
+      mocks.eval.mockResolvedValueOnce([0, 3])
+      const { checkPaidApiRateLimit } = await import('@/lib/upstash-rate-limiter')
+      expect(await checkPaidApiRateLimit('ai', 'user-1', 2)).toEqual({
+        success: false, reset: Date.parse('2026-09-30T15:00:00Z'),
+      })
+      expect(mocks.eval.mock.calls[0][1]).toEqual([
+        'production:paid:daily:ai:2026-09-04:user-1',
+        'production:shared:ai:DAY:2026-09-04', 'production:shared:ai:MONTH:2026-09',
+      ])
+      vi.stubEnv('GLOBAL_AI_DAY_UNITS', '0')
+      expect((await checkPaidApiRateLimit('ai', 'user-2')).success).toBe(false)
+      expect(mocks.eval).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it("charges weighted provider-call units to both windows", async () => {
     const { checkPaidApiRateLimit } = await import("@/lib/upstash-rate-limiter")
 

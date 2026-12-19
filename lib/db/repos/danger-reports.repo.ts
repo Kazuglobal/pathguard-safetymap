@@ -40,7 +40,7 @@ export interface DangerReportListInput {
   limit?: number
 }
 
-function validateListInput(input: DangerReportListInput): number {
+export function validateListInput(input: DangerReportListInput): number {
   const limit = Math.min(2_000, Math.max(1, Math.trunc(input.limit ?? 500)))
   if (input.statuses && (input.statuses.length === 0 || input.statuses.length > 10)) {
     throw new RangeError('Invalid statuses')
@@ -120,8 +120,11 @@ export function createDangerReportsRepo(db: AppDb) {
           : sql`substr(${dangerReports.createdAt}, 1, 10) >= ${input.createdAfter.slice(0, 10)}`)
       }
       if (input.bounds) {
-        const longitude = coarseDecimals === null ? sql`${dangerReports.longitude}` : sql`round(${dangerReports.longitude}, ${coarseDecimals})`
-        const latitude = coarseDecimals === null ? sql`${dangerReports.latitude}` : sql`round(${dangerReports.latitude}, ${coarseDecimals})`
+        // Keep the precision literal so SQLite can match the expression indexes.
+        const longitude = coarseDecimals === null ? sql`${dangerReports.longitude}` : coarseDecimals === 3
+          ? sql`round(${dangerReports.longitude}, 3)` : sql`round(${dangerReports.longitude}, 2)`
+        const latitude = coarseDecimals === null ? sql`${dangerReports.latitude}` : coarseDecimals === 3
+          ? sql`round(${dangerReports.latitude}, 3)` : sql`round(${dangerReports.latitude}, 2)`
         predicates.push(
           sql`${longitude} >= ${input.bounds.minLng}`,
           sql`${longitude} <= ${input.bounds.maxLng}`,

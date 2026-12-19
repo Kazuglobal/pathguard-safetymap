@@ -33,6 +33,7 @@ function LayoutProviderInner({ children }: LayoutProviderInnerProps) {
   const [user, setUser] = useState<User | null>(null)
   // 確定するまでは loading。ヘッダーに「ログイン/新規登録」を先に描かないために使う
   const [status, setStatus] = useState<AuthStatus>("loading")
+  const [adminId, setAdminId] = useState<string | null>(null)
   const [displayName, setDisplayName] = useState<string | null>(null)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const logoutInFlightRef = useRef(false)
@@ -122,6 +123,7 @@ function LayoutProviderInner({ children }: LayoutProviderInnerProps) {
   const profileRequestSeqRef = useRef(0)
   const refreshProfile = useCallback(async () => {
     profileRequestSeqRef.current += 1
+    setAdminId(null)
     const seq = profileRequestSeqRef.current
     const isLatest = () => seq === profileRequestSeqRef.current
     try {
@@ -131,8 +133,9 @@ function LayoutProviderInner({ children }: LayoutProviderInnerProps) {
         setDisplayName(null)
         return
       }
-      const { profile } = (await response.json()) as { profile?: { display_name?: string | null } | null }
+      const { profile, viewer } = (await response.json()) as { viewer?: { id: string; isAdmin: boolean }; profile?: { display_name?: string | null } | null }
       if (!isLatest()) return
+      setAdminId(viewer?.isAdmin ? viewer.id : null)
       setDisplayName(getDisplayName(profile))
     } catch {
       if (isLatest()) setDisplayName(null)
@@ -172,8 +175,8 @@ function LayoutProviderInner({ children }: LayoutProviderInnerProps) {
   }, [router, supabase])
 
   const authValue = useMemo(
-    () => ({ status, user, displayName, isLoggingOut, logout: handleLogout, refreshProfile }),
-    [status, user, displayName, isLoggingOut, handleLogout, refreshProfile],
+    () => ({ status, user, isAdmin: !!user && user.id === adminId, displayName, isLoggingOut, logout: handleLogout, refreshProfile }),
+    [status, user, adminId, displayName, isLoggingOut, handleLogout, refreshProfile],
   )
 
   return (

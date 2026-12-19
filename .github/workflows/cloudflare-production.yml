@@ -114,6 +114,8 @@ jobs:
       - name: Test verified nationwide publication guards
         run: python -B -m unittest discover -s tests/scripts -p 'test_verified*stage.py'
 
+      - name: Apply verified map upgrades before switching Workers
+        run: node scripts/cloudflare/apply-map-upgrade.mjs production
       - name: Build and deploy all production Workers
         env:
           VERTEX_AI_PROJECT_ID: ${{ vars.VERTEX_AI_PROJECT_ID }}

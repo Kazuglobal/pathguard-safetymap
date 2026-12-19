@@ -20,7 +20,10 @@ export async function GET() {
   if (actor.kind !== 'user') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   try {
     const profile = await getProfile(actor, actor.id)
-    return NextResponse.json({ profile: toProfileJson(profile, actor.email) })
+    return NextResponse.json({
+      profile: toProfileJson(profile, actor.email),
+      viewer: { id: actor.id, isAdmin: actor.isAdmin },
+    }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
     if (error instanceof AuthzError) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     return NextResponse.json({ error: 'Failed to load profile' }, { status: 500 })

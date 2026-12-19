@@ -1,5 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server'
 
+import { reserveModerationBudget } from '@/lib/upstash-rate-limiter'
+import { moderationImageKeys } from '@/lib/danger-report-moderation-images'
 import { verifyCronSecret } from '@/lib/cron-auth'
 import {
   MAX_DANGER_MODERATION_FALLBACKS,
@@ -61,6 +63,13 @@ export async function GET(request: NextRequest) {
           }
           continue
         }
+      }
+      const images = moderationImageKeys({ ...report, processedImageKeys: report.processedImageKeys ?? [] })
+      const budget = await reserveModerationBudget(1 + images.length)
+      if (!budget.success) {
+        processed -= 1
+        deferred = reports.length - processed
+        break
       }
       const result = await moderateDangerReportRecord(report, mode)
       if (result.outcome === 'updated') {

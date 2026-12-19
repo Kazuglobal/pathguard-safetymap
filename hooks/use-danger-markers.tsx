@@ -17,7 +17,10 @@ import {
   type MarkerGroup,
 } from "@/lib/map/marker-clustering"
 
+import type { OverviewCell } from '@/lib/db/repos/report-overview'
+
 interface UseDangerMarkersParams {
+  cells?: OverviewCell[]
   mapRef: MutableRefObject<mapboxgl.Map | null>
   mapInitializedRef: MutableRefObject<boolean>
   dangerReports: DangerReport[]
@@ -46,6 +49,7 @@ interface MarkerEntry {
  * (Mapboxネイティブクラスタへ置換しない設計判断。lib/map/marker-clustering.ts 参照)。
  */
 export function useDangerMarkers({
+  cells,
   mapRef,
   mapInitializedRef,
   dangerReports,
@@ -121,12 +125,12 @@ export function useDangerMarkers({
 
     const addClusterMarker = (
       lngLat: [number, number],
-      entries: MarkerEntry[],
+      count: number,
+      maxLevel: number,
       currentZoom: number,
     ) => {
       // クラスタ色はメンバー中の最大危険度(安全側: 最悪ケースを見せる)
-      const maxLevel = Math.max(...entries.map((entry) => entry.report.danger_level));
-      const count = entries.length;
+
       const size = Math.min(54, 40 + count * 2);
 
       const markerElement = document.createElement("div");
@@ -203,13 +207,14 @@ export function useDangerMarkers({
         const hasLabelRoom =
           zoom >= PIN_LABEL_MIN_ZOOM ? findPointsWithLabelRoom(displayed, zoom) : null;
 
+        cells?.forEach(cell => addClusterMarker([cell.longitude, cell.latitude], cell.count, cell.level, zoom))
         displayed.forEach((group, index) => {
           const lngLat: [number, number] = [group.longitude, group.latitude];
           if (group.items.length === 1) {
             const entry = group.items[0];
             addMarker(entry.report, entry.isPending, lngLat, hasLabelRoom?.[index] ?? false);
           } else {
-            addClusterMarker(lngLat, group.items, zoom);
+            addClusterMarker(lngLat, group.items.length, Math.max(...group.items.map(entry => entry.report.danger_level)), zoom);
           }
         });
       } catch (error) {
@@ -226,5 +231,5 @@ export function useDangerMarkers({
     };
   // Re-evaluate dependencies: mapStyle might not be needed if markers don't change with style
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dangerReports, pendingReports, showPending, mapInitializedRef.current]); // Removed mapStyle, is3DEnabled, selectedLocation
+  }, [cells, dangerReports, pendingReports, showPending, mapInitializedRef.current]); // Removed mapStyle, is3DEnabled, selectedLocation
 }

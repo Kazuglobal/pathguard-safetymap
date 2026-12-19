@@ -201,7 +201,12 @@ export async function checkApiRateLimit(
   identifier: string,
   { requireBackend = false }: { requireBackend?: boolean } = {},
 ): Promise<RateLimitResult> {
-  return checkLimit('api', identifier, 60, 60, { requireBackend })
+  const isMapbox = /^mapbox-(directions|matrix|tilequery):/.test(identifier)
+  const blocked = isMapbox && localBudgetRejection('mapbox')
+  if (blocked) return blocked
+  const result = await checkLimit('api', identifier, 60, 60, { requireBackend })
+  return result.success && isMapbox
+    ? checkSharedBudget('mapbox') : result
 }
 
 /** お問い合わせ: 5件/10分(未ログインでも送れるので、IP ごとに厳しめに制限する) */
@@ -211,11 +216,16 @@ export async function checkContactRateLimit(identifier: string): Promise<RateLim
 
 /** Gemini API: 10リクエスト/分 */
 export async function checkGeminiRateLimit(identifier: string): Promise<RateLimitResult> {
-  return checkLimit('gemini', identifier, 10, 60, { requireBackend: true })
+  const blocked = localBudgetRejection('ai')
+  if (blocked) return blocked
+  const result = await checkLimit('gemini', identifier, 10, 60, { requireBackend: true })
+  return result.success ? checkSharedBudget('ai') : result
 }
 
 /** 両方の写真解析ルートで共有する、ボディ読込前の20リクエスト/分。 */
 export async function checkHazardAnalysisUploadRateLimit(userId: string): Promise<RateLimitResult> {
+  const blocked = localBudgetRejection('ai')
+  if (blocked) return blocked
   return checkLimit('hazard-analysis-upload', userId, 20, 60, { requireBackend: true })
 }
 
@@ -234,17 +244,80 @@ const PAID_API_POLICY: Record<PaidApiKind, {
   },
 }
 
-const DAILY_LIMIT_SCRIPT = `
-local current = tonumber(redis.call('GET', KEYS[1]) or '0')
+// Check every window before incrementing any counter. KEYS and (limit, reset) pairs
+// are ordered from shortest to longest, so a rejection returns its latest reset.
+const BUDGET_SCRIPT = `
 local cost = tonumber(ARGV[1])
-local maximum = tonumber(ARGV[2])
-if current + cost > maximum then
-  return {0, current}
+local warning = 0
+for i = #KEYS, 1, -1 do
+  local current = tonumber(redis.call('GET', KEYS[i]) or '0')
+  local maximum = tonumber(ARGV[2*i])
+  if current + cost > maximum then return {0, i} end
+  if current < maximum * 0.8 and current + cost >= maximum * 0.8 then warning = i end
 end
-local updated = redis.call('INCRBY', KEYS[1], cost)
-redis.call('PEXPIREAT', KEYS[1], tonumber(ARGV[3]))
-return {1, updated}
+for i = 1, #KEYS do
+  redis.call('INCRBY', KEYS[i], cost)
+  redis.call('PEXPIREAT', KEYS[i], tonumber(ARGV[2*i+1]))
+end
+return {1, 0, warning}
 `
+
+type Window = { key: string; limit: number; reset: number; label: string }
+
+function sharedWindows(kind: string, now: number): Window[] {
+  const { date, reset } = jstDailyWindow(now)
+  const local = new Date(now + JST_OFFSET_MS)
+  const monthReset = Date.UTC(local.getUTCFullYear(), local.getUTCMonth() + 1, 1) - JST_OFFSET_MS
+  const windows: Window[] = []
+  for (const [label, period, expiry] of [
+    ['MINUTE', Math.floor(now / 60000), now - now % 60000 + 60000],
+    ['DAY', date, reset],
+    ['MONTH', date.slice(0, 7), monthReset],
+  ] as const) {
+    const raw = process.env[`GLOBAL_${kind.toUpperCase().replaceAll('-', '_')}_${label}_UNITS`]
+    if (raw === undefined) continue
+    // Zero is an emergency stop. Invalid configured values also fail closed.
+    const limit = /^\d+$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : 0
+    windows.push({ label, limit, reset: expiry, key: rateLimitPrefix(`shared:${kind}:${label}:${period}`) })
+  }
+  return windows
+}
+
+// An explicitly disabled or undersized window can reject locally before the
+// per-user limiter contacts Redis. The atomic check still runs for other calls.
+function localBudgetRejection(kind: string, cost = 1): RateLimitResult | undefined {
+  const blocked = sharedWindows(kind, Date.now()).filter(w => w.limit < cost)
+  if (blocked.length) return { success: false, reset: Math.max(...blocked.map(w => w.reset)) }
+}
+
+export function reserveModerationBudget(cost: number) {
+  if (!Number.isSafeInteger(cost) || cost <= 0) throw new RangeError('Invalid moderation cost')
+  return checkSharedBudget('ai', cost)
+}
+
+async function checkSharedBudget(kind: string, cost = 1, personal?: Window): Promise<RateLimitResult> {
+  const shared = sharedWindows(kind, Date.now())
+  const windows = personal ? [personal, ...shared].sort((a, b) => a.reset - b.reset) : shared
+  if (!windows.length) return { success: true }
+  const blocked = windows.filter(w => w.limit < cost)
+  if (blocked.length) return { success: false, reset: Math.max(...blocked.map(w => w.reset)) }
+  if (!isConfigured()) return fallbackResult('missing_configuration', undefined, true)
+  const loaded = await getModules()
+  if (!loaded.modules) return fallbackResult('module_import_failed', loaded.error, true)
+  try {
+    const redis = new loaded.modules.Redis(redisOptions())
+    const [allowed, index, warning] = await redis.eval<string[], [number, number, number?]>(
+      BUDGET_SCRIPT, windows.map(w => w.key),
+      [String(cost), ...windows.flatMap(w => [String(w.limit), String(w.reset)])],
+    )
+    const label = warning && windows[warning - 1]?.label
+    if (label && label !== 'user') console.warn('[budget] 80% reached', { kind, label })
+    return Number(allowed) === 1 ? { success: true }
+      : { success: false, reset: windows[index - 1]?.reset ?? windows[0].reset }
+  } catch (error) {
+    return upstashFailure(`paid:daily:${kind}`, error, true)
+  }
+}
 
 function jstDailyWindow(now: number): { date: string; reset: number } {
   const shifted = new Date(now + JST_OFFSET_MS)
@@ -269,6 +342,8 @@ export async function checkPaidApiRateLimit(
   if (!Number.isSafeInteger(cost) || cost < 1) {
     throw new RangeError('Rate limit cost must be a positive safe integer')
   }
+  const blocked = localBudgetRejection(kind, cost)
+  if (blocked) return blocked
   if (!isConfigured()) return fallbackResult('missing_configuration', undefined, true)
 
   const policy = PAID_API_POLICY[kind]
@@ -291,23 +366,10 @@ export async function checkPaidApiRateLimit(
   // Resolve the day after the asynchronous minute check (which can cross midnight).
   const { date, reset: dailyReset } = jstDailyWindow(Date.now())
 
-  const loaded = await getModules()
-  if (!loaded.modules) return fallbackResult('module_import_failed', loaded.error, true)
-  let result: [number, number]
-  try {
-    const redis = new loaded.modules.Redis(redisOptions())
-    result = await redis.eval<string[], [number, number]>(
-      DAILY_LIMIT_SCRIPT,
-      [rateLimitPrefix(`paid:daily:${kind}:${date}:${userId}`)],
-      [String(cost), String(dailyLimit), String(dailyReset)],
-    )
-  } catch (error) {
-    return upstashFailure(`paid:daily:${kind}`, error, true)
-  }
-
-  return Number(result[0]) === 1
-    ? { success: true }
-    : { success: false, reset: dailyReset }
+  return checkSharedBudget(kind, cost, {
+    key: rateLimitPrefix(`paid:daily:${kind}:${date}:${userId}`),
+    limit: dailyLimit, reset: dailyReset, label: 'user',
+  })
 }
 
 function boundedPositiveInteger(
@@ -324,6 +386,8 @@ function boundedPositiveInteger(
 export async function checkImageGenerationRateLimit(
   identifier: string,
 ): Promise<RateLimitResult> {
+  const blocked = localBudgetRejection('image-generation')
+  if (blocked) return blocked
   const requests = boundedPositiveInteger(
     process.env.IMAGE_GENERATION_RATE_LIMIT_REQUESTS,
     20,
@@ -334,7 +398,8 @@ export async function checkImageGenerationRateLimit(
     300,
     3_600,
   )
-  return checkLimit('image-generation', identifier, requests, windowSeconds, { requireBackend: true })
+  const result = await checkLimit('image-generation', identifier, requests, windowSeconds, { requireBackend: true })
+  return result.success ? checkSharedBudget('image-generation') : result
 }
 
 /** レート制限超過時の標準レスポンス */

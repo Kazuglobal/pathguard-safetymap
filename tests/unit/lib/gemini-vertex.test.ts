@@ -69,6 +69,7 @@ it("keeps unconfigured deployments on the Developer API with a header only", asy
   vi.stubEnv("VERTEX_AI_PROJECT_ID", "")
   vi.stubEnv("GEMINI_API_KEY", "test")
   context.mockReturnValue({ env: {} })
+  direct.mockResolvedValueOnce(Response.json({}))
   await geminiClient().request("gemini-2.5-flash", {})
   expect(direct.mock.calls[0][0]).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
   expect(direct.mock.calls[0][1].headers["X-Goog-Api-Key"]).toBe("test")

@@ -20,6 +20,7 @@ export interface DailyOpsMetrics {
   yearMonth: string
   newDangerReports24h: number
   pendingModerationReports: number
+  delayedPushReports?: number
   failedModerationReports: number
   newAbuseReports24h: number
   newContactMessages24h: number
@@ -43,6 +44,9 @@ export function buildDailyOpsReportMail(metrics: DailyOpsMetrics): {
   const budgetAlertProviders = metrics.providers.filter((p) => p.alert)
   const warnings: string[] = []
 
+  if (metrics.delayedPushReports) {
+    warnings.push(`承認から30分以上たっても通知が完了していない報告が ${metrics.delayedPushReports} 件あります`)
+  }
   if (metrics.failedModerationReports > 0) {
     warnings.push(`AIモデレーション失敗の報告が ${metrics.failedModerationReports} 件あります`)
   }

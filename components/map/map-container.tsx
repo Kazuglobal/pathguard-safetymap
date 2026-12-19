@@ -133,6 +133,7 @@ export default function MapContainer({
   // 初期値は全国・絞り込みなし(ホームやニュースで選んだ地域を持ち込まない。lib/map/empty-area-notice.ts)
   const [filterOptions, setFilterOptions] = useState<MapReportFilters>(DEFAULT_MAP_REPORT_FILTERS)
   // 地図の現在の表示範囲（bbox）。大量報告時に全件取得しないための絞り込みに使う。
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false) // モバイルでのサイドバー表示状態
   const [mapBounds, setMapBounds] = useState<DangerReportBounds | null>(null)
   const boundsDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const dangerReportsFilterOptions = useMemo(
@@ -147,7 +148,9 @@ export default function MapContainer({
     setPendingReports,
     isFilterRefreshing,
     reportsLoadState,
+    cells = [],
   } = useDangerReports({
+    overview: !isSidebarOpen && !initialReportId,
     supabase,
     filterOptions: dangerReportsFilterOptions,
     toast,
@@ -178,7 +181,6 @@ export default function MapContainer({
   const selectionMarker = useRef<mapboxgl.Marker | null>(null)
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false) // ReportDetailModal 用
   const openedDeepLinkReportIdRef = useRef<string | null>(null)
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false) // モバイルでのサイドバー表示状態
   const clickListenerAdded = useRef(false)
   const styleChangeInProgress = useRef(false)
   const mapClickHandler = useRef<((e: mapboxgl.MapMouseEvent) => void) | null>(null)
@@ -964,6 +966,7 @@ export default function MapContainer({
   // --- Marker Rendering ---
   // 危険レポートの地図マーカー描画。挙動はそのままフックへ抽出。
   useDangerMarkers({
+    cells,
     mapRef: map,
     mapInitializedRef: mapInitialized,
     dangerReports,
@@ -1192,7 +1195,7 @@ export default function MapContainer({
     hasMapError: Boolean(mapError),
     reportsLoadState,
     filters: filterOptions,
-    reportCount: dangerReports.length + pendingReports.length,
+    reportCount: dangerReports.length + pendingReports.length + cells.length,
     isDismissed: isEmptyAreaNoticeDismissed,
     isScreenTooShort: isShortScreen,
     isBusy:

@@ -1,5 +1,6 @@
 "use client"
 
+import { useOptionalAuth } from "@/components/providers/auth-context"
 import { useEffect, useState } from "react"
 
 /**
@@ -9,11 +10,14 @@ import { useEffect, useState } from "react"
  */
 export function useAdminStatus(supabase: any) {
   // 管理者かどうかを判定する状態
+  const auth = useOptionalAuth()
+  const hasProvider = auth !== null
   const [isAdmin, setIsAdmin] = useState(false)
   // 本人削除の判定に使うログインユーザーID（未ログイン時は null）
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
 
   useEffect(() => {
+    if (hasProvider) return
     let isMounted = true
     let retryCount = 0
     const maxRetries = 3
@@ -78,7 +82,8 @@ export function useAdminStatus(supabase: any) {
     return () => {
       isMounted = false
     }
-  }, [supabase]) // supabase クライアントが変わった時にも再チェック
+  }, [supabase, hasProvider]) // supabase クライアントが変わった時にも再チェック
 
+  if (auth) return { isAdmin: auth.isAdmin === true, currentUserId: auth.user?.id ?? null }
   return { isAdmin, currentUserId }
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 
+import { cachedOverview, overviewGrid, overviewResponse, viewerPending } from '@/lib/db/repos/report-overview'
 import { getActor } from '@/lib/auth/actor'
 import { toDangerReportJson, toDangerReportJsonForViewer } from '@/lib/danger-report-api'
 import { AuthzError } from '@/lib/db/authz'
@@ -95,10 +96,21 @@ function parseListInput(params: URLSearchParams): DangerReportListInput {
 export async function GET(request: Request) {
   try {
     const actor = await getActor()
-    const input = parseListInput(new URL(request.url).searchParams)
+    const url = new URL(request.url)
+    const input = parseListInput(url.searchParams)
     if (input.ownerId === '__ACTOR__') {
       if (actor.kind !== 'user') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
       input.ownerId = actor.id
+    }
+    if (url.searchParams.get('overview') === '1' && actor.kind === 'user' && !actor.isAdmin) {
+      const grid = overviewGrid(input)
+      if (grid) {
+        const [cells, pending] = await Promise.all([
+          cachedOverview(grid, url.origin),
+          viewerPending(actor, input),
+        ])
+        return overviewResponse(cells, pending.map(report => toDangerReportJsonForViewer(report, actor)))
+      }
     }
     const reports = await listDangerReports(actor, input)
     // ほかの人の報告は投稿者の id・審査の理由・細かい日時と座標・ぼかしていない写真を返さない

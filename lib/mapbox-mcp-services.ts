@@ -6,6 +6,9 @@
 import { mapboxRateLimiter } from './rate-limiter'
 import { mapboxLogger } from './mapbox-logger'
 import { getMapboxToken } from './mapbox-config'
+import { createProviderGuard } from './provider-guard'
+
+const guardedRequest = createProviderGuard('mapbox', 32)
 
 // Types for all Mapbox API responses
 export interface MapboxAPIResponse<T = any> {
@@ -190,13 +193,13 @@ export class MapboxMCPService {
       const response = await mapboxRateLimiter.withRateLimit(
         `mapbox-api-${endpoint}`,
         async () => {
-          const result = await fetch(url, {
+          const result = await guardedRequest(() => fetch(url, {
             ...options,
             headers: {
               'Content-Type': 'application/json',
               ...options.headers
             }
-          })
+          }))
 
           if (!result.ok) {
             throw new Error(`HTTP ${result.status}: ${result.statusText}`)
@@ -215,7 +218,7 @@ export class MapboxMCPService {
         reset: parseInt(response.headers.get('X-RateLimit-Reset') || '0')
       }
 
-      mapboxLogger.info(`API request successful: ${endpoint}`, {
+      mapboxLogger.info('API request successful', {
         requestId,
         rateLimit
       })
@@ -229,7 +232,7 @@ export class MapboxMCPService {
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error'
       
-      mapboxLogger.error(`API request failed: ${endpoint}`, {
+      mapboxLogger.error('API request failed', {
         requestId,
         error: errorMessage
       })
@@ -414,7 +417,7 @@ export class MapboxMCPService {
     const endpoint = `/styles/v1/mapbox/${style}/static/${coordinates.join(',')}%2C${zoom}/${width}x${height}${retina}?${params}`
     
     try {
-      const response = await fetch(`${this.baseUrl}${endpoint}`)
+      const response = await guardedRequest(() => fetch(`${this.baseUrl}${endpoint}`))
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`)
       }

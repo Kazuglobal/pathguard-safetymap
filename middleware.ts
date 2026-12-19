@@ -27,6 +27,12 @@ export async function middleware(request: NextRequest) {
     )
   }
 
+  // These GET handlers independently validate the session via getActor().
+  // Route handlers can persist refreshed cookies. Keep write maintenance checks above.
+  if (request.method === 'GET' && ['/api/reports', '/api/routes', '/api/profile'].includes(pathname)) {
+    return NextResponse.next()
+  }
+
   // レスポンスを準備（セッションCookieの書き込みに使用）
   const response = NextResponse.next({
     request: { headers: request.headers },

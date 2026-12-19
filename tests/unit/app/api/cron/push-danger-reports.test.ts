@@ -46,6 +46,20 @@ describe('push-danger-reports cron on D1', () => {
     expect(mocks.dispatch).toHaveBeenCalledWith({ reportId: 'r1' })
   })
 
+  it('bounds in-flight dispatches even when the queue is full', async () => {
+    let active = 0
+    let peak = 0
+    mocks.listPending.mockResolvedValue(Array.from({ length: 500 }, (_, id) => ({ id: String(id) })))
+    mocks.dispatch.mockImplementation(async () => {
+      peak = Math.max(peak, ++active)
+      await Promise.resolve()
+      active--
+      return { status: 'notified', notified: 1 }
+    })
+    expect(await (await GET(request())).json()).toEqual({ processed: 500, notified: 500, failed: 0, skipped: 0 })
+    expect(peak).toBe(4)
+  })
+
   it('reports a failed dispatch without exposing it publicly', async () => {
     mocks.listPending.mockResolvedValue([{ id: 'r1' }])
     mocks.dispatch.mockRejectedValue(new Error('push down'))

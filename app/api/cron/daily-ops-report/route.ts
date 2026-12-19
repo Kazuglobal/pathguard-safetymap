@@ -1,5 +1,6 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare'
-import { and, count, eq, gte, lt } from 'drizzle-orm'
+import { dangerReportApprovedAt, dangerReportNotificationReadyPredicate } from '@/lib/db/repos/push.repo'
+import { and, count, eq, gte, lt, isNull, like, or, sql } from 'drizzle-orm'
 import { NextRequest, NextResponse } from 'next/server'
 
 import { verifyCronSecret } from '@/lib/cron-auth'
@@ -76,6 +77,7 @@ export async function GET(req: NextRequest) {
     [newReportsRow],
     [pendingReportsRow],
     [failedModerationRow],
+    [delayedPushRow],
     [newAbuseRow],
     [newContactsRow],
     [failedContactsRow],
@@ -88,6 +90,12 @@ export async function GET(req: NextRequest) {
     db.select({ value: count() }).from(dangerReports).where(gte(dangerReports.createdAt, since24h)),
     db.select({ value: count() }).from(dangerReports).where(eq(dangerReports.status, 'pending')),
     db.select({ value: count() }).from(dangerReports).where(eq(dangerReports.aiModerationStatus, 'failed')),
+    db.select({ value: count() }).from(dangerReports).where(and(
+      dangerReportNotificationReadyPredicate(),
+      gte(dangerReportApprovedAt, since24h),
+      lt(dangerReportApprovedAt, new Date(now.getTime() - 30 * 60_000).toISOString()),
+      or(isNull(dangerReports.pushNotifiedAt), like(dangerReports.pushNotifiedAt, 'claim:%')),
+    )),
     db.select({ value: count() }).from(reportFlags).where(gte(reportFlags.createdAt, since24h)),
     db.select({ value: count() }).from(contactMessages).where(gte(contactMessages.createdAt, since24h)),
     db
@@ -102,11 +110,12 @@ export async function GET(req: NextRequest) {
     db
       .select({
         apiProvider: apiUsageLogs.apiProvider,
-        estimatedCostUsd: apiUsageLogs.estimatedCostUsd,
-        requestCount: apiUsageLogs.requestCount,
+        estimatedCostUsd: sql<number>`coalesce(sum(${apiUsageLogs.estimatedCostUsd}), 0)`.mapWith(Number),
+        requestCount: sql<number>`sum(${apiUsageLogs.requestCount})`.mapWith(Number),
       })
       .from(apiUsageLogs)
-      .where(and(gte(apiUsageLogs.createdAt, monthStart), lt(apiUsageLogs.createdAt, monthEndExclusive))),
+      .where(and(gte(apiUsageLogs.createdAt, monthStart), lt(apiUsageLogs.createdAt, monthEndExclusive)))
+      .groupBy(apiUsageLogs.apiProvider),
     db.select().from(apiBudgetSettings).limit(100),
     readLatestBackupStatus(now),
   ])
@@ -142,6 +151,7 @@ export async function GET(req: NextRequest) {
     yearMonth,
     newDangerReports24h: newReportsRow?.value ?? 0,
     pendingModerationReports: pendingReportsRow?.value ?? 0,
+    delayedPushReports: delayedPushRow?.value ?? 0,
     failedModerationReports: failedModerationRow?.value ?? 0,
     newAbuseReports24h: newAbuseRow?.value ?? 0,
     newContactMessages24h: newContactsRow?.value ?? 0,
