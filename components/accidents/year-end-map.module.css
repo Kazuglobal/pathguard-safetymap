@@ -51,6 +51,20 @@
 .switcher button:hover { background: #f9fbf7; }
 .switcher button[aria-pressed=true] { color: white; background: #174643; }
 .switcher span { display: block; font-size: 12px; font-weight: 550; margin-top: 2px; }
+.modes { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin: -7px 0 17px; }
+.modes button, .drill {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 750;
+  font-size: 15px;
+}
+.modes button { border-bottom: 3px solid transparent; }
+.modes button[aria-pressed=true] { border-color: #16675e; color: #16675e; }
+.modes button:nth-child(3) { margin-left: auto; color: #16675e; font-size: 14px; }
+.modes button:hover { color: #16675e; }
+.detail .drill { width: 100%; justify-content: center; background: #e3f2ec; color: #14554d; border-radius: 8px; margin-top: 10px; }
 
 .content { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; }
 .map {
@@ -210,7 +224,7 @@
   .content { grid-template-columns: minmax(0, 1fr); }
   .map { min-height: 0; aspect-ratio: 1.4; }
   .detail { display: grid; grid-template-columns: 1fr 1fr; column-gap: 7%; align-content: start; }
-  .ranking { grid-column: 2; grid-row: 1 / span 4; padding: 0; margin: 0; border: 0; }
+  .ranking { grid-column: 2; grid-row: 1 / span 5; padding: 0; margin: 0; border: 0; }
   .switcher button { width: 95px; }
 }
 @media (max-width: 880px) {
@@ -221,6 +235,9 @@
   .map { aspect-ratio: 1.23; }
 }
 @media (max-width: 700px) {
+  .modes { gap: 14px; margin-bottom: 12px; }
+  .modes button { font-size: 14px; }
+  .modes button:nth-child(3) { font-size: 12px; gap: 0; }
   .content { gap: 14px; }
   .heading { font-size: 14px; }
   .heading h1 { font-size: clamp(22px, 6.65vw, 32px); }

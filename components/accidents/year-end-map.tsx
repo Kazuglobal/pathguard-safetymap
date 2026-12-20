@@ -1,20 +1,14 @@
 'use client'
 
-import { useState } from 'react'
-import { ChevronDown, ChevronRight, MapPin, Snowflake } from 'lucide-react'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { ChevronDown, ChevronRight, Map, MapPin, Snowflake } from 'lucide-react'
 import {
   baselineDays, comparePeriod, firstYear, lastYear, percent, periods, seasons, type Period,
 } from '@/lib/accidents/year-end'
 import styles from './year-end-map.module.css'
+import { averages, counts, DailyChart, limits, tone } from './year-end-charts'
 
-const averages = new Intl.NumberFormat('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const counts = new Intl.NumberFormat('ja-JP')
-const limits = [-20, -10, 0, 10, 20]
-
-function tone(change: number) {
-  const index = limits.findIndex(limit => change < limit)
-  return styles['tone' + (index === -1 ? limits.length : index)]
-}
+const MunicipalityExplorer = lazy(() => import('./year-end-municipalities'))
 
 function WinterScene() {
   return (
@@ -47,38 +41,32 @@ function WinterScene() {
   )
 }
 
-function DailyChart({ daily, usualMean, period }: { daily: number[], usualMean: number, period: Period }) {
-  const [highlight, setHighlight] = useState<number | null>(null)
-  const { start, end } = periods[period]
-  const values = daily.slice(start, end).map(value => value / seasons)
-  const max = Math.max(...values, usualMean) * 1.12
-  const peak = values.indexOf(Math.max(...values))
-  const selected = highlight ?? peak
-  const date = (i: number) => i + start < 7 ? `12/${25 + i + start}` : `1/${i + start - 6}`
-  const amount = (i: number) => `${date(i)}　${averages.format(values[i])}件`
-  return (
-    <div className={styles.chart}>
-      <h3>日別の平均件数<span>破線は通常期</span></h3>
-      <div className={styles.bars} onMouseLeave={() => setHighlight(null)}>
-        {values.map((value, i) => (
-          <button type="button" key={i} aria-label={amount(i)} aria-pressed={selected === i}
-            onMouseEnter={() => setHighlight(i)} onFocus={() => setHighlight(i)}
-            onClick={() => setHighlight(i)} onBlur={() => setHighlight(null)}>
-            <span className={value > usualMean ? styles.positiveBar : styles.negativeBar}
-              style={{ height: `${100 * value / max}%` }} />
-            <small>{i + start === 0 || i + start === 7 ? date(i) : date(i).split('/')[1]}</small>
-          </button>
-        ))}
-        <i style={{ bottom: `${100 * usualMean / max}%` }} />
-      </div>
-      <p>{selected === peak ? '最多' : '選択日'}　<strong>{amount(selected)}</strong></p>
-    </div>
-  )
-}
-
 export function YearEndMap() {
   const [period, setPeriod] = useState<Period>('both')
   const [code, setCode] = useState('00')
+  const [place, setPlace] = useState('')
+  useEffect(() => {
+    function readLocation() {
+      const match = /^#municipalities(?:\/(\d{2}(?:\d{3})?))?(?:\/(both|december|january))?$/.exec(location.hash)
+      if (!match) return setPlace('')
+      const prefix = Number(match[1]?.slice(0, 2))
+      const initial = prefix >= 1 && prefix <= 47 ? match[1] : '02'
+      setCode(initial.slice(0, 2))
+      setPlace(initial)
+      setPeriod((match[2] as Period) || 'both')
+    }
+    readLocation()
+    window.addEventListener('hashchange', readLocation)
+    return () => window.removeEventListener('hashchange', readLocation)
+  }, [])
+
+  function navigate(nextPlace: string, nextPeriod = period) {
+    setPlace(nextPlace)
+    setPeriod(nextPeriod)
+    if (nextPlace) setCode(nextPlace.slice(0, 2))
+    const hash = nextPlace ? `#municipalities/${nextPlace}/${nextPeriod}` : ''
+    window.history.replaceState(window.history.state, '', location.pathname + location.search + hash)
+  }
   const { regions, national, increasing, days } = comparePeriod(period)
   const current = regions.find(row => row.code === code) ?? national
   const { label } = periods[period]
@@ -93,14 +81,27 @@ export function YearEndMap() {
         </div>
         <div role="group" aria-label="比較する期間" className={styles.switcher}>
           {(Object.keys(periods) as Period[]).map(key => (
-            <button key={key} type="button" aria-pressed={period === key} onClick={() => setPeriod(key)}>
+            <button key={key} type="button" aria-pressed={period === key} onClick={() => navigate(place, key)}>
               {periods[key].label}<span>{periods[key].dates}</span>
             </button>
           ))}
         </div>
       </div>
 
-      <div className={styles.content}>
+      <nav className={styles.modes} aria-label="地図の範囲">
+        <button type="button" aria-pressed={!place} onClick={() => navigate('')}>都道府県</button>
+        <button type="button" aria-pressed={!!place} onClick={() => {
+          if (!place) navigate(code === '00' ? '02' : code)
+        }}><Map size={18} aria-hidden />市区町村</button>
+        {!place && code !== '00' && (
+          <button type="button" onClick={() => navigate(code)}>{current.name}の詳細へ<ChevronRight size={16} aria-hidden /></button>
+        )}
+      </nav>
+      {place ? (
+        <Suspense fallback={<p role="status">市区町村の地図を読み込み中…</p>}>
+          <MunicipalityExplorer period={period} place={place} onSelect={navigate} />
+        </Suspense>
+      ) : <div className={styles.content}>
         <section className={styles.map} aria-label="都道府県別の増減率">
           <div className={styles.summary}>
             <div>
@@ -152,6 +153,11 @@ export function YearEndMap() {
             <div>{label}<strong>{averages.format(current.dailyMean)}<small> 件/日</small></strong></div>
           </div>
           <p className={styles.total}>{label}の合計　{counts.format(current.count)}件（{days}日間）</p>
+          {code !== '00' && (
+            <button className={styles.drill} type="button" onClick={() => navigate(code)}>
+              {current.name}の市区町村を見る<ChevronRight size={16} aria-hidden />
+            </button>
+          )}
           <DailyChart key={period + code} period={period} daily={current.daily} usualMean={current.usualMean} />
 
           <section className={styles.ranking}>
@@ -165,12 +171,18 @@ export function YearEndMap() {
             ))}
           </section>
         </aside>
-      </div>
+      </div>}
 
       <footer className={styles.notes}>
         <p>出典　<a href="https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html">警察庁「交通事故統計情報のオープンデータ」</a>（本票、{firstYear}〜{lastYear}年）を加工して作成</p>
+        {place && <p>地図　<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2025.html">国土交通省「国土数値情報（行政区域データ）」</a>（2025年1月1日）を簡略化して作成。一部の小島を省略しています。</p>}
         <details>
           <summary>集計方法と注意点</summary>
+          {place && <>
+            <p>東京23区は区ごとに集計し、政令指定都市は市と区を切り替えられます。<a href="https://www.city.hamamatsu.shizuoka.jp/kikaku/kuseido/">区の再編</a>があった浜松市は全期間を市単位で集計しました。北方地域の6村は対象外です。</p>
+            <p>市区町村は本票のコードを使用しました。沖縄県の旧コード995・996の219件のみ、事故の座標と簡略化前の行政区域を照合して集計しました。境界付近では実際の所管と異なる場合があります。</p>
+            <p>通常期の1日平均に対象日数を掛けた件数が5件未満の場合、少数の事故で増減率が大きく変わるため、増減率の地図では灰色にしています。この基準は統計的な有意差を示すものではありません。</p>
+          </>}
           <p>{firstYear}年12月〜{firstYear + 1}年1月から{lastYear - 1}年12月〜{lastYear}年1月までの{seasons}回を、事故が発生した日と都道府県で集計しました。死傷者が出た事故を1件ずつ数え、物損のみの事故は含めていません。</p>
           <p>年末は12月25〜31日、年始は1月1〜7日です。通常期は各回の12月25日の直前と1月7日の直後、それぞれ{weeks}週間（計{counts.format(baselineDays)}日）です。曜日の偏りを抑えるため、週単位で比べています。</p>
           <p>増減率は（対象期間の1日平均 ÷ 通常期の1日平均 − 1）× 100 で、丸める前の数値から計算しています。日別の棒は各日付の{seasons}回平均です。交通量や天候などは調整していません。件数が少ない地域ほど偶然で変動しやすく、移動1回あたりの危険度や将来の事故を示すものではありません。</p>
