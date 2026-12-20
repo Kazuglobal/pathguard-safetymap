@@ -1141,6 +1141,32 @@ describe('MapContainer characterization', () => {
     })
   })
 
+  describe('近くのARと広域の集計', () => {
+    it('近くのARを開いている間は集計をやめて個別の報告を取り、閉じると集計に戻す', () => {
+      renderMapContainer()
+      fireMapLoad()
+
+      // 地図だけのときは広域なら集計(公開報告は個別に返らない)
+      expect(h.captured.dangerReportsArgs.overview).toBe(true)
+
+      act(() => {
+        h.captured.topOverlay.onToggleAR()
+      })
+
+      // AR は地図で取った報告をそのまま使うので、集計のままだと近くの公開報告が AR から消える
+      expect(screen.getByTestId('ar-view')).toBeInTheDocument()
+      expect(h.captured.arView.mode.kind).toBe('nearby')
+      expect(h.captured.dangerReportsArgs.overview).toBe(false)
+
+      act(() => {
+        h.captured.topOverlay.onToggleAR()
+      })
+
+      expect(screen.queryByTestId('ar-view')).not.toBeInTheDocument()
+      expect(h.captured.dangerReportsArgs.overview).toBe(true)
+    })
+  })
+
   describe('通学路の選択', () => {
     it('preferredRouteId が routes に存在すれば優先して選択する', () => {
       h.userRoutes.routes = [

@@ -140,6 +140,11 @@ export default function MapContainer({
     () => ({ ...filterOptions, bounds: mapBounds }),
     [filterOptions, mapBounds],
   )
+  const [isARMode, setIsARMode] = useState(false)
+  const [activeARKind, setActiveARKind] = useState<ActiveARKind>("nearby")
+  // 近くのARは地図で取った個別の報告(combinedReports)をそのまま使う。広域の集計(overview)では
+  // 公開報告が個別に返らないため、近くのARを開いている間は集計をやめて個別の報告を取り直す
+  const isNearbyAROpen = isARMode && activeARKind === "nearby"
   // 危険レポート取得（公開済み＋自分の pending）。挙動はそのままフックへ抽出。
   const {
     dangerReports,
@@ -150,7 +155,7 @@ export default function MapContainer({
     reportsLoadState,
     cells = [],
   } = useDangerReports({
-    overview: !isSidebarOpen && !initialReportId,
+    overview: !isSidebarOpen && !initialReportId && !isNearbyAROpen,
     supabase,
     filterOptions: dangerReportsFilterOptions,
     toast,
@@ -159,8 +164,6 @@ export default function MapContainer({
   })
   const [mapError, setMapError] = useState<string | null>(null)
   const [mapStyle, setMapStyle] = useState("streets-v12")
-  const [isARMode, setIsARMode] = useState(false)
-  const [activeARKind, setActiveARKind] = useState<ActiveARKind>("nearby")
   const [activeTopPanel, setActiveTopPanel] = useState<MapTopOverlayPanel>(null)
   const [isEmptyAreaNoticeDismissed, setIsEmptyAreaNoticeDismissed] = useState(false)
   // 上の「くわしい表示」の列が出ているか。右上の「ピンの見方」を、列と重ならない位置へずらす
