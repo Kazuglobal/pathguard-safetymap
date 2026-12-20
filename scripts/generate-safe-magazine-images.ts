@@ -13,8 +13,12 @@ dotenv.config({ path: ".env.local" })
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY
 const GEMINI_MODEL = process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-lite-image"
+// 実行環境のプロキシが generativelanguage.googleapis.com への認証を付与する場合は、
+// このスクリプトから API キーを送らない（GEMINI_USE_PROXY_CREDENTIALS=1 で明示的に有効化）。
+// キーも未設定・フラグも未設定なら従来どおり実行を中止する。
+const USE_PROXY_CREDENTIALS = process.env.GEMINI_USE_PROXY_CREDENTIALS === "1"
 
-console.log("API Key loaded:", GEMINI_API_KEY ? "Yes" : "No")
+console.log("API Key loaded:", GEMINI_API_KEY ? "Yes" : USE_PROXY_CREDENTIALS ? "No (using proxy credentials)" : "No")
 console.log("Model:", GEMINI_MODEL)
 
 interface ImageConfig {
@@ -45,6 +49,136 @@ Technical specifications:
 
 // 記事ごとの画像設定（高品質プロンプト）
 const ARTICLE_IMAGES: ImageConfig[] = [
+  {
+    articleId: "2026-12-19-bicycle-helmet-rate-r8",
+    articleSlug: "bicycle-helmet-rate-r8",
+    category: "safety-tips",
+    title: "自転車ヘルメット着用率24.4%——冬道で守る頭",
+    thumbnailPrompt: `Create a warm Japanese editorial illustration about a high-school-aged student who has got off the bicycle and is pushing it on foot along a frozen winter street, wearing a bicycle helmet with the chin strap fastened.
+
+Composition: a single illustration, three-quarter view from slightly behind. A Japanese student in a winter school uniform, a warm coat, gloves and a shoulder bag walks beside the bicycle, both hands on the handlebar, pushing it rather than riding it. A rounded bicycle helmet sits properly on the head with the chin strap clearly fastened under the chin, and the forehead is covered.
+
+Main focus:
+- The calm, deliberate act of pushing the bicycle: the student's feet are on the ground, the bicycle is upright and under control
+- A bright front light is switched on at the front of the bicycle, and a small reflector on the rear mudguard catches the light
+- The road surface shows a pale, glassy sheen of frost in the shaded part near a low wall, suggested only by lighter tones and soft highlights
+
+Background:
+- A quiet Japanese residential street in December: a zebra crosswalk ahead, a guardrail, a green-painted pedestrian belt along the kerb, a school zone sign on a pole at the corner, low garden walls, bare trees and a distant apartment block
+- The low winter afternoon sun is close to the rooftops, casting long soft shadows; a street lamp has just started to glow
+- Further ahead, a parent and a younger child in a yellow school cap walk home on the pedestrian belt
+
+Mood: Calm, sensible and a little proud — a student making a good decision in the cold, not a warning scene. No fall, no collision, no injury, no ambulance, nobody being scolded.
+Style: Japanese manga/anime inspired editorial illustration, soft winter light, clean lines, gentle shading
+Color palette: Cool blue-grey winter tones with warm amber light from the low sun and the street lamp, with a clear blue accent
+Avoid (negative prompt): photographic realistic faces, identifiable real people, real brand logos, recognisable real locations, depiction of a crash, a fall or an injury, blood, text overlays, any readable lettering or numbers anywhere in the image
+${QUALITY_SUFFIX}`,
+    contentImages: [
+      {
+        id: "helmet-three-point-check",
+        prompt: `Create a wordless Japanese educational illustration, split into three equal vertical panels side by side, showing the three things to check on a child's bicycle helmet: the fit on the head, the chin strap tension, and damage or age of the shell. The image must contain absolutely no writing: no letters, no words, no numbers, no captions, no titles, no labels, no badges, no banners, no signage text, in any language. Everything is communicated by drawing alone.
+
+LEFT PANEL: a close view of a child's head wearing a bicycle helmet in correct position, seen in profile. The helmet sits level and the brim covers the forehead. A simple pair of hands holds the helmet lightly at both sides as if gently rocking it to test that it does not shift. A small plain tick shape, drawn as a bare check mark with no surrounding badge or writing, sits in the corner of the panel.
+
+CENTRE PANEL: a close view of the same helmet from the front-lower angle, focusing on the fastened chin strap. One finger is slipped between the chin and the strap to show the correct one-finger gap. The buckle is drawn plainly, with no lettering on it.
+
+RIGHT PANEL: the same helmet resting on a table, seen in three-quarter view, with a visible dent and a hairline crack on the shell, and the inside foam liner shown broken through a cut-away. A simple plain cross shape, drawn as two bare crossing strokes with no surrounding badge or writing, sits in the corner of the panel.
+
+All panels: plain pale background with no scenery clutter, thin vertical divider lines between the panels, strong silhouettes so each check reads at a glance at small sizes. Faces are kept small, simple and partly out of frame. No speech bubbles, no thought bubbles, no arrows carrying words, no measurement scales or rulers with markings.
+
+Mood: Instructional and matter-of-fact, like a wordless pictogram panel in a safety leaflet. Nobody is frightened, no accident, no injury.
+Style: Clean flat vector-style Japanese educational illustration with light anime-inspired character drawing, high readability
+Color palette: White and light grey background, a soft blue helmet, warm skin tones, a single muted red used only for the crack and the cross shape
+Avoid (negative prompt): any text, letters, words, numbers, captions, titles, headings, labels, badges, watermarks or signatures anywhere in the image, gibberish or garbled lettering, speech bubbles, ruler or gauge markings, photographic realistic faces, identifiable real children, real brand logos, depiction of a crash or injury
+${QUALITY_SUFFIX}`,
+        description: "冬休みの5分でできるヘルメット3点チェック。左＝かぶった状態で前後に振ってもずれないか（おでこが隠れているか）、中央＝あごひもを締めてあごとの間に指1本が入るか、右＝強くぶつけたものは外見が無事でも内部が壊れていることがある（使用期限・製造年も確認）",
+      },
+      {
+        id: "icy-road-push-and-walk",
+        prompt: `Create a wordless Japanese educational illustration, split into two halves, contrasting riding a bicycle on a frozen road with getting off and pushing it. The image must contain absolutely no writing: no letters, no words, no numbers, no captions, no titles, no labels, no badges, no banners, no signage text, in any language. Everything is communicated by drawing alone.
+
+LEFT HALF: a Japanese student riding a bicycle on a frozen road surface, the bicycle tilting sideways as the front wheel slides out, with a curved motion arc drawn under the wheel to show the sideways slip. The rider is still upright on the saddle, caught at the moment of losing grip, with no fall, no impact and no injury shown. One large plain diagonal bar, drawn as a bare stroke with no writing, crosses this half.
+
+RIGHT HALF: the same student standing beside the bicycle on the same frozen road, both feet on the ground, both hands on the handlebar, pushing it forward at walking pace. The bicycle is upright and steady. A helmet is worn with the chin strap fastened, and the front light is on. A plain tick shape, drawn as a bare check mark with no surrounding badge or writing, sits in the corner of this half.
+
+Both halves: the frozen patches of road are shown only as pale glassy highlights and cooler tones, with a low garden wall and a guardrail in the background; characters drawn in three-quarter or rear view with faces kept small and simple; a thin vertical divider line between the halves; strong silhouettes so both situations read at a glance at small sizes. No speech bubbles, no thought bubbles, no arrows carrying words.
+
+Mood: Instructional and calm, like a wordless pictogram panel. Nobody is hurt, nobody has fallen to the ground, no blood, no ambulance, no police officer.
+Style: Clean flat vector-style Japanese educational illustration with light anime-inspired character drawing, high readability
+Color palette: Pale blue-grey ice and snow tones on a white background, a soft blue helmet and coat, a single muted red used only for the prohibition bar
+Avoid (negative prompt): any text, letters, words, numbers, captions, titles, headings, labels, badges, watermarks or signatures anywhere in the image, gibberish or garbled lettering, speech bubbles, photographic realistic faces, identifiable real children, real brand logos, a rider lying on the ground, blood, visible injury
+${QUALITY_SUFFIX}`,
+        description: "冬の路面での転び方の違い。左＝凍結した路面で自転車が横にすべる（手が出ず頭や肩から落ちることがある）、右＝降りて押して歩けば車体は倒れない。前夜のうちに「押して歩く日」を親子で決めておく",
+      },
+    ]
+  },
+  {
+    articleId: "2026-12-19-elementary-injury-afternoon-hours",
+    articleSlug: "elementary-injury-afternoon-hours",
+    category: "danger-ranking",
+    title: "小学生の負傷の55%は14〜18時——冬休みの午後",
+    thumbnailPrompt: `Create a warm Japanese editorial illustration about the late winter afternoon on a quiet residential street, when elementary-school children are out and the light is already fading.
+
+Composition: a single illustration, wide view from street level at a gentle angle. Two Japanese elementary-school-aged children in winter coats walk home on the raised pavement, well inside the green-painted pedestrian belt that runs along the edge of a narrow road, seen mostly from behind and in three-quarter profile so no face is detailed. One wears a yellow school cap and carries a randoseru backpack; the other carries a small sports bag. The whole width of the carriageway stays empty in front of them, with a kerb clearly separating them from it.
+
+Main focus:
+- The children keep to the pedestrian belt and never set foot on the carriageway; they are walking, not running; one points ahead toward home
+- Small reflective tags hang from the backpack and the bag, catching the light
+- A street lamp directly above has just come on, its warm pool of light overlapping the last of the daylight
+
+Background:
+- A Japanese residential street in December: a zebra crosswalk, a guardrail, a school zone sign at the corner, low garden walls, bare trees, a vending machine glow, an apartment block behind
+- The sun is very low and partly behind the rooftops, so the far end of the street is already dim while the near pavement is still lit; long soft shadows stretch across the road
+- A single car approaches slowly in the distance with its headlights already switched on
+
+Mood: Quiet, everyday and a little wistful — the ordinary hour when children are still outside and the day is ending. Not frightening, no accident, no near miss, no danger being signalled.
+Style: Japanese manga/anime inspired editorial illustration, soft fading winter light, clean lines, gentle shading
+Color palette: Cool blue-violet dusk tones against warm amber lamp light and low sun, with a clear orange accent
+Avoid (negative prompt): children standing or walking on the carriageway, children outside the pedestrian belt, photographic realistic faces, identifiable real people, real brand logos, recognisable real locations, depiction of a collision, a near miss or an injury, text overlays, any readable lettering or numbers anywhere in the image
+${QUALITY_SUFFIX}`,
+    contentImages: [
+      {
+        id: "afternoon-peak-clock",
+        prompt: `Create a wordless Japanese infographic illustration showing that the afternoon is when elementary-school children are most often injured during the day, drawn as a ring around a day rather than as a chart with figures. The image must contain absolutely no writing: no letters, no words, no numbers, no captions, no titles, no labels, no clock numerals, no tick labels, no axis marks, in any language. Everything is communicated by shape, thickness and colour alone.
+
+CENTRE: a large plain circular ring representing one day, drawn as a smooth band with no numerals, no hour marks and no hands. The band's thickness varies around the circle: it is very thin through the night section, modestly thick at the morning section, and swells to its greatest thickness across one continuous stretch of the afternoon section, tapering down again towards the evening. The thickest stretch is filled with a warm orange tone while the rest of the band stays pale grey-blue.
+
+AROUND THE RING, four small wordless vignettes drawn as simple silhouette scenes, placed outside the band and connected to it by plain thin leader lines with no arrowheads carrying words:
+- At the night section: a dark house silhouette with one small lit window
+- At the morning section: two child silhouettes with backpacks walking in a line behind an adult silhouette
+- At the thickest afternoon section: several child silhouettes scattered and moving in different directions near a crosswalk, a park swing and a bicycle, with no adult among them
+- At the evening section: a child silhouette and an adult silhouette walking together under a street lamp
+
+Background: plain white with a very light grid-free field, generous margins, strong silhouettes so the swelling of the band reads instantly at small sizes. No speech bubbles, no legends, no keys, no colour swatches, no percentage shapes, no pie slices with values.
+
+Mood: Calm and explanatory, like a wordless pictogram diagram in a public safety leaflet. No accident, no injury, nobody frightened.
+Style: Flat Japanese infographic design, clean geometric shapes, silhouettes only for people
+Color palette: White background, pale grey-blue band, one warm orange for the thickest afternoon stretch, charcoal silhouettes
+Avoid (negative prompt): any text, letters, words, numbers, numerals, captions, titles, headings, labels, legends, axis or tick marks, clock numerals, percentage signs, watermarks or signatures anywhere in the image, gibberish or garbled lettering, photographic realistic faces, identifiable real children, real brand logos, depiction of a crash or injury
+${QUALITY_SUFFIX}`,
+        description: "令和7年の小学生の負傷者9,778人を時間帯別に見た形。夜間は細く、登校の時間帯は中くらい、14〜18時にあたる午後の区間がいちばん太くなる（14〜18時で55.2%、うち16〜18時が30.9%）。朝は決まった道を決まった時刻に大人の目のある中で移動するのに対し、午後は行き先も時刻もばらばらになる",
+      },
+      {
+        id: "winter-afternoon-three-actions",
+        prompt: `Create a wordless Japanese educational illustration, split into three equal vertical panels side by side, showing three things a family can do during the winter school holiday afternoon: set an alarm for the hour when it gets dark, write down where the child is going and which road they will take, and walk one route together. The image must contain absolutely no writing: no letters, no words, no numbers, no captions, no titles, no labels, no badges, no clock numerals, in any language. Everything is communicated by drawing alone.
+
+LEFT PANEL: a smartphone lying on a kitchen table with a plain alarm symbol glowing on its screen, drawn as a simple bell shape with motion ticks and no numerals or interface text anywhere on the screen. Behind it, a window shows a dimming blue dusk sky over rooftops, so the viewer understands the alarm belongs to the hour when the light fades.
+
+CENTRE PANEL: a small whiteboard by a front door, with a child's hand drawing on it: a simple pictogram of a house, a plain line snaking from it to a second house pictogram, and a small tree beside the line to suggest a particular road. No letters or numbers appear on the board, only these drawn shapes. A parent's hand rests at the edge of the board.
+
+RIGHT PANEL: a parent and an elementary-school-aged child walking together along a residential street, seen from behind, the parent pointing at a crosswalk ahead where the pavement gives way to the road. A street lamp stands at the corner. Both are in winter coats; a reflective tag hangs from the child's bag.
+
+All panels: plain pale background behind the main objects with no scenery clutter, thin vertical divider lines between the panels, faces kept small, simple and mostly out of frame, strong silhouettes so each action reads at a glance at small sizes. No speech bubbles, no thought bubbles, no arrows carrying words.
+
+Mood: Practical, warm and cooperative, like a wordless pictogram panel in a family safety leaflet. No accident, no injury, nobody being told off, no alarm or emergency feeling.
+Style: Clean flat vector-style Japanese educational illustration with light anime-inspired character drawing, high readability
+Color palette: White and light grey background, cool blue dusk tones in the windows, warm amber accents for the lamp and the alarm glow, with a clear orange accent
+Avoid (negative prompt): any text, letters, words, numbers, numerals, captions, titles, headings, labels, badges, user-interface text, clock faces with numerals, watermarks or signatures anywhere in the image, gibberish or garbled lettering, speech bubbles, photographic realistic faces, identifiable real children, real brand logos, depiction of a crash or injury
+${QUALITY_SUFFIX}`,
+        description: "冬休みの午後に効く3つ。左＝暗くなる時刻に合わせて家でアラームを鳴らす（16時、低学年は15時30分）、中央＝玄関に「行き先＋通る道」を1行で書く、右＝よく行く場所までの道を1本だけ親子で歩いて、信号のない横断場所・歩道が途切れる場所・暗くなる区間を見る",
+      },
+    ]
+  },
   {
     articleId: "2026-12-12-kickboard-under16-rules",
     articleSlug: "kickboard-under16-rules",
@@ -1789,7 +1923,7 @@ Avoid (negative prompt): photographic realistic faces, identifiable real people,
 ]
 
 async function generateImage(prompt: string, outputPath: string): Promise<boolean> {
-  if (!GEMINI_API_KEY) {
+  if (!GEMINI_API_KEY && !USE_PROXY_CREDENTIALS) {
     console.error("GEMINI_API_KEY is not set")
     return false
   }
@@ -1798,11 +1932,12 @@ async function generateImage(prompt: string, outputPath: string): Promise<boolea
     console.log(`Generating image: ${path.basename(outputPath)}`)
 
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
       {
         method: "POST",
         headers: {
-          "Content-Type": "application/json"
+          "Content-Type": "application/json",
+          ...(GEMINI_API_KEY ? { "x-goog-api-key": GEMINI_API_KEY } : {})
         },
         body: JSON.stringify({
           contents: [

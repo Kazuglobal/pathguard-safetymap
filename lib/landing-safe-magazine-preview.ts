@@ -12,6 +12,28 @@ export interface LandingSafeMagazinePreviewItem {
 
 const LANDING_SAFE_MAGAZINE_PREVIEW_ITEMS: LandingSafeMagazinePreviewItem[] = [
   {
+    id: "2026-12-19-bicycle-helmet-rate-r8",
+    slug: "bicycle-helmet-rate-r8",
+    title: "【24.4%に上昇】自転車ヘルメット、県で61ポイント差——冬道の3点",
+    excerpt: "警察庁の令和8年6月調査で、自転車乗車用ヘルメットの着用率は全国24.4%。前年の21.2%から3.2ポイント上がりました。ただし都道府県別では愛媛70.6%と大阪9.5%で61.1ポイントの差があり、「まわりがかぶっていない」は住む場所によって事実です。冬休みの5分でできる3点チェックと、凍結路面で押して歩く判断をまとめます。",
+    categoryLabel: "安全対策",
+    categoryColor: "#3B82F6",
+    categoryIcon: "Shield",
+    publishedDate: "2026-12-19",
+    thumbnailUrl: "/images/safe-magazine/thumbnails/bicycle-helmet-rate-r8.jpg",
+  },
+  {
+    id: "2026-12-19-elementary-injury-afternoon-hours",
+    slug: "elementary-injury-afternoon-hours",
+    title: "【令和7年】小学生の負傷の55%は14〜18時——冬休みの午後に効く3つ",
+    excerpt: "令和7年中に交通事故でけがをした小学生は9,778人。時間帯別では14〜18時に55.2%が集中し、最多は16〜18時の3,024人でした。登校時間帯の6〜8時は583人で6.0%です。学校がない冬休みは、この「午後」が自由行動の時間に変わります。学年別の違いと、今日からできる3つをまとめます。",
+    categoryLabel: "危険度情報",
+    categoryColor: "#F97316",
+    categoryIcon: "BarChart2",
+    publishedDate: "2026-12-19",
+    thumbnailUrl: "/images/safe-magazine/thumbnails/elementary-injury-afternoon-hours.jpg",
+  },
+  {
     id: "2026-12-12-kickboard-under16-rules",
     slug: "kickboard-under16-rules",
     title: "【16歳未満は運転禁止】電動キックボード、買い与えも罰則——親の3チェック",
