@@ -8,12 +8,48 @@ const mockFlyTo = vi.fn()
 const mockGetCenter = vi.fn(() => ({ lng: 139.75, lat: 35.68 }))
 const SEARCH_PLACEHOLDER = "学校・施設・住所を検索..."
 
+vi.mock("@/lib/mapbox-config", () => ({ getMapboxToken: () => "pk.test" }))
+
 afterEach(() => {
   vi.restoreAllMocks()
   mockFlyTo.mockReset()
 })
 
 describe("MapSearch", () => {
+  it("prefers an address over unrelated POIs when searching by block", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ features: [
+        { geometry: { coordinates: [139, 35] }, properties: { name: "別の町一丁目店", feature_type: "poi" } },
+        { geometry: { coordinates: [139.9, 35.8] }, properties: { name: "柏市柏1丁目3番", feature_type: "block" } },
+      ] }),
+    } as Response)
+    const pick = vi.fn()
+    render(<MapSearch map={null} onPickPlace={pick} />)
+    const input = screen.getByPlaceholderText("住所や学校名を入力")
+    fireEvent.change(input, { target: { value: "柏市柏一丁目" } })
+    fireEvent.submit(input.closest("form")!)
+    expect(await screen.findByDisplayValue("柏市柏1丁目3番")).toBeInTheDocument()
+    expect(pick).toHaveBeenCalledWith([139.9, 35.8], "柏市柏1丁目3番")
+  })
+
+  it("returns a named school to the replay map when the address omits its name", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ features: [{
+        geometry: { coordinates: [139.9, 35.8] },
+        properties: { name: "第一小学校", full_address: "千葉県柏市", feature_type: "poi" },
+      }] }),
+    } as Response)
+    const pick = vi.fn()
+    render(<MapSearch map={null} onPickPlace={pick} />)
+    const input = screen.getByPlaceholderText("住所や学校名を入力")
+    fireEvent.change(input, { target: { value: "第一小学校" } })
+    fireEvent.submit(input.closest("form")!)
+    expect(await screen.findByDisplayValue(/第一小学校\s+千葉県柏市/)).toBeInTheDocument()
+    expect(pick).toHaveBeenCalledWith([139.9, 35.8], "第一小学校　千葉県柏市")
+  })
+
   it("accepts custom shell classes so it can render inside the top overlay", () => {
     render(
       <MapSearch
