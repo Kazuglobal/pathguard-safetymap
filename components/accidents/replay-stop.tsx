@@ -22,9 +22,10 @@ interface Props {
   length: number
   onTour: (state: Tour) => void
   onClose: () => void
+  lesson: () => void
 }
 
-export default function ReplayStop({ point, area, participant, period, hour, version, tour, length, onTour, onClose }: Props) {
+export default function ReplayStop({ point, area, participant, period, hour, version, tour, length, onTour, onClose, lesson }: Props) {
   const peak = point.hours.indexOf(Math.max(...point.hours))
   const isLast = tour && tour.index === length - 1
   const filter = PERIODS.find(p => p.id === period)!
@@ -47,6 +48,7 @@ export default function ReplayStop({ point, area, participant, period, hour, ver
       </button>
       <button disabled={!!isLast} aria-label="次の地点" onClick={() => onTour({ index: tour.index + 1, playing: false })}><ChevronRight /></button>
     </div>}
+    <button className={styles.lessonButton} onClick={lesson}>注意の例</button>
     <Link href={`/accidents/locations/${encodeURIComponent(point.id)}?${query}`} target="_blank" rel="noopener noreferrer"
       onClick={() => { if (tour) onTour({ ...tour, playing: false }) }}>
       地点の詳細 <ArrowUpRight size={16} /><span className="sr-only">新しいタブで開く</span>

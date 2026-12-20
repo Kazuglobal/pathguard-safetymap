@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, type PointerEvent } from 'react'
+import { useRef, type PointerEvent, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Pause, Play, Sunrise, Sun, Sunset, Clock3 } from 'lucide-react'
 import { PERIODS, inPeriod, total, type Period } from '@/lib/accidents/replay'
 import styles from './replay.module.css'
@@ -9,6 +9,9 @@ const icons = { all: Clock3, morning: Sunrise, afternoon: Sun, evening: Sunset }
 const speeds = [1, 2, 0.5]
 
 interface Props {
+  onDay: () => void
+  kid: boolean
+  children?: ReactNode
   counts: number[]
   period: Period
   hour: number | null
@@ -20,13 +23,13 @@ interface Props {
   onSpeed: (speed: number) => void
 }
 
-export default function ReplayPlayer({ counts, period, hour, playing, speed, onPeriod, onSeek, onToggle, onSpeed }: Props) {
+export default function ReplayPlayer({ counts, period, hour, playing, speed, onPeriod, onSeek, onToggle, onSpeed, children, kid, onDay }: Props) {
   const max = Math.max(1, ...counts)
   const periodHours = counts.map((_, h) => h).filter(h => inPeriod(h, period))
   const active = periodHours.filter(h => counts[h] > 0)
   const periodTotal = total(periodHours.map(h => counts[h]))
   const { name } = PERIODS.find(p => p.id === period)!
-  const canPlay = active.length > 1 || (active.length === 1 && active[0] !== hour)
+  const canPlay = playing || active.length > 1 || (active.length === 1 && active[0] !== hour)
   const step = (delta: number) => {
     const i = hour === null ? (delta > 0 ? -1 : 0) : periodHours.indexOf(hour)
     onSeek(periodHours[(i + delta + periodHours.length) % periodHours.length])
@@ -43,18 +46,19 @@ export default function ReplayPlayer({ counts, period, hour, playing, speed, onP
 
   return <section aria-label="時間帯別の事故件数">
     <div className={styles.periods} role="group" aria-label="時間帯を比較">
-      {PERIODS.map(({ id, name, range }) => {
+      {PERIODS.map(({ id, name, range }, index) => {
+        const label = kid ? ['ぜんぶ', 'いき', 'かえり', 'ゆうがた'][index] : name
         const n = total(counts.filter((_, h) => inPeriod(h, id)))
         const Icon = icons[id]
-        return <button key={id} aria-pressed={id === period} aria-label={`${name}、${range}、${n}件`}
+        return <button key={id} aria-pressed={id === period} aria-label={`${label}、${range}、${n}件`}
           onClick={() => onPeriod(id)}>
           <Icon size={19} aria-hidden />
-          <span>{name}<small>{range}</small></span>
+          <span>{label}<small>{range}</small></span>
           <strong>{n.toLocaleString()}<small>件</small></strong>
         </button>
       })}
     </div>
-    <div className={styles.timeline}>
+    {children ?? <div className={styles.timeline}>
       <div className={styles.now}>
         <span>{hour === null ? (period === 'all' ? '累計' : name + '計') :
           <>{String(hour).padStart(2, '0')}<small>時台</small></>}</span>
@@ -83,10 +87,11 @@ export default function ReplayPlayer({ counts, period, hour, playing, speed, onP
         </button>)}
       </div>
       <div className={styles.options}>
+        <button onClick={onDay} aria-label="朝6時から24時間を再生">朝から</button>
         <button disabled={active.length < 2} onClick={() => onSpeed(speeds[(speeds.indexOf(speed) + 1) % speeds.length])}
           aria-label={`再生速度 ${speed}倍、押して変更`}>{speed}×</button>
         <button onClick={() => onPeriod('all')} aria-pressed={period === 'all' && hour === null}>全時間帯</button>
       </div>
-    </div>
+    </div>}
   </section>
 }

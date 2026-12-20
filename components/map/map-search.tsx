@@ -17,6 +17,8 @@ interface MapSearchProps {
   onPickPlace?: (center: [number, number], label: string) => void
   className?: string
   inputClassName?: string
+  inputLabel?: string
+  onEdit?: () => void
   dismissResultsSignal?: number
 }
 
@@ -315,6 +317,8 @@ export default function MapSearch({
   map,
   onSelectLocation,
   onPickPlace,
+  inputLabel,
+  onEdit,
   className,
   inputClassName,
   dismissResultsSignal,
@@ -486,10 +490,11 @@ export default function MapSearch({
       <form onSubmit={handleSearch} className="relative">
         <Input
           type="text"
-          aria-label="住所や学校名を検索"
-          placeholder={onPickPlace ? "住所や学校名を入力" : "学校・施設・住所を検索..."}
+          aria-label={inputLabel ?? "住所や学校名を検索"}
+          placeholder={inputLabel ?? (onPickPlace ? "住所や学校名を入力" : "学校・施設・住所を検索...")}
           value={query}
           onChange={(e) => {
+            onEdit?.()
             searchRequestIdRef.current++
             setResults([])
             setShowResults(false)
@@ -511,6 +516,7 @@ export default function MapSearch({
               searchRequestIdRef.current++
               setIsSearching(false)
               setQuery("")
+              onEdit?.()
               setResults([])
               setShowResults(false)
               searchRef.current?.querySelector("input")?.focus()

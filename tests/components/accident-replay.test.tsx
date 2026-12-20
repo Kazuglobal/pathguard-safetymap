@@ -38,12 +38,43 @@ afterEach(() => {
 })
 
 describe('accident replay', () => {
+  it('runs a six-scene guide, then returns to all hours without changing the search', async () => {
+    vi.spyOn(global, 'fetch').mockResolvedValue(Response.json(withStops))
+    render(<AccidentReplay />)
+    await screen.findByText('計 8 件')
+    await screen.findByText('地図の準備完了')
+    vi.useFakeTimers()
+    fireEvent.click(button('30秒で見る'))
+    for (let n = 1; n <= 6; n++) {
+      expect(screen.getByText(new RegExp('30秒ガイド.*' + n + ' / 6'))).toBeInTheDocument()
+      act(() => { vi.advanceTimersByTime(5000) })
+    }
+    expect(screen.queryByText(/30秒ガイド/)).toBeNull()
+    expect(button('全時間帯')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('計 8 件')).toBeInTheDocument()
+  })
+
+  it('plays even empty hours in chronological mode and exposes a simpler child view', async () => {
+    vi.spyOn(global, 'fetch').mockResolvedValue(Response.json(data))
+    render(<AccidentReplay />)
+    await screen.findByText('計 5 件')
+    await screen.findByText('地図の準備完了')
+    vi.useFakeTimers()
+    fireEvent.click(button('朝6時から24時間を再生'))
+    expect(button('6時台、0件')).toHaveAttribute('aria-pressed', 'true')
+    act(() => { vi.advanceTimersByTime(1100) })
+    expect(button('7時台、0件')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(button('こどもモード'))
+    expect(button('わたりかたを みる')).toBeInTheDocument()
+    expect(button(/いき、7〜9時/)).toBeInTheDocument()
+  })
+
   it('starts at the peak, allows manual selection and resumes at the chosen speed', async () => {
     vi.spyOn(global, 'fetch').mockResolvedValue(Response.json(data))
     render(<AccidentReplay />)
     await screen.findByText('地図の準備完了')
+    fireEvent.click(await screen.findByRole('button', { name: '一時停止' }))
     expect(button('8時台、3件')).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(button('一時停止'))
     fireEvent.click(button('9時台、0件'))
     expect(button('9時台、0件')).toHaveAttribute('aria-pressed', 'true')
     vi.useFakeTimers()

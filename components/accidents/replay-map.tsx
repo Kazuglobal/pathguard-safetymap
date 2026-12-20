@@ -7,8 +7,10 @@ import { LocateFixed, Minus, Plus } from 'lucide-react'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import { total, type ReplayArea, type ReplayPoint } from '@/lib/accidents/replay'
 import styles from './replay.module.css'
+import ReplayLayers, { addHeat, initOverlays, type Overlays } from './replay-layers'
 
 interface Props {
+  overlays: Overlays
   area: ReplayArea
   points: ReplayPoint[]
   hour: number | null
@@ -32,6 +34,7 @@ function addLayers(map: mapboxgl.Map) {
   map.addLayer({ id: 'boundary', type: 'line', source: 'area', paint: {
     'line-color': '#087763', 'line-dasharray': [3, 2], 'line-width': 2,
   } })
+  initOverlays(map)
   map.addSource('places', { type: 'geojson', data: empty })
   map.addLayer({ id: 'background-points', type: 'circle', source: 'places', paint: {
     'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 2, 14, 4.5],
@@ -47,9 +50,11 @@ function addLayers(map: mapboxgl.Map) {
     'circle-radius': ['interpolate', ['linear'], ['zoom'],
       11, ['interpolate', ['linear'], ['get', 'value'], 1, 3, 5, 5, 15, 8],
       14.5, ['interpolate', ['linear'], ['get', 'value'], 1, 7, 5, 12, 15, 17]],
-    'circle-color': '#ed5418', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 1, 14, 2],
+    'circle-color': ['step', ['get', 'value'], '#f38b20', 2, '#e74724', 5, '#aa164e'],
+    'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 1, 14, 2],
     'circle-stroke-color': '#fff',
   } })
+  addHeat(map)
 }
 
 function collection(points: ReplayPoint[], hour: number | null): GeoJSON.FeatureCollection<GeoJSON.Point> {
@@ -63,7 +68,8 @@ function collection(points: ReplayPoint[], hour: number | null): GeoJSON.Feature
   }
 }
 
-export default function ReplayMap({ area, points, hour, selected, touring, onInteract, onSelect, onReady }: Props) {
+export default function ReplayMap({ overlays, area, points, hour, selected, touring, onInteract, onSelect, onReady }: Props) {
+  const { walks, collapsed } = overlays
   const container = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<mapboxgl.Map | null>(null)
   const [failed, setFailed] = useState(false)
@@ -114,15 +120,20 @@ export default function ReplayMap({ area, points, hour, selected, touring, onInt
     if (!map) return
     const shape = circle([area.longitude, area.latitude], area.radius, { steps: 96, units: 'meters' })
     const bounds = new mapboxgl.LngLatBounds()
-    for (const [lng, lat] of shape.geometry.coordinates[0]) bounds.extend([lng, lat])
+    if (walks.length) {
+      bounds.extend([area.longitude, area.latitude])
+      for (const walk of walks) for (const coord of walk.coords) bounds.extend(coord)
+    } else for (const [lng, lat] of shape.geometry.coordinates[0]) bounds.extend([lng, lat])
     map.getSource<mapboxgl.GeoJSONSource>('area')?.setData(shape)
     const width = map.getContainer().clientWidth
     const wide = width >= 900
     map.fitBounds(bounds, {
-      duration: 0, padding: { left: wide ? 390 : 24, right: wide ? 75 : 24, top: wide ? 24 : 46, bottom: 56 },
+      duration: 0, maxZoom: 17,
+      padding: { left: wide && !collapsed ? 385 : 24, right: wide ? 75 : 24,
+        top: walks.length ? 65 : wide ? 30 : 46, bottom: 56 },
       retainPadding: false,
     })
-  }, [area, map])
+  }, [area, map, walks, collapsed])
 
   useEffect(() => {
     if (!map) return
@@ -138,7 +149,7 @@ export default function ReplayMap({ area, points, hour, selected, touring, onInt
     if (!map) return
     const focus = (animate: boolean) => {
       if (!selected) { fit(); return }
-      const wide = map.getContainer().clientWidth >= 900
+      const wide = !collapsed && map.getContainer().clientWidth >= 900
       map.flyTo({
         center: [selected.longitude, selected.latitude],
         offset: [wide ? 158 : 0, 0],
@@ -160,7 +171,7 @@ export default function ReplayMap({ area, points, hour, selected, touring, onInt
     })
     resize.observe(map.getContainer())
     return () => { resize.disconnect() }
-  }, [map, fit, selected, touring])
+  }, [map, fit, selected, touring, collapsed])
 
   useEffect(() => {
     if (!map || !selected) return
@@ -231,6 +242,7 @@ export default function ReplayMap({ area, points, hour, selected, touring, onInt
 
   return <>
     <div className={styles.canvas} ref={container} />
+    {map && <ReplayLayers {...overlays} map={map} area={area} selected={selected} />}
     {!map && <div className={styles.wait} role="status">
       {failed ? <>地図を読み込めませんでした
         <button onClick={() => { setFailed(false); setAttempt(n => n + 1) }}>もう一度試す</button></>
