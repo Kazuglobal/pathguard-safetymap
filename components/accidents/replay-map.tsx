@@ -13,6 +13,8 @@ interface Props {
   points: ReplayPoint[]
   hour: number | null
   selected: ReplayPoint | null
+  touring: boolean
+  onInteract: () => void
   onSelect: (point: ReplayPoint) => void
   onReady: (ready: boolean) => void
 }
@@ -32,17 +34,21 @@ function addLayers(map: mapboxgl.Map) {
   } })
   map.addSource('places', { type: 'geojson', data: empty })
   map.addLayer({ id: 'background-points', type: 'circle', source: 'places', paint: {
-    'circle-radius': 4.5, 'circle-color': '#426581', 'circle-opacity': 0.74,
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 2, 14, 4.5],
+    'circle-color': '#426581', 'circle-opacity': 0.74,
     'circle-stroke-width': 1.25, 'circle-stroke-color': '#fff',
   } })
   map.addSource('active', { type: 'geojson', data: empty })
   map.addLayer({ id: 'halo', type: 'circle', source: 'active', paint: {
-    'circle-color': '#ff6d24', 'circle-radius': 19, 'circle-opacity': 0.25,
+    'circle-color': '#ff6d24', 'circle-radius': 10, 'circle-opacity': 0.2,
     'circle-radius-transition': { duration: 680 }, 'circle-opacity-transition': { duration: 680 },
   } })
   map.addLayer({ id: 'dots', type: 'circle', source: 'active', paint: {
-    'circle-radius': ['interpolate', ['linear'], ['get', 'value'], 1, 7, 5, 12, 15, 17],
-    'circle-color': '#ed5418', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff',
+    'circle-radius': ['interpolate', ['linear'], ['zoom'],
+      11, ['interpolate', ['linear'], ['get', 'value'], 1, 3, 5, 5, 15, 8],
+      14.5, ['interpolate', ['linear'], ['get', 'value'], 1, 7, 5, 12, 15, 17]],
+    'circle-color': '#ed5418', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 1, 14, 2],
+    'circle-stroke-color': '#fff',
   } })
 }
 
@@ -57,7 +63,7 @@ function collection(points: ReplayPoint[], hour: number | null): GeoJSON.Feature
   }
 }
 
-export default function ReplayMap({ area, points, hour, selected, onSelect, onReady }: Props) {
+export default function ReplayMap({ area, points, hour, selected, touring, onInteract, onSelect, onReady }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<mapboxgl.Map | null>(null)
   const [failed, setFailed] = useState(false)
@@ -93,6 +99,17 @@ export default function ReplayMap({ area, points, hour, selected, onSelect, onRe
     }
   }, [attempt, onReady])
 
+  useEffect(() => {
+    if (!map) return
+    const manualMove = (event: mapboxgl.MapEventOf<'movestart'>) => {
+      if (event.originalEvent) onInteract()
+    }
+    map.on('movestart', manualMove)
+    return () => {
+      map.off('movestart', manualMove)
+    }
+  }, [map, onInteract])
+
   const fit = useCallback(() => {
     if (!map) return
     const shape = circle([area.longitude, area.latitude], area.radius, { steps: 96, units: 'meters' })
@@ -102,7 +119,7 @@ export default function ReplayMap({ area, points, hour, selected, onSelect, onRe
     const width = map.getContainer().clientWidth
     const wide = width >= 900
     map.fitBounds(bounds, {
-      duration: 0, padding: { left: wide ? 390 : 24, right: wide ? 75 : 24, top: 22, bottom: 48 },
+      duration: 0, padding: { left: wide ? 390 : 24, right: wide ? 75 : 24, top: wide ? 24 : 46, bottom: 56 },
       retainPadding: false,
     })
   }, [area, map])
@@ -114,31 +131,69 @@ export default function ReplayMap({ area, points, hour, selected, onSelect, onRe
     marker.setAttribute('aria-label', '検索した場所')
     const center = new mapboxgl.Marker({ element: marker, anchor: 'bottom' })
       .setLngLat([area.longitude, area.latitude]).addTo(map)
-    const resize = new ResizeObserver(() => { map.resize(); fit() })
+    return () => { center.remove() }
+  }, [area, map])
+
+  useEffect(() => {
+    if (!map) return
+    const focus = (animate: boolean) => {
+      if (!selected) { fit(); return }
+      const wide = map.getContainer().clientWidth >= 900
+      map.flyTo({
+        center: [selected.longitude, selected.latitude],
+        offset: [wide ? 158 : 0, 0],
+        zoom: touring ? 16.6 : Math.max(15.5, map.getZoom()),
+        duration: animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1150 : 0,
+      })
+    }
+    let width = map.getContainer().clientWidth
+    let height = map.getContainer().clientHeight
+    map.resize()
+    focus(true)
+    const resize = new ResizeObserver(() => {
+      const el = map.getContainer()
+      if (width === el.clientWidth && height === el.clientHeight) return
+      width = el.clientWidth
+      height = el.clientHeight
+      map.resize()
+      focus(false)
+    })
     resize.observe(map.getContainer())
-    fit()
-    return () => { center.remove(); resize.disconnect() }
-  }, [area, fit, map])
+    return () => { resize.disconnect() }
+  }, [map, fit, selected, touring])
 
   useEffect(() => {
     if (!map || !selected) return
     const ring = document.createElement('div')
     ring.className = styles.selection
+    const label = document.createElement('span')
+    label.textContent = hour !== null && !selected.hours[hour]
+      ? `他の時間に${total(selected.hours)}件`
+      : `${hour === null ? total(selected.hours) : selected.hours[hour]}件`
+    ring.appendChild(label)
     const marker = new mapboxgl.Marker({ element: ring })
       .setLngLat([selected.longitude, selected.latitude]).addTo(map)
     return () => { marker.remove() }
-  }, [map, selected])
+  }, [map, selected, hour])
 
   useEffect(() => {
     if (!map) return
     map.getSource<mapboxgl.GeoJSONSource>('places')?.setData(collection(points, null))
     const click = (event: mapboxgl.MapMouseEvent) => {
       const { x, y } = event.point
-      const [feature] = map.queryRenderedFeatures([[x - 6, y - 6], [x + 6, y + 6]], {
+      const features = map.queryRenderedFeatures([[x - 8, y - 8], [x + 8, y + 8]], {
         layers: ['dots', 'background-points'],
       })
-      const point = points.find(p => p.id === feature?.properties?.id)
-      if (point) onSelect(point)
+      // When dots overlap, use the closest center, independent of layer drawing order.
+      const ids = new Set(features.map(f => f.properties?.id))
+      let nearest: ReplayPoint | undefined
+      let distance = Infinity
+      for (const point of points) {
+        if (!ids.has(point.id)) continue
+        const d = event.point.dist(map.project([point.longitude, point.latitude]))
+        if (d < distance) { distance = d; nearest = point }
+      }
+      if (nearest) onSelect(nearest)
     }
     const enter = () => { map.getCanvas().style.cursor = 'pointer' }
     const leave = () => { map.getCanvas().style.cursor = '' }
@@ -166,7 +221,8 @@ export default function ReplayMap({ area, points, hour, selected, onSelect, onRe
     const expand = () => {
       map.setPaintProperty('halo', 'circle-radius-transition', { duration: 680 })
       map.setPaintProperty('halo', 'circle-opacity-transition', { duration: 680 })
-      map.setPaintProperty('halo', 'circle-radius', hour === null ? 14 : 24)
+      map.setPaintProperty('halo', 'circle-radius', hour === null
+        ? ['interpolate', ['linear'], ['zoom'], 11, 5, 14.5, 14] : 24)
       map.setPaintProperty('halo', 'circle-opacity', 0.2)
     }
     map.once('render', expand)
@@ -181,9 +237,9 @@ export default function ReplayMap({ area, points, hour, selected, onSelect, onRe
         : '地図を読み込み中…'}
     </div>}
     <div className={styles.controls}>
-      <button disabled={!map} aria-label="検索範囲に戻る" onClick={fit}><LocateFixed /></button>
-      <button disabled={!map} aria-label="地図を拡大" onClick={() => map?.zoomIn()}><Plus /></button>
-      <button disabled={!map} aria-label="地図を縮小" onClick={() => map?.zoomOut()}><Minus /></button>
+      <button disabled={!map} aria-label="検索範囲に戻る" onClick={() => { onInteract(); fit() }}><LocateFixed /></button>
+      <button disabled={!map} aria-label="地図を拡大" onClick={() => { onInteract(); map?.zoomIn() }}><Plus /></button>
+      <button disabled={!map} aria-label="地図を縮小" onClick={() => { onInteract(); map?.zoomOut() }}><Minus /></button>
     </div>
   </>
 }

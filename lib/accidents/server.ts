@@ -1,4 +1,5 @@
 import 'server-only'
+import { COMMUTE_HOURS } from './query'
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import type { AccidentQuery, RankedLocation, RankingsResponse, RegionalCoverage, SnapshotMetadata } from './query'
 
@@ -34,7 +35,7 @@ function dimensions(q: AccidentQuery, m: SnapshotMetadata, alias: string) {
   let where = `${alias}.version=? AND ${alias}.year BETWEEN ? AND ?`
   if (q.participant !== 'all') { where += ` AND (${alias}.participants & ?) != 0`; values.push(q.participant === 'bicycle' ? 1 : 2) }
   if (q.severity === 'fatal') where += ` AND ${alias}.fatal=1`
-  const hours = { morning: [7,8], afternoon: [14,15,16], evening: [17,18] }
+  const hours = COMMUTE_HOURS
   if (q.time !== 'all') { where += ` AND ${alias}.hour IN (${hours[q.time].map(() => '?').join(',')})`; values.push(...hours[q.time]) }
   return { where, values }
 }

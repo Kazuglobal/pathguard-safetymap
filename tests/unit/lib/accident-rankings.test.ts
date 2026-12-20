@@ -6,7 +6,7 @@ import { parseAccidentQuery, type SnapshotMetadata } from '@/lib/accidents/query
 vi.mock('@opennextjs/cloudflare',()=>({getCloudflareContext:()=>({env:{}})}))
 import { rankings, location, type RankingDatabase } from '@/lib/accidents/server'
 import { replay } from '@/lib/accidents/replay-server'
-import { hourCounts, matchesReplayArea, nextHour, parseReplayArea, total } from '@/lib/accidents/replay'
+import { hourCounts, matchesReplayArea, nextHour, parseReplayArea, total, participantPoints, periodPoints, tourStops } from '@/lib/accidents/replay'
 function fixture(exceptions: SnapshotMetadata['regionalCoverageExceptions'] = [], municipality = '12217', partial = false): RankingDatabase {
   const db=new Database(':memory:');db.exec(readFileSync('lib/db/traffic-migrations/0002_accident_rankings.sql','utf8'))
   if(partial)db.exec(readFileSync('lib/db/traffic-migrations/0003_accident_regional_uncertainty.sql','utf8'))
@@ -34,6 +34,28 @@ describe('hourly accident replay', () => {
     expect(nextHour(counts, 23)).toBe(7)
   })
   const area = { latitude: 35.8, longitude: 139.9, radius: 500 } as const
+  it('counts both parties in their own filters but counts a shared accident only once overall', async () => {
+    const result = await replay(fixture(), area)
+    if (result.status !== 'ready') throw new Error('Expected a published snapshot')
+    const count = (kind: 'pedestrian' | 'bicycle' | 'all') => total(hourCounts(participantPoints(result.points, kind)))
+    expect(count('pedestrian')).toBe(21)
+    expect(count('bicycle')).toBe(24)
+    expect(count('all')).toBe(33)
+    expect(periodPoints(result.points, 'afternoon')).toHaveLength(0)
+    expect(periodPoints(result.points, 'morning')).toHaveLength(3)
+    expect(tourStops(result.points, area).map(p => p.id)).toEqual(['a', 'b', 'c'])
+  })
+  it('limits a tour to five stops, breaking count ties by distance, and respects commute boundaries', () => {
+    const points = Array.from({length: 7}, (_, i) => ({
+      ...area, latitude: area.latitude + i / 10000, id: String(i), kind: 'road' as const,
+      hours: Array.from({ length: 24 }, (_, h) => h === 16 && i === 6 ? 3 : 1),
+    })).reverse()
+    expect(tourStops(periodPoints(points, 'afternoon'), area).map(p => p.id)).toEqual(['6', '0', '1', '2', '3'])
+    expect(total(hourCounts(periodPoints(points, 'morning')))).toBe(14)
+    expect(total(hourCounts(periodPoints(points, 'afternoon')))).toBe(23)
+    expect(total(hourCounts(periodPoints(points, 'evening')))).toBe(14)
+    expect(total(hourCounts(points))).toBe(170)
+  })
   it('limits searches to the supported area and radii', () => {
     const params = new URLSearchParams('latitude=35.8&longitude=139.9&radius=500')
     expect(parseReplayArea(params)).toEqual(area)

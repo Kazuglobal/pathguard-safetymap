@@ -1,4 +1,5 @@
 export type Participant = 'all' | 'bicycle' | 'pedestrian'
+export const COMMUTE_HOURS = { morning: [7, 8], afternoon: [14, 15, 16], evening: [17, 18] }
 export interface AccidentQuery {
   prefecture: string; municipality: string; participant: Participant
   from?: number; to?: number; time: 'all' | 'morning' | 'afternoon' | 'evening'

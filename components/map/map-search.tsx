@@ -2,7 +2,7 @@
 
 import React from "react"
 import { useState, useRef, useEffect } from "react"
-import { Search, Loader2, MapPin, School } from "lucide-react"
+import { Search, Loader2, MapPin, School, X } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -458,6 +458,7 @@ export default function MapSearch({
     setShowResults(false)
 
     if (onPickPlace) {
+      searchRef.current?.querySelector("input")?.blur()
       onPickPlace(result.center, result.place_name)
       return
     }
@@ -496,10 +497,27 @@ export default function MapSearch({
             setQuery(e.target.value)
           }}
           onKeyDown={e => {
-            if (e.key === "Escape") setShowResults(false)
+            if (e.key === "Escape" && showResults) {
+              e.stopPropagation()
+              setShowResults(false)
+            }
           }}
           className={`pr-10 bg-white ${inputClassName ?? ""}`.trim()}
         />
+        {onPickPlace && query && (
+          <button type="button" aria-label="検索文字を消す"
+            className="absolute right-12 top-0 flex h-full w-10 items-center justify-center text-slate-600"
+            onClick={() => {
+              searchRequestIdRef.current++
+              setIsSearching(false)
+              setQuery("")
+              setResults([])
+              setShowResults(false)
+              searchRef.current?.querySelector("input")?.focus()
+            }}>
+            <X size={18} />
+          </button>
+        )}
         <Button
           type="submit"
           size="icon"
