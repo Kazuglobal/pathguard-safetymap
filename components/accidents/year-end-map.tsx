@@ -3,8 +3,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, Map, MapPin, Snowflake } from 'lucide-react'
 import {
-  baselineDays, comparePeriod, firstYear, lastYear, percent, periods, seasons, type Period,
+  baselineDays, comparePeriod, firstYear, lastYear, percent, periods, seasons,
 } from '@/lib/accidents/year-end'
+import { ALL_PREFECTURES } from '@/lib/user-region'
+import { defaultView, parseView, viewHash, type MapView } from '@/lib/accidents/year-end-view'
+import { Lookup, PeriodSwitch, ShareView } from './year-end-controls'
 import styles from './year-end-map.module.css'
 import { averages, counts, DailyChart, limits, tone } from './year-end-charts'
 
@@ -41,67 +44,79 @@ function WinterScene() {
   )
 }
 
+const comparisons = {
+  both: comparePeriod('both'), december: comparePeriod('december'), january: comparePeriod('january'),
+}
+
+function increasingCount(key: keyof typeof comparisons) {
+  return comparisons[key].increasing.length + ' / 47'
+}
+
 export function YearEndMap() {
-  const [period, setPeriod] = useState<Period>('both')
-  const [code, setCode] = useState('00')
-  const [place, setPlace] = useState('')
+  const [view, setView] = useState(defaultView)
+  const { local, code, period } = view
   useEffect(() => {
-    function readLocation() {
-      const match = /^#municipalities(?:\/(\d{2}(?:\d{3})?))?(?:\/(both|december|january))?$/.exec(location.hash)
-      if (!match) return setPlace('')
-      const prefix = Number(match[1]?.slice(0, 2))
-      const initial = prefix >= 1 && prefix <= 47 ? match[1] : '02'
-      setCode(initial.slice(0, 2))
-      setPlace(initial)
-      setPeriod((match[2] as Period) || 'both')
-    }
+    function readLocation() { setView(parseView(location.hash)) }
     readLocation()
     window.addEventListener('hashchange', readLocation)
     return () => window.removeEventListener('hashchange', readLocation)
   }, [])
 
-  function navigate(nextPlace: string, nextPeriod = period) {
-    setPlace(nextPlace)
-    setPeriod(nextPeriod)
-    if (nextPlace) setCode(nextPlace.slice(0, 2))
-    const hash = nextPlace ? `#municipalities/${nextPlace}/${nextPeriod}` : ''
-    window.history.replaceState(window.history.state, '', location.pathname + location.search + hash)
+  function update(changes: Partial<MapView>) {
+    const next = { ...view, ...changes }
+    setView(next)
+    window.history.replaceState(null, '', location.pathname + location.search + viewHash(next))
   }
-  const { regions, national, increasing, days } = comparePeriod(period)
+  const { regions, national, increasing, days } = comparisons[period]
   const current = regions.find(row => row.code === code) ?? national
   const { label } = periods[period]
   const weeks = baselineDays / seasons / 2 / 7
+  const { december, january } = comparisons
+  const localHome = local && code === '00'
   return (
     <main className={styles.page}>
       <div className={styles.heading}>
         <div>
-          <p className={styles.kicker}><Snowflake size={17} aria-hidden /> 交通事故データマップ　{firstYear}年12月〜{lastYear}年1月</p>
+          <p className={styles.kicker}><Snowflake size={17} aria-hidden /> 交通事故データマップ <span>{firstYear}年12月〜{lastYear}年1月</span></p>
           <h1>年末年始、<wbr />事故が増えるのはどこ？</h1>
-          <p>{seasons}回分の年末年始と通常期（前後各{weeks}週間）で、人身事故の1日平均を比較</p>
+          {!local && <p>通常期より人身事故が増えたのは、<b>年末は{december.increasing.length}都道府県</b>、<b>年始は{january.increasing.length === 1 ? january.increasing[0].name + 'だけ' : january.increasing.length + '都道府県'}</b>です。</p>}
         </div>
-        <div role="group" aria-label="比較する期間" className={styles.switcher}>
-          {(Object.keys(periods) as Period[]).map(key => (
-            <button key={key} type="button" aria-pressed={period === key} onClick={() => navigate(place, key)}>
-              {periods[key].label}<span>{periods[key].dates}</span>
-            </button>
-          ))}
-        </div>
+        <Lookup choose={p => update({ local: true, code: p.code, separate: p.ward })} />
       </div>
-
       <nav className={styles.modes} aria-label="地図の範囲">
-        <button type="button" aria-pressed={!place} onClick={() => navigate('')}>都道府県</button>
-        <button type="button" aria-pressed={!!place} onClick={() => {
-          if (!place) navigate(code === '00' ? '02' : code)
-        }}><Map size={18} aria-hidden />市区町村</button>
-        {!place && code !== '00' && (
-          <button type="button" onClick={() => navigate(code)}>{current.name}の詳細へ<ChevronRight size={16} aria-hidden /></button>
-        )}
+        <button type="button" aria-pressed={!local} onClick={() => {
+          if (local) update({ ...defaultView, code: code.slice(0, 2), period })
+        }}>都道府県</button>
+        <button type="button" aria-pressed={local} onClick={() => update({ local: true })}>
+          <Map size={17} aria-hidden />市区町村
+        </button>
+        <ShareView key={viewHash(view)} hash={viewHash(view)} />
       </nav>
-      {place ? (
+      {localHome ? <section className={styles.choose}>
+        <h2>都道府県から選ぶ</h2>
+        <p>上の検索欄から市区町村名や読み仮名でも探せます。</p>
+        <div>{ALL_PREFECTURES.map((name, index) =>
+          <button key={name} type="button" onClick={() => update({ code: String(index + 1).padStart(2, '0') })}>{name}</button>
+        )}</div>
+      </section> : local ? (
         <Suspense fallback={<p role="status">市区町村の地図を読み込み中…</p>}>
-          <MunicipalityExplorer period={period} place={place} onSelect={navigate} />
+          <MunicipalityExplorer view={view} update={update} />
         </Suspense>
-      ) : <div className={styles.content}>
+      ) : <>
+        <div className={styles.overview}>
+          <PeriodSwitch title="通常期より増加した都道府県数" period={period} select={period => update({ period })}
+            values={{ both: increasingCount('both'), december: increasingCount('december'), january: increasingCount('january') }} />
+          <div>
+            <p>全国の人身事故 <b>1日平均</b></p>
+            <div className={styles.nationalNumbers}>
+              <div>通常期<strong>{counts.format(Math.round(national.usualMean))}件</strong></div>
+              <div>年末<strong>{counts.format(Math.round(december.national.dailyMean))}件</strong></div>
+              <div>年始<strong>{counts.format(Math.round(january.national.dailyMean))}件</strong></div>
+            </div>
+            <p>過去{seasons}回と前後各{weeks}週間を比較。わずかな増加も含みます。</p>
+          </div>
+        </div>
+        <div className={styles.content}>
         <section className={styles.map} aria-label="都道府県別の増減率">
           <div className={styles.summary}>
             <div>
@@ -122,7 +137,7 @@ export function YearEndMap() {
               <button key={row.code} type="button" className={tone(row.change)}
                 data-pref={row.code} style={{ gridArea: 'p' + row.code }}
                 aria-label={`${row.name} ${percent(row.change)}`} aria-pressed={row.code === code}
-                onClick={() => setCode(row.code === code ? '00' : row.code)}>
+                onClick={() => update({ code: row.code === code ? '00' : row.code })}>
                 {row.code === '01' ? row.name : row.name.slice(0, -1)}
                 <span>{percent(row.change)}</span>
               </button>
@@ -138,7 +153,7 @@ export function YearEndMap() {
         <aside className={styles.detail} aria-label="地域の詳細">
           <div className={styles.selection}>
             <div>
-              <select value={code} onChange={event => setCode(event.target.value)} aria-label="地域を選択">
+              <select value={code} onChange={event => update({ code: event.target.value })} aria-label="地域を選択">
                 {[national, ...regions].map(row => <option key={row.code} value={row.code}>{row.name}</option>)}
               </select>
               <ChevronDown size={18} aria-hidden />
@@ -154,7 +169,7 @@ export function YearEndMap() {
           </div>
           <p className={styles.total}>{label}の合計　{counts.format(current.count)}件（{days}日間）</p>
           {code !== '00' && (
-            <button className={styles.drill} type="button" onClick={() => navigate(code)}>
+            <button className={styles.drill} type="button" onClick={() => update({ local: true })}>
               {current.name}の市区町村を見る<ChevronRight size={16} aria-hidden />
             </button>
           )}
@@ -163,7 +178,7 @@ export function YearEndMap() {
           <section className={styles.ranking}>
             <h2>{increasing.length > 5 ? '増加率の上位5地域' : '事故が増えた地域'}</h2>
             {increasing.slice(0, 5).map((row, index) => (
-              <button key={row.code} type="button" onClick={() => setCode(row.code)}
+              <button key={row.code} type="button" onClick={() => update({ code: row.code })}
                 aria-pressed={current.code === row.code}>
                 <span>{index + 1}</span>{row.name}<strong className={styles.up}>{percent(row.change)}</strong>
                 <ChevronRight size={16} aria-hidden />
@@ -171,17 +186,18 @@ export function YearEndMap() {
             ))}
           </section>
         </aside>
-      </div>}
+      </div></>}
 
       <footer className={styles.notes}>
         <p>出典　<a href="https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html">警察庁「交通事故統計情報のオープンデータ」</a>（本票、{firstYear}〜{lastYear}年）を加工して作成</p>
-        {place && <p>地図　<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2025.html">国土交通省「国土数値情報（行政区域データ）」</a>（2025年1月1日）を簡略化して作成。一部の小島を省略しています。</p>}
+        {local && <p>地図　<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2025.html">国土交通省「国土数値情報（行政区域データ）」</a>（2025年1月1日）を簡略化して作成。一部の小島を省略しています。</p>}
+        <p>読み仮名　<a href="https://www.post.japanpost.jp/service/search/zipcode/download/utf-zip.html">日本郵便「郵便番号データ」</a>を加工して作成</p>
         <details>
           <summary>集計方法と注意点</summary>
-          {place && <>
+          {local && <>
             <p>東京23区は区ごとに集計し、政令指定都市は市と区を切り替えられます。<a href="https://www.city.hamamatsu.shizuoka.jp/kikaku/kuseido/">区の再編</a>があった浜松市は全期間を市単位で集計しました。北方地域の6村は対象外です。</p>
             <p>市区町村は本票のコードを使用しました。沖縄県の旧コード995・996の219件のみ、事故の座標と簡略化前の行政区域を照合して集計しました。境界付近では実際の所管と異なる場合があります。</p>
-            <p>通常期の1日平均に対象日数を掛けた件数が5件未満の場合、少数の事故で増減率が大きく変わるため、増減率の地図では灰色にしています。この基準は統計的な有意差を示すものではありません。</p>
+            <p>通常期の1日平均に対象日数を掛けた件数が5件未満の場合、少数の事故で増減率が大きく変わるため、増減率の地図では「少数」と表示します。通常期が0件なら「比較不可」です。この基準は統計的な有意差を示すものではありません。</p>
           </>}
           <p>{firstYear}年12月〜{firstYear + 1}年1月から{lastYear - 1}年12月〜{lastYear}年1月までの{seasons}回を、事故が発生した日と都道府県で集計しました。死傷者が出た事故を1件ずつ数え、物損のみの事故は含めていません。</p>
           <p>年末は12月25〜31日、年始は1月1〜7日です。通常期は各回の12月25日の直前と1月7日の直後、それぞれ{weeks}週間（計{counts.format(baselineDays)}日）です。曜日の偏りを抑えるため、週単位で比べています。</p>

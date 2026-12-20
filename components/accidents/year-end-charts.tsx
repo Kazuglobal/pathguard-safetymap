@@ -18,26 +18,40 @@ export function DailyChart({ daily, usualMean, period }: { daily: number[], usua
   const { start, end } = periods[period]
   const values = daily.slice(start, end).map(value => value / seasons)
   const max = Math.max(...values, usualMean, 0.01) * 1.12
-  const peak = values.indexOf(Math.max(...values))
-  const selected = highlight ?? peak
+  const peak = Math.max(...values)
+  const peaks = values.flatMap((v, i) => v === peak ? [i] : [])
   const date = (i: number) => i + start < 7 ? `12/${25 + i + start}` : `1/${i + start - 6}`
   const amount = (i: number) => `${date(i)}　${averages.format(values[i])}件`
   return (
     <div className={styles.chart}>
       <h3>日別の平均件数<span>破線は通常期</span></h3>
-      <div className={styles.bars} onMouseLeave={() => setHighlight(null)}>
-        {values.map((value, i) => (
-          <button type="button" key={i} aria-label={amount(i)} aria-pressed={selected === i}
-            onMouseEnter={() => setHighlight(i)} onFocus={() => setHighlight(i)}
-            onClick={() => setHighlight(i)} onBlur={() => setHighlight(null)}>
-            <span className={value > usualMean ? styles.positiveBar : styles.negativeBar}
-              style={{ height: `${100 * value / max}%` }} />
-            <small>{i + start === 0 || i + start === 7 ? date(i) : date(i).split('/')[1]}</small>
-          </button>
-        ))}
-        <i style={{ bottom: `${100 * usualMean / max}%` }} />
-      </div>
-      <p>{selected === peak ? '最多' : '選択日'}　<strong>{amount(selected)}</strong></p>
+      {Array.from({ length: values.length / 7 }, (_, week) => (
+        <div key={week} className={styles.bars} onMouseLeave={() => setHighlight(null)}>
+          {values.slice(week * 7, week * 7 + 7).map((value, day) => {
+            const i = week * 7 + day
+            return <button type="button" key={i} aria-label={amount(i)} aria-pressed={highlight === null ? value === peak : highlight === i}
+              onMouseEnter={() => setHighlight(i)} onFocus={() => setHighlight(i)}
+              onClick={() => setHighlight(i)} onBlur={() => setHighlight(null)}>
+              <span className={value > usualMean ? styles.positiveBar : styles.negativeBar}
+                style={{ height: `${100 * value / max}%` }} />
+              <small>{day === 0 ? date(i) : date(i).split('/')[1]}</small>
+            </button>
+          })}
+          <i style={{ bottom: `${100 * usualMean / max}%` }} />
+        </div>
+      ))}
+      <p aria-live="polite">{highlight === null
+        ? <>最多　<strong>{peaks.map(date).join('・')}　{averages.format(peak)}件</strong></>
+        : <>選択日　<strong>{amount(highlight)}</strong></>}</p>
+      <details>
+        <summary>日別の表を見る</summary>
+        <table>
+          <thead><tr><th>日付</th><th>{seasons}回の合計</th><th>1日平均</th></tr></thead>
+          <tbody>{values.map((v, i) => <tr key={i}>
+            <th>{date(i)}</th><td>{counts.format(daily[start + i])}件</td><td>{averages.format(v)}件</td>
+          </tr>)}</tbody>
+        </table>
+      </details>
     </div>
   )
 }

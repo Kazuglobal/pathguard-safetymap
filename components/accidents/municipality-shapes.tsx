@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, useEffect } from 'react'
+import { useId, useRef, useState, useEffect } from 'react'
 import { Minus, Plus, Scan, Focus } from 'lucide-react'
 import { extent, type AreaStats } from '@/lib/accidents/year-end-municipalities'
 import { percent } from '@/lib/accidents/year-end'
@@ -19,11 +19,13 @@ export function shade(row: AreaStats, byCount: boolean) {
     const level = [1, 5, 10, 30, 100].filter(n => row.count >= n).length
     return styles['level' + level]
   }
-  return row.sparse || row.change === 0 ? styles.neutral : tone(row.change!)
+  if (row.change === null) return styles.neutral
+  if (row.sparse) return styles.sparse
+  return row.change === 0 ? styles.unchanged : tone(row.change)
 }
 
 export function displayChange(row: AreaStats) {
-  return row.change === null ? '比較不可' : row.sparse ? '参考値' : percent(row.change)
+  return row.change === null ? '比較不可' : row.sparse ? '少数' : row.change === 0 ? '0%' : percent(row.change)
 }
 
 interface Props {
@@ -34,6 +36,7 @@ interface Props {
 }
 
 export function MunicipalityShapes({ rows, selected, byCount, onSelect }: Props) {
+  const stripes = useId()
   const pref = selected.slice(0, 2)
   const frame = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(680)
@@ -54,7 +57,7 @@ export function MunicipalityShapes({ rows, selected, byCount, onSelect }: Props)
     zoom: scaleFor([x1, y1, x2, y2]) / fullScale,
   })
   const focus = rows.find(row => row.area.code === selected)
-  const active = rows.find(row => row.area.code === hover) ?? focus
+  const preview = rows.find(row => row.area.code === hover && hover !== selected)
   const initial = fit(mainIslands[pref] || bounds)
   // Search or a direct link may select an island outside the initial view.
   // Center it immediately, while preserving explicit pans and full-extent requests.
@@ -82,7 +85,7 @@ export function MunicipalityShapes({ rows, selected, byCount, onSelect }: Props)
   }
 
   const boxes: number[][] = []
-  const labels = [...rows].sort((a, b) => Number(b === active) - Number(a === active) || b.count - a.count)
+  const labels = [...rows].sort((a, b) => Number(b === focus) - Number(a === focus) || b.count - a.count)
     .map(row => {
       const { center, code, city, name } = row.area
       const text = name.slice(city?.length ?? 0)
@@ -94,7 +97,7 @@ export function MunicipalityShapes({ rows, selected, byCount, onSelect }: Props)
       boxes.push([cx, cy, half])
       return <text key={code} x={cx} y={cy - 2}>
         {text}
-        <tspan x={cx} dy={15}>{byCount || row.sparse ? row.count + '件' : displayChange(row)}</tspan>
+        <tspan x={cx} dy={15}>{byCount ? row.count + '件' : displayChange(row)}</tspan>
       </text>
     })
 
@@ -102,7 +105,7 @@ export function MunicipalityShapes({ rows, selected, byCount, onSelect }: Props)
     <>
       <div className={styles.canvas} ref={frame}>
         <svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height}
-          aria-label="市区町村の行政区域図" role="img" style={{ touchAction: zoom > 1 ? 'none' : 'pan-y' }}
+          aria-label={byCount ? "市区町村別の人身事故の合計件数。比較一覧でも確認できます" : "市区町村別の通常期比。比較一覧でも確認できます"} role="img" style={{ touchAction: zoom > 1 ? 'none' : 'pan-y' }}
           onPointerDown={event => {
             drag.current = { x: event.clientX, y: event.clientY, cx: x, cy: y, moved: false }
           }}
@@ -117,15 +120,24 @@ export function MunicipalityShapes({ rows, selected, byCount, onSelect }: Props)
           }}
           onPointerLeave={() => setHover('')}
           onPointerCancel={() => { drag.current = null }}>
+          <defs>
+            <pattern id={stripes} width="6" height="6" patternUnits="userSpaceOnUse"
+              patternTransform={`scale(${1 / scale})`}>
+              <rect width="6" height="6" fill="#edf2f0" />
+              <line x1="0" y1="6" x2="6" y2="0" stroke="#9aaead" strokeWidth="1.5" />
+            </pattern>
+          </defs>
           <g transform={`translate(${width/2},${height/2}) scale(${scale}) translate(${-x},${-y})`}>
             {rows.map(row => (
               <path key={row.area.code} data-area={row.area.code} d={row.area.path} fillRule="evenodd"
+                style={!byCount && row.sparse && row.change !== null ? { fill: `url(#${stripes})` } : undefined}
                 className={shade(row, byCount)} vectorEffect="non-scaling-stroke"
                 onPointerEnter={event => { if (event.pointerType === 'mouse') setHover(row.area.code) }}
                 onPointerLeave={() => setHover('')}
                 onClick={() => { if (!drag.current?.moved) onSelect(row.area.code) }} />
             ))}
-            {active && <path className={styles.outline} d={active.area.path} vectorEffect="non-scaling-stroke" />}
+            {preview && <path className={styles.preview} d={preview.area.path} vectorEffect="non-scaling-stroke" />}
+            {focus && <path className={styles.outline} d={focus.area.path} vectorEffect="non-scaling-stroke" />}
           </g>
           {labels}
         </svg>
@@ -141,8 +153,9 @@ export function MunicipalityShapes({ rows, selected, byCount, onSelect }: Props)
         <span>{zoom > 1 ? 'ドラッグで移動' : '地図で地域を選択'}</span>
       </div>
       <div className={styles.readout}>
-        {active ? <><strong>{active.area.name}</strong>　{active.count}件　{displayChange(active)}</> :
+        {focus ? <>選択中　<strong>{focus.area.name}</strong>　{focus.count}件　{displayChange(focus)}</> :
           '地図に名前がない地域も、検索や一覧から選択できます。'}
+        {preview && <p>カーソル位置　<strong>{preview.area.name}</strong>　{preview.count}件　{displayChange(preview)}</p>}
       </div>
     </>
   )

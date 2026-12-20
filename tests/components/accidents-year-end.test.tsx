@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { expect, it } from 'vitest'
+import { beforeEach, expect, it } from 'vitest'
 import { YearEndMap } from '@/components/accidents/year-end-map'
+
+beforeEach(() => { history.replaceState(null, '', '/accidents/year-end') })
 
 it('updates the map, region, daily chart and ranking together across the new year', () => {
   render(<YearEndMap />)
@@ -37,12 +39,49 @@ it('opens local detail from the national map and supports ward search and compar
   expect(panel.getByText('144.56 件')).toBeVisible()
   fireEvent.click(panel.getByRole('button', { name: '時間帯ごと' }))
   expect(panel.getByText('18〜23時台')).toBeVisible()
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '大阪市北区' } })
-  fireEvent.click(screen.getByRole('button', { name: /大阪府.*大阪市北区/ }))
+  fireEvent.change(screen.getByRole('combobox', { name: '市区町村を探す' }), { target: { value: '大阪市北区' } })
+  fireEvent.click(screen.getByRole('option', { name: /大阪府.*大阪市北区/ }))
   expect(selector).toHaveValue('27127')
   fireEvent.click(screen.getByRole('checkbox'))
   expect(selector).toHaveValue('27')
   expect(within(selector).getByRole('option', { name: '大阪市' })).toHaveValue('27100')
   fireEvent.click(screen.getByRole('button', { name: '都道府県' }))
   expect(screen.getByRole('combobox', { name: '地域を選択' })).toHaveValue('27')
+}, 15000)
+
+it('finds a city from the national view and restores metric, breakdown, period and order', async () => {
+  const mount = render(<YearEndMap />)
+  const input = screen.getByRole('combobox', { name: '市区町村を探す' })
+  fireEvent.change(input, { target: { value: 'はちのへ' } })
+  fireEvent.keyDown(input, { key: 'ArrowDown' })
+  expect(screen.getByRole('option', { name: /青森県.*八戸市/ })).toHaveAttribute('aria-selected', 'true')
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(await screen.findByRole('heading', { name: '八戸市' })).toBeVisible()
+  const panel = within(screen.getByRole('complementary'))
+  expect(panel.getByText(/約31件多く/)).toBeVisible()
+  expect(panel.getByText(/年末は約30件増、年始は約1件増/)).toBeVisible()
+  fireEvent.click(panel.getByRole('button', { name: /^年末\s*12/ }))
+  fireEvent.click(screen.getByRole('button', { name: '事故件数' }))
+  fireEvent.change(screen.getByLabelText('一覧の並び順'), { target: { value: 'change' } })
+  fireEvent.click(screen.getByRole('button', { name: '時間帯ごと' }))
+  expect(location.hash).toBe('#municipalities/02203/december?metric=count&order=change&detail=hours')
+  mount.unmount()
+  render(<YearEndMap />)
+  expect(await screen.findByRole('button', { name: '事故件数' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByLabelText('一覧の並び順')).toHaveValue('change')
+  expect(screen.getByText('18〜23時台')).toBeVisible()
+}, 15000)
+
+it('distinguishes a small comparator from zero and lists all daily maxima', async () => {
+  history.replaceState(null, '', '#municipalities/02209/both')
+  render(<YearEndMap />)
+  const panel = within(await screen.findByRole('complementary'))
+  expect(panel.getByText(/12\/25・12\/29/)).toBeVisible()
+  fireEvent.click(panel.getByRole('button', { name: /^年末\s*12/ }))
+  expect(panel.getByText('少数')).toBeVisible()
+  expect(panel.getByText(/5件未満/)).toBeVisible()
+  expect(panel.getByText(/4\.76 件/)).toBeVisible()
+  fireEvent.change(screen.getByLabelText('都道府県'), { target: { value: '13' } })
+  fireEvent.change(screen.getByLabelText('市区町村'), { target: { value: '13402' } })
+  expect(panel.getByText('比較不可')).toBeVisible()
 }, 15000)

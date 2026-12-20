@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { comparePeriod, periods, type Period } from '@/lib/accidents/year-end'
+import { defaultView, parseView, placeIndex, searchPlaces, viewHash } from '@/lib/accidents/year-end-view'
 import {
   areasFor, areaStats, locations, municipalities, periodCount, wards,
 } from '@/lib/accidents/year-end-municipalities'
@@ -43,4 +44,33 @@ it('handles reorganization, Okinawa legacy records, zero and small denominators'
   expect(lookup('47361').sparse).toBe(true)
   expect(lookup('02201').expected).toBeCloseTo(144.56)
   expect(lookup('02201').count).toBe(166)
+})
+
+it('matches every search entry to the map, including designated cities and their wards', () => {
+  const names = new Map(locations.map(p => [p.code, p]))
+  expect(placeIndex).toHaveLength(names.size)
+  for (const p of placeIndex) {
+    expect(names.get(p.code)?.name).toBe(p.name)
+    expect(p.ward).toBe(!!names.get(p.code)?.city)
+    expect(p.kana).toMatch(/^[ァ-ヶー]+$/)
+  }
+  expect(searchPlaces(' はちのへ ')[0].code).toBe('02203')
+  expect(searchPlaces('ﾊﾁﾉﾍｼ')[0].code).toBe('02203')
+  expect(searchPlaces('府中市').map(p => p.prefecture)).toEqual(['東京都', '広島県'])
+  expect(searchPlaces('よこはましこうほくく')[0].code).toBe('14109')
+  expect(searchPlaces('ハママツシ')[0].code).toBe('22130')
+  expect(searchPlaces('さいたま市')[0].code).toBe('11100')
+})
+
+it('preserves shared comparisons, infers ward mode on older links and rejects invalid values', () => {
+  for (const code of ['14', '14109', '14201']) {
+    const view = { ...defaultView, local: true, code, byCount: true, separate: true, hours: true, order: 'code' as const }
+    expect(parseView(viewHash(view))).toEqual(view)
+  }
+  expect(parseView('#municipalities/14109/both').separate).toBe(true)
+  expect(parseView('#municipalities/14100/january?wards=1').separate).toBe(false)
+  expect(parseView('#municipalities/02203/both').code).toBe('02203')
+  expect(parseView('#municipalities/99999/both?order=invalid').code).toBe('00')
+  expect(parseView('#national/02/january')).toEqual({ ...defaultView, code: '02', period: 'january' })
+  expect(parseView('')).toEqual(defaultView)
 })
