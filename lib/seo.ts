@@ -86,6 +86,7 @@ export interface StaticSitemapPage {
 /** ログインなしで見られる、検索に出したいページ */
 export const STATIC_SITEMAP_PAGES: readonly StaticSitemapPage[] = [
   { path: "/lp", changeFrequency: "weekly", priority: 1 },
+  { path: "/lp/school-route-safety", changeFrequency: "monthly", priority: 0.9 },
   { path: "/school-route-news", changeFrequency: "daily", priority: 0.9 },
   { path: "/safe-magazine", changeFrequency: "weekly", priority: 0.8 },
   { path: "/landing", changeFrequency: "daily", priority: 0.7 },

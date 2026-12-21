@@ -9,6 +9,7 @@
  */
 
 import * as React from "react"
+import { SchoolRouteGuideLink } from "@/components/school-route-guide-link"
 import Link from "next/link"
 import {
   ArrowLeft,
@@ -183,6 +184,7 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
           </div>
         </section>
 
+        <SchoolRouteGuideLink />
         {/* 地域フィルター */}
         <div className="mb-5 flex items-center gap-2 overflow-x-auto pb-2 [&::-webkit-scrollbar]:hidden">
           <span className="flex-shrink-0 text-xs font-bold text-gray-500">地域:</span>

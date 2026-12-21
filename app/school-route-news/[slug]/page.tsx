@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation"
+import { SchoolRouteGuideLink } from "@/components/school-route-guide-link"
 import Link from "next/link"
 import Image from "next/image"
 import { ArrowLeft, AlertTriangle, AlertCircle, Construction, FileText, Users, Clock, Tag, MapPin, ExternalLink, CheckCircle, Zap } from "lucide-react"
@@ -294,6 +295,7 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
 
       {/* フッターナビゲーション */}
       <div className="max-w-3xl mx-auto px-4 pb-12">
+        <SchoolRouteGuideLink />
         <Link
           href="/school-route-news"
           className="flex items-center justify-center gap-2 w-full py-3 bg-gray-900 text-white text-sm font-medium rounded-xl hover:bg-gray-800 transition-colors"
