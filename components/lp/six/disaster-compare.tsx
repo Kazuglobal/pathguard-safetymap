@@ -21,6 +21,7 @@ const keep = (value: number) => Math.max(EDGE.min, Math.min(EDGE.max, value))
 export function LpDisasterCompare() {
   const [kindKey, setKindKey] = useState<string>(LP_DISASTER.kinds[0].key)
   const [edge, setEdge] = useState<number>(EDGE.max)
+  const [seen, setSeen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const frame = useRef(0)
   const touched = useRef(false)
@@ -43,7 +44,9 @@ export function LpDisasterCompare() {
 
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
   useEffect(() => {
-    if (!inView || touched.current) return
+    if (!inView) return
+    setSeen(true)
+    if (touched.current) return
     touched.current = true
     sweep()
   }, [inView, sweep])
@@ -77,7 +80,10 @@ export function LpDisasterCompare() {
       >
         <Image src="/images/lp/six/road.webp" width={1536} height={1024} alt="いつもの道" loading="lazy" draggable={false} />
         <div className={s.after}>
-          <Image src={`/images/lp/six/road-${kind.key}.webp`} width={1536} height={1024} alt={`${kind.label}のあとの想像図`} loading="lazy" draggable={false} />
+          {/* 切り替えた直後に前の災害の写真が残らないように、画面に入ったら3枚とも読んでおく */}
+          {LP_DISASTER.kinds.filter((item) => item.key === kind.key || seen).map((item) => (
+            <Image key={item.key} src={`/images/lp/six/road-${item.key}.webp`} width={1536} height={1024} alt={item.key === kind.key ? `${item.label}のあとの想像図` : ""} hidden={item.key !== kind.key} draggable={false} />
+          ))}
         </div>
         <span className={s.tag} data-side="left">{LP_DISASTER.usual}</span>
         <span className={s.tag} data-side="right">{kind.label}のあと</span>

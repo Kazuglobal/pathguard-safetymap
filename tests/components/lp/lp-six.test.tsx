@@ -18,14 +18,19 @@ vi.mock("next/image", () => ({
   },
 }))
 
+// 書体の読み込みは Next.js のビルドが置きかえるので、テストでは空にする
+vi.mock("@/components/lp/six/font", () => ({ lpMincho: { variable: "" } }))
+
 const HEADLINES = [{ slug: "sample", title: "見本の記事", date: "2026-12-20" }]
 
 /** requestAnimationFrame を手で進める */
 let frames: FrameRequestCallback[] = []
 let clock = 0
+let onFrame: (seconds: number) => void = () => undefined
 const advance = (milliseconds: number) => act(() => {
   for (let passed = 0; passed < milliseconds; passed += 40) {
     clock += 40
+    onFrame(0.04)
     const run = frames
     frames = []
     for (const frame of run) frame(clock)
@@ -47,6 +52,7 @@ class VisibleObserver {
 beforeEach(() => {
   frames = []
   clock = 0
+  onFrame = () => undefined
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback))
   vi.stubGlobal("cancelAnimationFrame", () => { frames = [] })
   vi.spyOn(performance, "now").mockImplementation(() => clock)
@@ -67,6 +73,189 @@ const release = (name: RegExp) => {
   const button = screen.queryByRole("button", { name })
   if (button) { fireEvent.pointerUp(button, { pointerId: 1 }); fireEvent.click(button) }
 }
+
+const FILM_SECONDS = 3
+interface FakeFilm { currentTime: number; paused: boolean; ended: boolean; loaded: number; stuck: boolean; rate: number }
+/** jsdom は動画を再生できないので、再生・読み込み量・時刻だけをまねる。時刻は advance() に合わせて進める */
+const fakeFilms = (options: { loaded?: number; rejectPlay?: boolean } = {}) => {
+  const films = new Map<HTMLMediaElement, FakeFilm>()
+  const of = (video: HTMLMediaElement) => {
+    const found = films.get(video) ?? { currentTime: 0, paused: true, ended: false, loaded: options.loaded ?? FILM_SECONDS, stuck: false, rate: 1 }
+    films.set(video, found)
+    return found
+  }
+  const define = (name: string, get: (film: FakeFilm) => unknown, set?: (film: FakeFilm, value: number) => void) =>
+    vi.spyOn(HTMLMediaElement.prototype, name as "currentTime", "get").mockImplementation(function (this: HTMLMediaElement) { return get(of(this)) as number }) &&
+    set && vi.spyOn(HTMLMediaElement.prototype, name as "currentTime", "set").mockImplementation(function (this: HTMLMediaElement, value: number) { set(of(this), value) })
+  define("currentTime", (film) => film.currentTime, (film, value) => { film.currentTime = value; film.ended = false })
+  define("playbackRate", (film) => film.rate, (film, value) => { film.rate = value })
+  define("paused", (film) => film.paused)
+  define("ended", (film) => film.ended)
+  define("duration", () => FILM_SECONDS)
+  define("seeking", () => false)
+  define("buffered", (film) => ({ length: 1, start: () => 0, end: () => film.loaded }))
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
+    if (options.rejectPlay) return Promise.reject(new DOMException("断られた", "NotAllowedError"))
+    of(this).paused = false
+    return Promise.resolve()
+  })
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (this: HTMLMediaElement) { of(this).paused = true })
+  onFrame = (seconds) => {
+    for (const film of films.values()) {
+      if (film.paused || film.stuck || film.ended) continue
+      film.currentTime = Math.min(FILM_SECONDS, film.currentTime + seconds * film.rate)
+      if (film.currentTime === FILM_SECONDS) Object.assign(film, { ended: true, paused: true })
+    }
+  }
+  return {
+    get: (name: string) => of(document.querySelector<HTMLVideoElement>(`video[data-film="${name}"]`)!),
+    shown: () => document.querySelector<HTMLVideoElement>('video[data-on="true"]')?.dataset.film ?? null,
+  }
+}
+/** play() の Promise が片付くのを待つ */
+const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve() })
+const title = () => screen.getByRole("heading", { level: 1 }).textContent
+const eyeHeight = () => Number(document.querySelector("[data-step] b")?.textContent)
+
+describe("6歳の目の高さの体験(動画)", () => {
+  it("使える動画を場面ごとに見せ、最後のコマと文がそろう", async () => {
+    const films = fakeFilms()
+    render(<LpEyeLevel />)
+    await settle()
+    advance(400)
+    press(/しゃがむ/)
+    await settle()
+    advance(2600)
+    expect(title()).toBe("車が、消えた。")
+    expect(films.shown()).toBe("crouch")
+
+    fireEvent.click(screen.getByRole("button", { name: "このまま進む" }))
+    expect(films.shown()).toBe("out")
+    advance(3200)
+    expect(title()).toBe("すぐそこに、いた。")
+    expect(films.shown()).toBe("out")
+
+    fireEvent.click(screen.getByRole("button", { name: "もどって、角で止まる" }))
+    expect(films.shown()).toBeNull()
+    press(/のぞく/)
+    advance(2600)
+    expect(title()).toBe("見えた。")
+    expect(films.shown()).toBe("peek")
+
+    // もう一度遊んでも、最初のコマから動画で始まる
+    fireEvent.click(screen.getByRole("button", { name: "はじめから" }))
+    expect(films.get("crouch").currentTime).toBe(0)
+    advance(4000)
+    press(/しゃがむ/)
+    advance(400)
+    expect(films.shown()).toBe("crouch")
+  })
+
+  it("離すと、動画が巻き戻って元の高さに戻る", async () => {
+    const films = fakeFilms()
+    render(<LpEyeLevel />)
+    await settle()
+    advance(4000)
+    press(/しゃがむ/)
+    advance(1000)
+    expect(eyeHeight()).toBeLessThan(150)
+    release(/しゃがむ/)
+    advance(1000)
+    expect([eyeHeight(), films.shown(), films.get("crouch").currentTime]).toEqual([150, null, 0])
+  })
+
+  it("最後まで届いていない動画は使わない", async () => {
+    const films = fakeFilms({ loaded: 1.3 })
+    render(<LpEyeLevel />)
+    await settle()
+    advance(400)
+    press(/しゃがむ/)
+    advance(2600)
+    expect([title(), films.shown()]).toEqual(["車が、消えた。", null])
+  })
+
+  it("再生を断られる端末(低電力モードなど)では、写真で最後まで進み、文と逆の絵を残さない", async () => {
+    const films = fakeFilms({ rejectPlay: true })
+    render(<LpEyeLevel />)
+    await settle()
+    advance(400)
+    press(/しゃがむ/)
+    await settle()
+    advance(2600)
+    fireEvent.click(screen.getByRole("button", { name: "角で止まる" }))
+    press(/のぞく/)
+    advance(2600)
+    expect([title(), films.shown()]).toEqual(["見えた。", null])
+  })
+
+  it("しゃがむ途中・飛び出す途中で動画が止まっても、写真で続ける", async () => {
+    const films = fakeFilms()
+    render(<LpEyeLevel />)
+    await settle()
+    advance(4000)
+    press(/しゃがむ/)
+    await settle()
+    advance(800)
+    const before = eyeHeight()
+    films.get("crouch").stuck = true
+    advance(700)
+    expect(films.shown()).toBeNull()
+    expect(eyeHeight()).toBeLessThanOrEqual(before)
+    advance(2000)
+    expect(title()).toBe("車が、消えた。")
+
+    films.get("out").stuck = true
+    fireEvent.click(screen.getByRole("button", { name: "このまま進む" }))
+    advance(4500)
+    expect([title(), films.shown()]).toEqual(["すぐそこに、いた。", null])
+  })
+
+  it("押している途中で動画の準備ができても、最初の高さへ戻らない", async () => {
+    const films = fakeFilms({ loaded: 0.5 })
+    render(<LpEyeLevel />)
+    await settle()
+    advance(4000)
+    press(/しゃがむ/)
+    advance(900)
+    const before = eyeHeight()
+    films.get("crouch").loaded = FILM_SECONDS
+    advance(120)
+    expect(eyeHeight()).toBeLessThanOrEqual(before)
+    expect(films.shown()).toBeNull()
+  })
+})
+
+describe("長押しができない人の操作", () => {
+  it("読み上げソフトなど、click だけが届く操作では、自動で最後まで進む", () => {
+    render(<LpEyeLevel />)
+    fireEvent.click(screen.getByRole("button", { name: /しゃがむ/ }))
+    advance(3500)
+    expect(title()).toBe("車が、消えた。")
+  })
+
+  it("短く2回押すと、自動で最後まで進む", () => {
+    render(<LpEyeLevel />)
+    advance(4000)
+    for (let count = 0; count < 2; count += 1) {
+      fireEvent.pointerDown(screen.getByRole("button", { name: /しゃがむ|押しつづけて/ }), { button: 0, pointerId: 1 })
+      release(/しゃがむ|押しつづけて/)
+    }
+    advance(2600)
+    expect(title()).toBe("車が、消えた。")
+  })
+
+  it("Space を押し続けて場面が変わっても、離すまでページを流さない", () => {
+    render(<LpEyeLevel />)
+    advance(4000)
+    fireEvent.keyDown(screen.getByRole("button", { name: /しゃがむ/ }), { key: " " })
+    advance(2600)
+    expect(title()).toBe("車が、消えた。")
+    // fireEvent は、既定の動きが止められたときに false を返す
+    expect(fireEvent.keyDown(document.activeElement!, { key: " ", repeat: true })).toBe(false)
+    fireEvent.keyUp(document.activeElement!, { key: " " })
+    expect(fireEvent.keyDown(document.activeElement!, { key: " " })).toBe(true)
+  })
+})
 
 describe("6歳の目の高さの体験(動画が読めないときの写真の重ね合わせ)", () => {
   it("押し続けるとしゃがみ、進むと車がいて、止まってのぞくと見える", () => {

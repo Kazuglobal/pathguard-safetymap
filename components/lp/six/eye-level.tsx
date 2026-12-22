@@ -6,6 +6,7 @@ import { ArrowDown, ArrowRight } from "lucide-react"
 import { LP_EYE, LP_EYE_ACTIONS } from "@/lib/lp-experience"
 import { LP_HERO } from "@/lib/lp-content"
 import { ADULT_EYE_CM } from "@/lib/lp-eye-level"
+import { FILMS } from "./film-deck"
 import { HoldButton } from "./hold-button"
 import { Phrases } from "./title"
 import { useEyeLevel } from "./use-eye-level"
@@ -17,7 +18,7 @@ const IMAGES = "/images/lp/six"
 /** 最初の体験: 押したまましゃがむと、大人の目には見えていた車が生け垣に隠れて消える */
 export function LpEyeLevel() {
   const reduced = useReducedMotion()
-  const { step, refs, filmRef, onFilmError, choose, finish, hold } = useEyeLevel(reduced)
+  const { step, refs, filmRefs, choose, advance, hold } = useEyeLevel(reduced)
   const words = step === "going" ? null : LP_EYE[step]
   const wordsRef = useRef<HTMLDivElement>(null)
   const previousStep = useRef(step)
@@ -40,8 +41,8 @@ export function LpEyeLevel() {
         <img ref={refs.hedge} src={`${IMAGES}/hedge.webp`} alt="" fetchPriority="high" draggable={false} />
       </div>
       {/* eslint-enable @next/next/no-img-element */}
-      {(["crouch", "out", "peek"] as const).map((name) => (
-        <video key={name} ref={filmRef(name)} data-film={name} data-on="false" muted playsInline preload="auto" aria-hidden="true" tabIndex={-1} onError={() => onFilmError(name)} />
+      {FILMS.map((name) => (
+        <video key={name} ref={filmRefs[name]} data-film={name} data-on="false" muted playsInline preload="auto" aria-hidden="true" tabIndex={-1} />
       ))}
       <div ref={refs.edge} className={s.edge} />
       <div className={s.shade} />
@@ -59,8 +60,8 @@ export function LpEyeLevel() {
           <h1><Phrases parts={words.title} breakAfter={step === "adult" ? 0 : undefined} /></h1>
           <p>{words.body}</p>
           <div className={s.actions}>
-            {step === "adult" && <HoldButton {...LP_EYE_ACTIONS.crouch} icon={<ArrowDown aria-hidden="true" />} ringRef={refs.ring} onHold={hold} onSkip={finish} pressOnly={reduced} />}
-            {step === "stop" && <HoldButton {...LP_EYE_ACTIONS.peek} icon={<ArrowRight aria-hidden="true" />} ringRef={refs.ring} onHold={hold} onSkip={finish} pressOnly={reduced} />}
+            {step === "adult" && <HoldButton {...LP_EYE_ACTIONS.crouch} icon={<ArrowDown aria-hidden="true" />} ringRef={refs.ring} onHold={hold} onSkip={advance} pressOnly={reduced} />}
+            {step === "stop" && <HoldButton {...LP_EYE_ACTIONS.peek} icon={<ArrowRight aria-hidden="true" />} ringRef={refs.ring} onHold={hold} onSkip={advance} pressOnly={reduced} />}
             {step === "child" && <>
               <button type="button" className="lp-btn lp-btn-light" onClick={() => choose("walk")}>{LP_EYE_ACTIONS.walk}</button>
               <button type="button" className="lp-btn" onClick={() => choose("stop")}>{LP_EYE_ACTIONS.stop}</button>
