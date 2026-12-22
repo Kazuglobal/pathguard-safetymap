@@ -77,7 +77,7 @@ const release = (name: RegExp) => {
 const FILM_SECONDS = 3
 interface FakeFilm { currentTime: number; paused: boolean; ended: boolean; loaded: number; stuck: boolean; rate: number }
 /** jsdom は動画を再生できないので、再生・読み込み量・時刻だけをまねる。時刻は advance() に合わせて進める */
-const fakeFilms = (options: { loaded?: number; rejectPlay?: boolean } = {}) => {
+const fakeFilms = (options: { loaded?: number; rejectPlay?: boolean; abortOnce?: boolean } = {}) => {
   const films = new Map<HTMLMediaElement, FakeFilm>()
   const of = (video: HTMLMediaElement) => {
     const found = films.get(video) ?? { currentTime: 0, paused: true, ended: false, loaded: options.loaded ?? FILM_SECONDS, stuck: false, rate: 1 }
@@ -95,6 +95,10 @@ const fakeFilms = (options: { loaded?: number; rejectPlay?: boolean } = {}) => {
   define("seeking", () => false)
   define("buffered", (film) => ({ length: 1, start: () => 0, end: () => film.loaded }))
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
+    if (options.abortOnce) {
+      options.abortOnce = false
+      return Promise.reject(new DOMException("中断", "AbortError"))
+    }
     if (options.rejectPlay) return Promise.reject(new DOMException("断られた", "NotAllowedError"))
     of(this).paused = false
     return Promise.resolve()
@@ -162,6 +166,21 @@ describe("6歳の目の高さの体験(動画)", () => {
     release(/しゃがむ/)
     advance(1000)
     expect([eyeHeight(), films.shown(), films.get("crouch").currentTime]).toEqual([150, null, 0])
+  })
+
+  it("読み込みが中断されただけの動画は、次に押したときに読み直して使う", async () => {
+    const films = fakeFilms({ abortOnce: true })
+    render(<LpEyeLevel />)
+    await settle()
+    advance(4000)
+    press(/しゃがむ/)
+    await settle()
+    advance(200)
+    release(/しゃがむ/)
+    advance(800)
+    press(/しゃがむ|押しつづけて/)
+    advance(400)
+    expect(films.shown()).toBe("crouch")
   })
 
   it("最後まで届いていない動画は使わない", async () => {
@@ -356,6 +375,8 @@ describe("見え方・帰り道・もしも", () => {
     render(<LpDisasterCompare />)
     fireEvent.click(screen.getByRole("button", { name: "浸水" }))
     expect(screen.getByAltText("浸水のあとの想像図")).toHaveAttribute("src", "/images/lp/six/road-flood.webp")
+    // 切り替えてすぐ見せられるように、ほかの災害の写真も先に読む(lazy のままだと、隠れている間は読まれない)
+    for (const name of ["quake", "storm", "flood"]) expect(document.querySelector(`img[src$="road-${name}.webp"]`)).toHaveAttribute("loading", "eager")
     expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent("水が来る前に、動く。")
     expect(screen.getByText(LP_DISASTER.note)).toBeInTheDocument()
     const slider = screen.getByRole("slider")

@@ -9,6 +9,8 @@ interface Film {
   /** 再生できることを確かめて、最初のコマで止めてある */
   primed: boolean
   broken: boolean
+  /** 何回目の読み込みか。前の読み込みの遅れて届いた結果を見分ける */
+  attempt: number
   detach: () => void
 }
 
@@ -48,7 +50,7 @@ export function createFilmDeck() {
     if (!video) return
     const onError = () => { if (films.get(name)?.src) fail(name) }
     video.addEventListener("error", onError)
-    films.set(name, { video, src: "", primed: false, broken: false, detach: () => video.removeEventListener("error", onError) })
+    films.set(name, { video, src: "", primed: false, broken: false, attempt: 0, detach: () => video.removeEventListener("error", onError) })
   }
 
   /** 読み込み、音なしの自動再生ができるかを確かめる(iOS は一度再生しないと最初のコマも出ない。低電力モードでは断られる) */
@@ -59,12 +61,13 @@ export function createFilmDeck() {
       const src = filmSrc(name, orientation)
       if (!film || film.src === src) continue
       const { video } = film
-      Object.assign(film, { src, primed: false, broken: false })
+      const attempt = film.attempt + 1
+      Object.assign(film, { src, primed: false, broken: false, attempt })
       video.dataset.on = "false"
       video.src = src
       video.load()
       // 読み込みを替えた・付け直したあとに届く古い結果は数えない
-      const current = () => films.get(name) === film && film.src === src
+      const current = () => films.get(name) === film && film.attempt === attempt
       video.play()?.then(
         () => {
           if (!current()) return
@@ -72,7 +75,12 @@ export function createFilmDeck() {
           video.currentTime = 0
           film.primed = true
         },
-        () => { if (current()) fail(name) },
+        (error: DOMException) => {
+          if (!current()) return
+          // 裏のタブなどで中断されただけなら、次に押したときの load で試し直す
+          if (error.name === "AbortError") film.src = ""
+          else fail(name)
+        },
       )
     }
   }
