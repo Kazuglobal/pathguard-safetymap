@@ -6,6 +6,7 @@ const DESCRIPTION =
 
 export const metadata = publicPageMetadata("/safe-magazine", `通学路の交通安全・防犯特集 | ${BRAND.magazine}`, DESCRIPTION)
 
+import { SchoolRouteGuideLink } from "@/components/school-route-guide-link"
 import Link from "next/link"
 import Image from "next/image"
 import { ArrowLeft, AlertTriangle, BarChart2, Users, Shield, FileText, Clock, Tag } from "lucide-react"
@@ -44,6 +45,7 @@ export default function SafeMagazinePage() {
 
       {/* メインコンテンツ */}
       <main className="max-w-4xl mx-auto px-4 py-6">
+        <SchoolRouteGuideLink />
         {/* カテゴリーフィルター */}
         <div className="flex gap-2 overflow-x-auto pb-4 scrollbar-hide">
           <button className="flex-shrink-0 px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-full">

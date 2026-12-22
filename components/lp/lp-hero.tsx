@@ -33,7 +33,7 @@ export function LpHero() {
             <Link href={LP_HERO.ctaPrimary.href}>
               {LP_HERO.ctaPrimary.label}
             </Link>
-            <a href="#problem">危険をさがす</a>
+            <Link href="/lp/school-route-safety">危険箇所の探し方</Link>
             <a href={LP_HERO.ctaSecondary.href}>{LP_HERO.ctaSecondary.label}</a>
             <Link href="/landing">
               登録せずにアプリを見る →

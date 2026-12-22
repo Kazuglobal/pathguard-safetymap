@@ -1,5 +1,6 @@
 "use client"
 
+import { SchoolRouteGuideLink } from "@/components/school-route-guide-link"
 import Link from "next/link"
 import Image from "next/image"
 import { ArrowLeft, AlertTriangle, BarChart2, Users, Shield, FileText, Clock, Tag, ExternalLink, CheckCircle } from "lucide-react"
@@ -220,6 +221,7 @@ export function ArticleContent({ article }: ArticleContentProps) {
 
       {/* フッターナビゲーション */}
       <div className="max-w-3xl mx-auto px-4 pb-12">
+        <SchoolRouteGuideLink />
         <Link
           href="/safe-magazine"
           className="flex items-center justify-center gap-2 w-full py-3 bg-gray-900 text-white text-sm font-medium rounded-xl hover:bg-gray-800 transition-colors"
