@@ -1,0 +1,211 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import React from "react"
+
+import { LpPage } from "@/components/lp/lp-page"
+import { LpDaylight } from "@/components/lp/six/daylight"
+import { LpDisasterCompare } from "@/components/lp/six/disaster-compare"
+import { LpEyeLevel } from "@/components/lp/six/eye-level"
+import { LpFieldOfView } from "@/components/lp/six/field-of-view"
+import { LP_AWARD, LP_FAQ, LP_FEATURES } from "@/lib/lp-content"
+import { LP_DISASTER, LP_TONIGHT, LP_VIEW } from "@/lib/lp-experience"
+
+vi.mock("next/image", () => ({
+  default: (props: React.ComponentProps<"img"> & { fill?: boolean; priority?: boolean; unoptimized?: boolean }) => {
+    const { fill: _fill, priority: _priority, unoptimized: _unoptimized, ...rest } = props
+    // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+    return <img {...rest} />
+  },
+}))
+
+const HEADLINES = [{ slug: "sample", title: "見本の記事", date: "2026-12-20" }]
+
+/** requestAnimationFrame を手で進める */
+let frames: FrameRequestCallback[] = []
+let clock = 0
+const advance = (milliseconds: number) => act(() => {
+  for (let passed = 0; passed < milliseconds; passed += 40) {
+    clock += 40
+    const run = frames
+    frames = []
+    for (const frame of run) frame(clock)
+  }
+})
+
+const setReducedMotion = (reduced: boolean) => vi.stubGlobal("matchMedia", (query: string) => ({ matches: reduced && query.includes("reduce"), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+
+/** いつも画面に入っていると答える */
+class VisibleObserver {
+  constructor(private readonly callback: IntersectionObserverCallback) {}
+  observe(target: Element) {
+    this.callback([{ isIntersecting: true, intersectionRatio: 1, target } as unknown as IntersectionObserverEntry], this as unknown as IntersectionObserver)
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+beforeEach(() => {
+  frames = []
+  clock = 0
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback))
+  vi.stubGlobal("cancelAnimationFrame", () => { frames = [] })
+  vi.spyOn(performance, "now").mockImplementation(() => clock)
+  vi.stubGlobal("IntersectionObserver", VisibleObserver)
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined)
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined)
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => undefined)
+  setReducedMotion(false)
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const press = (name: RegExp) => fireEvent.pointerDown(screen.getByRole("button", { name }), { button: 0, pointerId: 1 })
+const release = (name: RegExp) => {
+  const button = screen.queryByRole("button", { name })
+  if (button) { fireEvent.pointerUp(button, { pointerId: 1 }); fireEvent.click(button) }
+}
+
+describe("6歳の目の高さの体験(動画が読めないときの写真の重ね合わせ)", () => {
+  it("押し続けるとしゃがみ、進むと車がいて、止まってのぞくと見える", () => {
+    render(<LpEyeLevel />)
+    advance(400)
+    press(/しゃがむ/)
+    advance(2400)
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("車が、消えた。")
+
+    fireEvent.click(screen.getByRole("button", { name: "このまま進む" }))
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull()
+    advance(4000)
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("すぐそこに、いた。")
+
+    fireEvent.click(screen.getByRole("button", { name: "もどって、角で止まる" }))
+    press(/のぞく/)
+    advance(2400)
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("見えた。")
+    expect(screen.getByRole("link", { name: "6歳の見え方を、もっと知る" })).toHaveAttribute("href", "#view")
+
+    fireEvent.click(screen.getByRole("button", { name: "はじめから" }))
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("6歳の目で、この道を見る。")
+  })
+
+  it("途中で離すと元の高さに戻り、短く押しただけなら「押しつづけて」と伝える", () => {
+    const { container } = render(<LpEyeLevel />)
+    const height = () => Number(container.querySelector("b")?.textContent)
+    advance(400)
+    press(/しゃがむ/)
+    advance(1000)
+    expect(height()).toBeLessThan(150)
+    release(/しゃがむ/)
+    advance(1200)
+    expect(height()).toBe(150)
+    press(/しゃがむ/)
+    advance(80)
+    release(/しゃがむ/)
+    expect(screen.getByRole("button", { name: /そのまま、押しつづけてください/ })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("6歳の目で")
+  })
+
+  it("キーボードでも、押している間だけ進む", () => {
+    render(<LpEyeLevel />)
+    advance(400)
+    fireEvent.keyDown(screen.getByRole("button", { name: /しゃがむ/ }), { key: " " })
+    advance(2400)
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("車が、消えた。")
+    // 押したボタンが消えても、フォーカスは新しい場面の文へ移る
+    expect(document.activeElement).toContainElement(screen.getByRole("heading", { level: 1 }))
+  })
+
+  it("動きを減らす設定では、1回押すだけで場面が進み、動画を読み込まない", () => {
+    setReducedMotion(true)
+    const { container } = render(<LpEyeLevel />)
+    fireEvent.click(screen.getByRole("button", { name: /しゃがむ/ }))
+    fireEvent.click(screen.getByRole("button", { name: "このまま進む" }))
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("すぐそこに、いた。")
+    for (const video of container.querySelectorAll("video")) expect(video).not.toHaveAttribute("src")
+  })
+
+  it("動画が壊れていても、写真の重ね合わせで進む", () => {
+    const { container } = render(<LpEyeLevel />)
+    for (const video of container.querySelectorAll("video")) fireEvent.error(video)
+    advance(400)
+    press(/しゃがむ/)
+    advance(2400)
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("車が、消えた。")
+  })
+})
+
+describe("見え方・帰り道・もしも", () => {
+  it("大人と6歳の視野を切り替えると、角度と説明が変わる", () => {
+    render(<LpFieldOfView />)
+    expect(screen.getByText("左右 約150度")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "6歳" }))
+    expect(screen.getByText("左右 約90度")).toBeInTheDocument()
+    expect(screen.getByText("上下 約70度")).toBeInTheDocument()
+    expect(screen.getByText(LP_VIEW.child.note)).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: LP_VIEW.source.label })).toHaveAttribute("rel", expect.stringContaining("noopener"))
+  })
+
+  it("雨では、かさが自動で傾き、自分でもまっすぐに戻せる", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    render(<LpDaylight />)
+    expect(screen.queryByRole("button", { name: "まっすぐ持つ" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "雨" }))
+    expect(screen.getByRole("button", { name: "まっすぐ持つ" })).toHaveAttribute("aria-pressed", "true")
+    act(() => { vi.advanceTimersByTime(1600) })
+    expect(screen.getByRole("button", { name: "かさを前に傾ける" })).toHaveAttribute("aria-pressed", "true")
+    fireEvent.click(screen.getByRole("button", { name: "まっすぐ持つ" }))
+    expect(screen.getByRole("button", { name: "まっすぐ持つ" })).toHaveAttribute("aria-pressed", "true")
+    fireEvent.click(screen.getByRole("button", { name: "夕方" }))
+    expect(screen.queryByRole("button", { name: "まっすぐ持つ" })).toBeNull()
+  })
+
+  it("災害を選ぶと写真と行動が変わり、境目をキーボードで動かせる", () => {
+    setReducedMotion(true)
+    render(<LpDisasterCompare />)
+    fireEvent.click(screen.getByRole("button", { name: "浸水" }))
+    expect(screen.getByAltText("浸水のあとの想像図")).toHaveAttribute("src", "/images/lp/six/road-flood.webp")
+    expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent("水が来る前に、動く。")
+    expect(screen.getByText(LP_DISASTER.note)).toBeInTheDocument()
+    const slider = screen.getByRole("slider")
+    const before = Number(slider.getAttribute("aria-valuenow"))
+    fireEvent.keyDown(slider, { key: "ArrowRight" })
+    expect(Number(slider.getAttribute("aria-valuenow"))).toBe(before + 4)
+    fireEvent.keyDown(slider, { key: "End" })
+    expect(slider).toHaveAttribute("aria-valuenow", "97")
+  })
+})
+
+describe("紹介HP全体", () => {
+  it("構造化データに書いた機能・質問と、受賞・登録・公開ページへの入口が画面にある", () => {
+    render(<LpPage headlines={HEADLINES} />)
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
+    const features = document.querySelector<HTMLElement>("#features")!
+    for (const feature of LP_FEATURES) {
+      const title = within(features).getByText(feature.title)
+      expect(within(title.closest("details")!).getByRole("link", { hidden: true })).toHaveAttribute("href", feature.route)
+    }
+    for (const item of LP_FAQ) expect(screen.getByText(item.q)).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /受賞の記事を読む/ })).toHaveAttribute("href", LP_AWARD.articlePath)
+    expect(screen.getByRole("link", { name: "危険箇所の探し方" })).toHaveAttribute("href", "/lp/school-route-safety")
+    expect(screen.getByRole("link", { name: /見本の記事/ })).toHaveAttribute("href", "/school-route-news/sample")
+    for (const link of screen.getAllByRole("link", { name: /無料ではじめる/ })) expect(link).toHaveAttribute("href", "/register")
+  })
+
+  it("ページの中のリンク先が、すべて実際にある", () => {
+    const { container } = render(<LpPage headlines={HEADLINES} />)
+    for (const link of container.querySelectorAll('a[href^="#"]')) {
+      const target = link.getAttribute("href")!
+      expect(container.querySelector(target), target).not.toBeNull()
+    }
+  })
+
+  it("今夜の質問を切り替えられる", () => {
+    render(<LpPage headlines={[]} />)
+    expect(screen.getByText(LP_TONIGHT.questions[0])).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: LP_TONIGHT.next }))
+    expect(screen.getByText(LP_TONIGHT.questions[1])).toBeInTheDocument()
+  })
+})
