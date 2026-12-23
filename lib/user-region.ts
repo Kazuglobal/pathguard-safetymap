@@ -302,3 +302,47 @@ export function getReportRegionCity(
   if (prefecture === NATIONWIDE || !lastCity || lastCity.prefecture !== prefecture) return null
   return lastCity.city
 }
+
+// 紹介HP(/lp)の「うちの町」の選択
+//
+// 登録前の人も使うので、アプリの「あなたの地域」や通知の地域には反映しない。
+// まだ選んでいないときだけ、アプリで選んだ都道府県を最初の値に使う。
+
+export const LP_TOWN_STORAGE_KEY = "pathguardian:lp-town:v1"
+
+/** 都道府県・市区町村の番号(JIS)。選んでいないときは "" */
+export interface LpTownSelection {
+  prefecture: string
+  town: string
+}
+
+export const EMPTY_LP_TOWN: LpTownSelection = Object.freeze({ prefecture: "", town: "" })
+
+function toLpTown(value: unknown): LpTownSelection {
+  const record: Record<string, unknown> = isRecord(value) ? value : {}
+  const prefecture = typeof record.prefecture === "string" && /^(0[1-9]|[1-3]\d|4[0-7])$/.test(record.prefecture) ? record.prefecture : ""
+  const town = prefecture && typeof record.town === "string" && /^\d{5}$/.test(record.town) && record.town.startsWith(prefecture) ? record.town : ""
+  return { prefecture, town }
+}
+
+export function getStoredLpTown(): LpTownSelection {
+  if (typeof window === "undefined") return { ...EMPTY_LP_TOWN }
+  try {
+    const stored = readStoredJson(LP_TOWN_STORAGE_KEY)
+    if (stored !== undefined) return toLpTown(stored)
+  } catch {
+    return { ...EMPTY_LP_TOWN }
+  }
+  // ALL_PREFECTURES は JIS の番号順
+  const index = (ALL_PREFECTURES as readonly string[]).indexOf(getStoredRegion())
+  return { prefecture: index < 0 ? "" : String(index + 1).padStart(2, "0"), town: "" }
+}
+
+export function setStoredLpTown(selection: LpTownSelection): void {
+  if (typeof window === "undefined") return
+  try {
+    window.localStorage.setItem(LP_TOWN_STORAGE_KEY, JSON.stringify(toLpTown(selection)))
+  } catch {
+    // localStorage不可の環境では選択をセッション内のみ保持する
+  }
+}

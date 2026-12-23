@@ -1,6 +1,9 @@
+import Image from "next/image"
 import Link from "next/link"
 import { Lupe } from "@/components/brand/lupe"
 import { LP_AWARD, LP_HERO, LP_HOW, LP_SIGNUP, LP_TRUST } from "@/lib/lp-content"
+import { LP_AWARD_LINK, LP_AWARD_TITLE } from "@/lib/lp-experience"
+import { Phrases } from "./title"
 import s from "./app-section.module.css"
 
 /** 体験のすぐ下に出す、料金・受賞・ほかの入口 */
@@ -20,7 +23,7 @@ export function LpFactsStrip() {
   )
 }
 
-/** はじめかたと、安心への配慮 */
+/** はじめかたと、受賞、安心への配慮 */
 export function LpStartSection() {
   return (
     <>
@@ -30,6 +33,7 @@ export function LpStartSection() {
             <h2 className="lp-title">{LP_HOW.headline}</h2>
             <Lupe size="md" mood="cheer" decorative />
           </div>
+          <Image src="/images/lp/six/family-map.webp" width={1200} height={896} alt="夜の食卓で、親子が通学路の地図を見ながら話している" loading="lazy" className={s.table} />
           <ol>
             {LP_HOW.steps.map((step) => (
               <li key={step.title}>
@@ -40,6 +44,16 @@ export function LpStartSection() {
             ))}
           </ol>
           <Link href={LP_SIGNUP.href} className="lp-btn">{LP_SIGNUP.label}</Link>
+        </div>
+      </section>
+      <section id="award" className={s.award}>
+        <div className="lp-wrap">
+          <Image src={LP_AWARD.photos[0].src} width={1400} height={933} alt={LP_AWARD.photos[0].alt} loading="lazy" />
+          <div>
+            <h2><Phrases parts={LP_AWARD_TITLE} breakAfter={0} /></h2>
+            <p>{LP_AWARD.body}</p>
+            <Link href={LP_AWARD.articlePath} prefetch={false}>{LP_AWARD_LINK}</Link>
+          </div>
         </div>
       </section>
       <section className={s.trust}>

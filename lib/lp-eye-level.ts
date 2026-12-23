@@ -45,6 +45,8 @@ export const CHILD_EYE_CM = 105
 
 export const clamp01 = (value: number): number => Math.max(0, Math.min(1, value))
 export const smooth = (value: number): number => value * value * (3 - 2 * value)
+/** 目の高さ(cm)が下がった割合。大人=0、6歳=1。6歳より低い目では1を超える */
+export const downOf = (eyeCm: number): number => (ADULT_EYE_CM - eyeCm) / (ADULT_EYE_CM - CHILD_EYE_CM)
 export const eyeHeightCm = (crouch: number): number =>
   Math.round(ADULT_EYE_CM - (ADULT_EYE_CM - CHILD_EYE_CM) * smooth(clamp01(crouch)))
 
@@ -69,10 +71,9 @@ export function eyeLayout(stageWidth: number, stageHeight: number): EyeLayout {
 
 const translate = (x: number, y: number) => `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`
 
-/** それぞれの写真の transform */
-export function eyeTransforms(layout: EyeLayout, pose: EyePose) {
+/** それぞれの写真の transform。down を渡すと、しゃがんだ割合の代わりに使う(学年ごとの目の高さ) */
+export function eyeTransforms(layout: EyeLayout, pose: EyePose, down = smooth(clamp01(pose.crouch))) {
   const { width: w, height: h } = layout
-  const down = smooth(clamp01(pose.crouch))
   const lean = smooth(clamp01(pose.lean))
   const walk = smooth(clamp01(pose.walk))
   const tall = layout.orientation === "tall"
@@ -92,8 +93,7 @@ export function eyeTransforms(layout: EyeLayout, pose: EyePose) {
 }
 
 /** 車の屋根と生け垣の上の高さ(道の写真の高さに対する割合。小さいほど上)。大人には見え、6歳には隠れることをテストで確かめる */
-export function sightLine(layout: EyeLayout, crouch: number) {
-  const down = smooth(clamp01(crouch))
+export function sightLine(layout: EyeLayout, crouch: number, down = smooth(clamp01(crouch))) {
   const carHeight = (layout.width * CAR_WIDTH_RATIO * CAR.height) / CAR.width / layout.height
   return { carRoof: 0.568 - down * 0.055 - carHeight, hedgeTop: 0.52 - down * 0.265 }
 }

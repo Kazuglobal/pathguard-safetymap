@@ -7,9 +7,9 @@ import { useLpAuthStatus } from "@/components/lp/use-lp-auth-status"
 import { LP_LOGIN, LP_OPEN_APP, LP_SIGNUP, LP_SIGNUP_SHORT_LABEL } from "@/lib/lp-content"
 
 const NAV_LINKS = [
-  { label: "見え方", href: "#view" },
+  { label: "見え方", href: "#kid" },
+  { label: "うちの町", href: "#town" },
   { label: "帰り道", href: "#daylight" },
-  { label: "もしも", href: "#disaster" },
   { label: "できること", href: "#features" },
   { label: "よくある質問", href: "#faq" },
 ]

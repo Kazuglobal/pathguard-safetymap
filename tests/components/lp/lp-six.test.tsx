@@ -393,10 +393,12 @@ describe("紹介HP全体", () => {
     render(<LpPage headlines={HEADLINES} />)
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
     const features = document.querySelector<HTMLElement>("#features")!
-    for (const feature of LP_FEATURES) {
-      const title = within(features).getByText(feature.title)
-      expect(within(title.closest("details")!).getByRole("link", { hidden: true })).toHaveAttribute("href", feature.route)
-    }
+    const all = [...features.querySelectorAll("details")]
+    expect(all).toHaveLength(LP_FEATURES.length)
+    LP_FEATURES.forEach((feature, index) => {
+      expect(within(all[index]).getByText(feature.title)).toBeInTheDocument()
+      expect(within(all[index]).getByRole("link", { hidden: true })).toHaveAttribute("href", feature.route)
+    })
     for (const item of LP_FAQ) expect(screen.getByText(item.q)).toBeInTheDocument()
     expect(screen.getByRole("link", { name: /受賞の記事を読む/ })).toHaveAttribute("href", LP_AWARD.articlePath)
     expect(screen.getByRole("link", { name: "危険箇所の探し方" })).toHaveAttribute("href", "/lp/school-route-safety")

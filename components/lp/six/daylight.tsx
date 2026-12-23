@@ -4,7 +4,11 @@ import Image from "next/image"
 import { useEffect, useRef, useState } from "react"
 import { trackEvent } from "@/lib/analytics"
 import { LP_DAYLIGHT } from "@/lib/lp-experience"
+import { TOWN_PREFECTURES, capitalOf } from "@/lib/lp-town"
+import { clockText, sunTimes } from "@/lib/sun"
 import { ChoiceTabs } from "./choice-tabs"
+import { useLpHome } from "./home"
+import { NightClothes } from "./night-clothes"
 import { Phrases, atCommas } from "./title"
 import { useInView } from "./use-in-view"
 import { useReducedMotion } from "./use-reduced-motion"
@@ -16,6 +20,16 @@ const FILMS = [
   { key: "rain", label: "強い雨の同じ交差点。水たまりに波紋が広がる" },
 ] as const
 const TILT_DELAY_MS = 1500
+
+/** 今日の日の入り。町を選んだ人にはその都道府県、まだの人には東京の時刻を出す */
+function TodaySunset() {
+  const { region } = useLpHome()
+  const [today, setToday] = useState<Date | null>(null)
+  useEffect(() => setToday(new Date()), [])
+  if (!today) return null
+  const name = TOWN_PREFECTURES.find(({ code }) => code === region.prefecture)?.name ?? "東京"
+  return <p className={s.sunset}>今日の{name}の日の入りは、<b>{clockText(sunTimes(today, capitalOf(region.prefecture)).sunset)}</b></p>
+}
 
 /** 同じ道の朝・夕方・雨。雨では、かさを前に傾けると前が見えなくなる */
 export function LpDaylight() {
@@ -75,8 +89,10 @@ export function LpDaylight() {
         ))}
         <Image src="/images/lp/six/umbrella.webp" width={1600} height={621} alt="" loading="lazy" className={s.umbrella} />
         <div className={s.skyWords}>
+          {scene === "dusk" && <TodaySunset />}
           <h3 aria-live="polite"><Phrases parts={atCommas(words.title)} /></h3>
           <p>{words.body}</p>
+          {scene === "dusk" && <NightClothes />}
           {scene === "rain" && (
             <div className={s.umbrellaButtons}>
               <button type="button" className="lp-btn lp-btn-light" aria-pressed={tilted} onClick={() => setTilted(true)}>{LP_DAYLIGHT.umbrella.tilt}</button>
