@@ -8,6 +8,7 @@ import { CAR_WIDTH_RATIO, HEDGE_WIDTH_RATIO, SHADOW_HEIGHT_RATIO, SHADOW_WIDTH_R
 import { LP_KID, gradeTitle } from "@/lib/lp-experience"
 import { GRADES, gradeOf, gradeTransforms, sightOf, type GradeKey } from "@/lib/lp-kid"
 import { useLpHome } from "./home"
+import { LayerPhoto } from "./layer-photo"
 import { Phrases } from "./title"
 import { useInView } from "./use-in-view"
 import { useReducedMotion } from "./use-reduced-motion"
@@ -94,11 +95,11 @@ export function LpKidEyes() {
         <div ref={scene} className={s.scene}>
           <img ref={road} src={`${IMAGES}/road.webp`} alt={`${current.label}の目の高さから見た交差点。${LP_KID.sights[sight]}`} loading="lazy" draggable={false} />
           <div ref={shadow} className={s.shadow} />
-          <img ref={car} src={`${IMAGES}/car.webp`} alt="" loading="lazy" draggable={false} />
-          <img ref={hedge} src={`${IMAGES}/hedge.webp`} alt="" loading="lazy" draggable={false} />
+          <LayerPhoto name="car" imgRef={car} loading="lazy" />
+          <LayerPhoto name="hedge" imgRef={hedge} loading="lazy" />
           {/* 生け垣に隠れた車を、あとから透かして見せる */}
           <div ref={ghost} className={s.ghost} aria-hidden="true">
-            <img src={`${IMAGES}/car.webp`} alt="" loading="lazy" draggable={false} />
+            <LayerPhoto name="car" loading="lazy" />
             <span>{LP_KID.ghost}</span>
           </div>
         </div>

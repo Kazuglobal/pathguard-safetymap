@@ -136,6 +136,10 @@
     font-size: 16px;
   }
 
+  .lp-title {
+    font-size: clamp(27px, 8.2vw, 38px);
+  }
+
   .lp-tabs {
     display: flex;
   }
@@ -143,6 +147,19 @@
   .lp-tabs button {
     flex: 1;
     padding: 0 8px;
+  }
+}
+
+/* 幅320pxほどの小さい画面。ボタンと切り替えの文字が、言葉の途中で折れないようにする */
+@media (max-width: 360px) {
+  .lp-btn {
+    padding-inline: 16px;
+    font-size: 15.5px;
+  }
+
+  .lp-tabs button {
+    padding: 0 3px;
+    font-size: 13.5px;
   }
 }
 

@@ -20,8 +20,8 @@ export function LpAppSection({ headlines }: { headlines: readonly RouteHeadline[
         <LpTryApp />
         <LpPeople headlines={headlines} />
 
-        <div className={s.all}>
-          <h3>{LP_FEATURES.length}{LP_APP.allTitle}</h3>
+        <details className={s.all}>
+          <summary><h3>{LP_FEATURES.length}{LP_APP.allTitle}</h3></summary>
           <div>
             {LP_FEATURES.map((feature) => (
               <details key={feature.key} name="lp-feature">
@@ -31,7 +31,7 @@ export function LpAppSection({ headlines }: { headlines: readonly RouteHeadline[
               </details>
             ))}
           </div>
-        </div>
+        </details>
 
         <figure id="video" className={s.tour}>
           <video src={LP_FEATURE_TOUR.src} poster="/images/lp/video-poster-v2.jpg" controls playsInline preload="none" aria-label={`PathGuardianの機能ツアー動画(${LP_FEATURE_TOUR.headline})`} />

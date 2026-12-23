@@ -28,6 +28,10 @@ const OUT_SECONDS = 2.6
 /** 動画がこの秒数進まなければ、写真の重ね合わせに切り替える */
 const STALL_SECONDS = 0.5
 const MAX_FRAME_SECONDS = 0.05
+/** 車が着いたあと、触られないまま待つ秒数(1回目・2回目)。そのたびに NUDGE_SECONDS 秒かけて、少しだけ視線を下げて戻す */
+const NUDGE_AFTER_SECONDS = [1.4, 4] as const
+const NUDGE_SECONDS = 1.7
+const NUDGE_DEPTH = 0.34
 /** 車が生け垣のかげに着いたとみなす差。動画の最初のコマと位置がそろう */
 const ARRIVED = 0.012
 
@@ -71,6 +75,8 @@ export function useEyeLevel(reduced: boolean) {
   const route = useRef<Route>(null)
   const carSpeed = useRef(0)
   const layout = useRef<EyeLayout | null>(null)
+  /** 触られていない時間と、誘いの動きを見せた回数 */
+  const idle = useRef({ seconds: 0, times: 0 })
 
   const draw = useCallback(() => {
     if (!layout.current) return
@@ -242,6 +248,20 @@ export function useEyeLevel(reduced: boolean) {
       return value
     }
 
+    /** 誘いの動き。押したらすぐやめて、もう見せない */
+    const runNudge = (seconds: number): number => {
+      if (holding.current || route.current) {
+        idle.current = { seconds: 0, times: NUDGE_AFTER_SECONDS.length }
+        return 0
+      }
+      const wait = NUDGE_AFTER_SECONDS[idle.current.times]
+      if (wait === undefined) return 0
+      const passed = idle.current.seconds + seconds
+      const progress = (passed - wait) / NUDGE_SECONDS
+      idle.current = progress >= 1 ? { seconds: 0, times: idle.current.times + 1 } : { ...idle.current, seconds: passed }
+      return progress <= 0 || progress >= 1 ? 0 : NUDGE_DEPTH * Math.sin(progress * Math.PI) ** 2
+    }
+
     const runOut = (current: EyePose, seconds: number): EyePose => {
       if (route.current?.by === "film") {
         const progress = runFilm(seconds, true, OUT_SECONDS)
@@ -267,8 +287,10 @@ export function useEyeLevel(reduced: boolean) {
         const eased = current.carX + (CAR_WAIT_X - current.carX) * (1 - Math.pow(0.18, seconds))
         const carX = holding.current ? Math.min(CAR_WAIT_X, eased + seconds * 1.6) : eased
         // 車が着くまでは、しゃがみ始めない
-        const crouch = carX >= CAR_WAIT_X - ARRIVED ? runHold("crouch", current.crouch, seconds) : 0
-        pose.current = { ...current, carX, crouch }
+        const arrived = carX >= CAR_WAIT_X - ARRIVED
+        const nudge = arrived ? runNudge(seconds) : 0
+        const crouch = arrived ? runHold("crouch", nudge > 0 || idle.current.seconds > 0 ? 0 : current.crouch, seconds) : 0
+        pose.current = { ...current, carX, crouch: Math.max(crouch, nudge) }
         ring.current?.style.setProperty("--progress", String(crouch))
         if (crouch === 1) finish()
       } else if (step === "stop") {

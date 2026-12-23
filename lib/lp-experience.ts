@@ -25,7 +25,7 @@ export const LP_EYE_ACTIONS = {
   walk: "このまま進む",
   stop: "角で止まる",
   back: "もどって、角で止まる",
-  next: "6歳の見え方を、もっと知る",
+  next: "うちの子の高さで見る",
   again: "はじめから",
   skip: "体験をとばして、できることを見る",
 } as const
@@ -244,6 +244,9 @@ export const LP_CARD = {
   failed: "うまくいきませんでした。もう一度お試しください。",
   message: "うちの約束カードを作りました。",
 } as const
+
+/** 体験のすぐ下に出す、始める前に気になること */
+export const LP_FACTS = ["すべての機能が無料", "インストール不要", "日本全国で使える"] as const
 
 export const LP_AWARD_TITLE = ["LINEスクール特別賞を、", "いただきました。"] as const
 export const LP_AWARD_LINK = "表彰式の写真と、受賞の内容を見る"

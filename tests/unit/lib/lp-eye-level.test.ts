@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
-import { LP_DAYLIGHT, LP_DISASTER, LP_LENS, LP_MINCHO_TEXTS, LP_VIEW } from "@/lib/lp-experience"
+import { LP_META } from "@/lib/lp-content"
+import { LP_DAYLIGHT, LP_DISASTER, LP_LENS, LP_MINCHO_TEXTS, LP_PEOPLE, LP_TRY, LP_VIEW } from "@/lib/lp-experience"
 import { CAR_WAIT_X, CAR_WIDTH_RATIO, eyeHeightCm, eyeLayout, eyeTransforms, sightLine } from "@/lib/lp-eye-level"
 
 const SCREENS = [[1440, 900], [1920, 1080], [2560, 1080], [1024, 768], [768, 1024], [390, 844], [360, 640], [844, 390]] as const
@@ -47,6 +48,12 @@ describe("紹介HPの体験の素材と文言", () => {
       ...["road", "car", "hedge", "umbrella", "family-map", "road-dusk", "road-rain", ...LP_DISASTER.kinds.map((kind) => `road-${kind.key}`)].map((name) => `public/images/lp/six/${name}.webp`),
       ...["crouch", "out", "peek"].flatMap((name) => ["wide", "tall"].map((side) => `public/videos/lp/six/${name}-${side}.mp4`)),
       ...["dusk", "rain"].map((name) => `public/videos/lp/six/${name}.mp4`),
+      ...["hedge", "car"].map((name) => `public/images/lp/six/${name}.avif`),
+      ...["door-morning", "door-home"].map((name) => `public/images/lp/six/${name}.webp`),
+      ...LP_TRY.apps.flatMap(({ key }) => [`public/images/lp/six/try-${key}.webp`, `public/images/lp/six/qr-${key}.svg`]),
+      ...LP_PEOPLE.groups.flatMap((group) => group.images.map(({ src }) => `public${src}`)),
+      "public/images/lp/six/qr-lp.svg",
+      `public${LP_META.ogImage}`,
     ]
     for (const file of files) expect(existsSync(path.join(root, file)), file).toBe(true)
   })

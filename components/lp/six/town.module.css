@@ -82,7 +82,7 @@
   .stage { height: 54svh; min-height: 330px; }
   .plot, .axis { width: calc(100% - 28px); }
   .sun, .moon { width: 46px; height: 46px; }
-  .bars i { width: calc(100% - 3px); border-radius: 3px 3px 0 0; }
+  .bars i { border-radius: 3px 3px 0 0; }
   .readout { --half: 62px; }
   .readout b { font-size: 23px; }
   .axis { font-size: 12px; }

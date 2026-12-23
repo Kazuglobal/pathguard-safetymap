@@ -4,6 +4,7 @@ import Image from "next/image"
 import { useEffect, useRef, useState } from "react"
 import { LP_VIEW } from "@/lib/lp-experience"
 import { ChoiceTabs } from "./choice-tabs"
+import { LayerPhoto } from "./layer-photo"
 import { Phrases } from "./title"
 import { useInView } from "./use-in-view"
 import s from "./scenes.module.css"
@@ -24,7 +25,7 @@ function Street({ hidden = false }: { hidden?: boolean }) {
   return (
     <>
       <Image src="/images/lp/six/road.webp" width={1536} height={1024} alt={hidden ? "" : "交差点の景色。左から赤い車が近づいている"} loading="lazy" />
-      <Image src="/images/lp/six/car.webp" width={900} height={475} alt="" loading="lazy" className={s.panoCar} />
+      <LayerPhoto name="car" width={900} height={475} loading="lazy" className={s.panoCar} />
     </>
   )
 }

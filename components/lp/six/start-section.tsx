@@ -2,7 +2,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { Lupe } from "@/components/brand/lupe"
 import { LP_AWARD, LP_HERO, LP_HOW, LP_SIGNUP, LP_TRUST } from "@/lib/lp-content"
-import { LP_AWARD_LINK, LP_AWARD_TITLE } from "@/lib/lp-experience"
+import { LP_AWARD_LINK, LP_AWARD_TITLE, LP_CLOSING, LP_FACTS } from "@/lib/lp-experience"
 import { Phrases } from "./title"
 import s from "./app-section.module.css"
 
@@ -11,8 +11,14 @@ export function LpFactsStrip() {
   return (
     <aside className={s.strip} aria-label="PathGuardian について">
       <div className="lp-wrap">
-        <p>{LP_HERO.sub}</p>
-        <p>{LP_HERO.note}</p>
+        <div className={s.what}>
+          <p>{LP_HERO.sub}</p>
+          <ul>{LP_FACTS.map((fact) => <li key={fact}>{fact}</li>)}</ul>
+        </div>
+        <div className={s.go}>
+          <Link href={LP_SIGNUP.href} className="lp-btn">{LP_SIGNUP.label}</Link>
+          <a href="#try" className="lp-btn lp-btn-light">{LP_CLOSING.tryFirst}</a>
+        </div>
         <nav aria-label="ほかの入口">
           <Link href={LP_AWARD.articlePath} prefetch={false}>{LP_AWARD.awardName} {LP_AWARD.prize} 受賞の記事を読む</Link>
           <Link href="/lp/school-route-safety" prefetch={false}>危険箇所の探し方</Link>
@@ -30,7 +36,7 @@ export function LpStartSection() {
       <section id="how" className={s.how}>
         <div className="lp-wrap">
           <div className={s.howHead}>
-            <h2 className="lp-title">{LP_HOW.headline}</h2>
+            <h2 className="lp-title"><Phrases parts={LP_HOW.headline.split(/(?<=。)/)} /></h2>
             <Lupe size="md" mood="cheer" decorative />
           </div>
           <Image src="/images/lp/six/family-map.webp" width={1200} height={896} alt="夜の食卓で、親子が通学路の地図を見ながら話している" loading="lazy" className={s.table} />

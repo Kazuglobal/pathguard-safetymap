@@ -8,6 +8,7 @@ import { LP_HERO } from "@/lib/lp-content"
 import { ADULT_EYE_CM } from "@/lib/lp-eye-level"
 import { FILMS } from "./film-deck"
 import { HoldButton } from "./hold-button"
+import { LayerPhoto } from "./layer-photo"
 import { Phrases } from "./title"
 import { useEyeLevel } from "./use-eye-level"
 import { useReducedMotion } from "./use-reduced-motion"
@@ -37,8 +38,8 @@ export function LpEyeLevel() {
       <div ref={refs.scene} className={s.scene}>
         <img ref={refs.road} src={`${IMAGES}/road.webp`} alt="桜の咲く住宅街の交差点。生け垣の向こうを赤い車が通る" fetchPriority="high" draggable={false} />
         <div ref={refs.shadow} className={s.shadow} />
-        <img ref={refs.car} src={`${IMAGES}/car.webp`} alt="" draggable={false} />
-        <img ref={refs.hedge} src={`${IMAGES}/hedge.webp`} alt="" fetchPriority="high" draggable={false} />
+        <LayerPhoto name="car" imgRef={refs.car} />
+        <LayerPhoto name="hedge" imgRef={refs.hedge} fetchPriority="high" />
       </div>
       {/* eslint-enable @next/next/no-img-element */}
       {FILMS.map((name) => (
@@ -49,7 +50,8 @@ export function LpEyeLevel() {
 
       <div ref={refs.meter} className={s.meter} aria-hidden="true">
         <div className={s.bar}>
-          <span className={s.dot} />
+          <span className={s.mark}>大人</span>
+          <span className={s.mark}>6歳</span>
           <span className={s.now}>目の高さ<b ref={refs.meterValue}>{ADULT_EYE_CM}</b>cm(目安)</span>
         </div>
       </div>
@@ -68,7 +70,7 @@ export function LpEyeLevel() {
             </>}
             {step === "walk" && <button type="button" className="lp-btn" onClick={() => choose("stop")}>{LP_EYE_ACTIONS.back}</button>}
             {step === "seen" && <>
-              <a href="#view" className="lp-btn">{LP_EYE_ACTIONS.next}</a>
+              <a href="#kid" className="lp-btn">{LP_EYE_ACTIONS.next}</a>
               <button type="button" className={s.again} onClick={() => choose("adult")}>{LP_EYE_ACTIONS.again}</button>
             </>}
           </div>

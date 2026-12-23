@@ -293,7 +293,7 @@ describe("6歳の目の高さの体験(動画が読めないときの写真の�
     press(/のぞく/)
     advance(2400)
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("見えた。")
-    expect(screen.getByRole("link", { name: "6歳の見え方を、もっと知る" })).toHaveAttribute("href", "#view")
+    expect(screen.getByRole("link", { name: "うちの子の高さで見る" })).toHaveAttribute("href", "#kid")
 
     fireEvent.click(screen.getByRole("button", { name: "はじめから" }))
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("6歳の目で、この道を見る。")
@@ -314,6 +314,32 @@ describe("6歳の目の高さの体験(動画が読めないときの写真の�
     release(/しゃがむ/)
     expect(screen.getByRole("button", { name: /そのまま、押しつづけてください/ })).toBeInTheDocument()
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("6歳の目で")
+  })
+
+  it("触られないときは、視線を2回だけ少し下げて戻し、動かせると伝える。押したらもう見せない", () => {
+    const { unmount } = render(<LpEyeLevel />)
+    const lowest = (milliseconds: number) => {
+      let low = 150
+      for (let passed = 0; passed < milliseconds; passed += 40) { advance(40); low = Math.min(low, eyeHeight()) }
+      return low
+    }
+    expect(lowest(3600)).toBe(150)
+    expect(lowest(2200)).toBeLessThan(145)
+    expect(lowest(3400)).toBe(150)
+    expect(lowest(2600)).toBeLessThan(145)
+    expect(lowest(12000)).toBe(150)
+    expect(title()).toBe("6歳の目で、この道を見る。")
+    unmount()
+
+    render(<LpEyeLevel />)
+    advance(4600)
+    expect(eyeHeight()).toBeLessThan(150)
+    press(/しゃがむ/)
+    advance(200)
+    release(/しゃがむ/)
+    advance(1200)
+    expect(eyeHeight()).toBe(150)
+    expect(lowest(12000)).toBe(150)
   })
 
   it("キーボードでも、押している間だけ進む", () => {
@@ -393,11 +419,12 @@ describe("紹介HP全体", () => {
     render(<LpPage headlines={HEADLINES} />)
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
     const features = document.querySelector<HTMLElement>("#features")!
-    const all = [...features.querySelectorAll("details")]
+    const all = [...features.querySelectorAll("details details")]
     expect(all).toHaveLength(LP_FEATURES.length)
     LP_FEATURES.forEach((feature, index) => {
-      expect(within(all[index]).getByText(feature.title)).toBeInTheDocument()
-      expect(within(all[index]).getByRole("link", { hidden: true })).toHaveAttribute("href", feature.route)
+      const item = within(all[index] as HTMLElement)
+      expect(item.getByText(feature.title)).toBeInTheDocument()
+      expect(item.getByRole("link", { hidden: true })).toHaveAttribute("href", feature.route)
     })
     for (const item of LP_FAQ) expect(screen.getByText(item.q)).toBeInTheDocument()
     expect(screen.getByRole("link", { name: /受賞の記事を読む/ })).toHaveAttribute("href", LP_AWARD.articlePath)
