@@ -12,6 +12,7 @@ import {
   NATIONAL_HOURS,
   TOWN_PREFECTURES,
   TOWN_YEARS,
+  accidentMapPlace,
   accidentMapUrl,
   busiestPair,
   capitalOf,
@@ -89,6 +90,7 @@ export function LpTown() {
   const band = childHourAt(hour)
   const prefectureName = TOWN_PREFECTURES.find(({ code }) => code === region.prefecture)?.name
   const skyPlace = prefectureName ?? DEFAULT_SKY
+  const mapPlace = accidentMapPlace(region, hours)
 
   // 一度近づいたら、グラフが画面から外れても情報を出したままにする(文はグラフの下にある)
   const { alerts } = useLocalSafetyAlerts({ prefecture: prefectureName, limitHours: ALERT_HOURS, enabled: prefectureName !== undefined && near })
@@ -265,7 +267,7 @@ export function LpTown() {
           </div>
           <div className={s.actions}>
             <Link href={accidentMapUrl(region.prefecture, region.town, traveler)} prefetch={false} className="lp-btn lp-btn-light" onClick={() => trackEvent("lp_town_map")}>
-              {region.prefecture ? LP_TOWN.map : LP_TOWN.mapNational}
+              {mapPlace ? `${mapPlace}${LP_TOWN.map}` : LP_TOWN.mapNational}
             </Link>
             <small>{LP_TOWN.mapNote}</small>
             <Link href={LP_SIGNUP.href} className={s.signup}>{LP_TOWN.signup}</Link>

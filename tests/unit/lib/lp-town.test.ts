@@ -9,6 +9,7 @@ import {
   TOWN_PREFECTURES,
   TOWN_YEARS,
   MIN_CLAIM_COUNT,
+  accidentMapPlace,
   accidentMapUrl,
   busiestPair,
   capitalOf,
@@ -158,6 +159,14 @@ describe("事故マップへのリンクと位置", () => {
     expect(accidentMapUrl("13", "13209", "walk")).toBe("/accidents?prefecture=13&municipality=13209&participant=pedestrian")
     expect(accidentMapUrl("22", "22130", "bike")).toBe("/accidents?prefecture=22&participant=bicycle")
     expect(accidentMapUrl("", "", "walk")).toBe("/accidents?participant=pedestrian")
+  })
+
+  it("ボタンに出す場所の名前は、実際に開く場所と同じ", () => {
+    expect(accidentMapPlace({ prefecture: "", town: "" }, null)).toBeNull()
+    expect(accidentMapPlace({ prefecture: "13", town: "" }, load("13"))).toBe("東京都")
+    expect(accidentMapPlace({ prefecture: "13", town: "13209" }, load("13"))).toBe("町田市")
+    expect(accidentMapPlace({ prefecture: "13", town: "13209" }, null)).toBe("東京都")
+    expect(accidentMapPlace({ prefecture: "22", town: "22130" }, load("22"))).toBe("静岡県")
   })
 
   it("47都道府県の位置があり、選ぶ前は東京", () => {

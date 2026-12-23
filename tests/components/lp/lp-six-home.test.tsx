@@ -92,18 +92,19 @@ describe("うちの町は、何時が多い？", () => {
     await waitFor(() => expect(screen.getByLabelText("市区町村")).toBeEnabled())
     expect(fetch).toHaveBeenCalledWith("/data/lp/town-hours/13.json", expect.anything())
     expect(screen.getByText(/東京都で、歩いている人の事故が/)).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "東京都の事故マップを見る" })).toHaveAttribute("href", "/accidents?prefecture=13&participant=pedestrian")
 
     pick("市区町村", "13209")
     expect(screen.getByText(/町田市で、歩いている人の事故が/)).toHaveTextContent("夕方5〜6時台")
     expect(screen.getByText(/町田市の7年間の1,181件のうち、46%が/)).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "この町の事故マップを見る" })).toHaveAttribute("href", "/accidents?prefecture=13&municipality=13209&participant=pedestrian")
+    expect(screen.getByRole("link", { name: "町田市の事故マップを見る" })).toHaveAttribute("href", "/accidents?prefecture=13&municipality=13209&participant=pedestrian")
     expect(JSON.parse(window.localStorage.getItem(LP_TOWN_STORAGE_KEY)!)).toEqual({ prefecture: "13", town: "13209" })
     // アプリの「あなたの地域」(通知などが使う)は書きかえない
     expect(window.localStorage.getItem(REGION_STORAGE_KEY)).toBeNull()
 
     fireEvent.click(screen.getByRole("button", { name: "自転車のとき" }))
     expect(screen.getByText(/町田市で、自転車の事故が/)).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "この町の事故マップを見る" })).toHaveAttribute("href", expect.stringContaining("participant=bicycle"))
+    expect(screen.getByRole("link", { name: "町田市の事故マップを見る" })).toHaveAttribute("href", expect.stringContaining("participant=bicycle"))
     // 選んだ町は、端末の外へ送らない
     expect(state.sent.map(([name]) => name)).toEqual(expect.arrayContaining(["lp_town_prefecture", "lp_town_choose"]))
     expect(JSON.stringify(state.sent)).not.toMatch(/13209|町田|"13"|東京/)

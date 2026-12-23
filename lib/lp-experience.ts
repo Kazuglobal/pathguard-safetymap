@@ -57,7 +57,8 @@ export const LP_TOWN = {
     { key: "bike", label: "自転車のとき", subject: "自転車の事故" },
   ],
   hint: "太陽を動かす",
-  map: "この町の事故マップを見る",
+  /** 前に、開く場所の名前がつく */
+  map: "の事故マップを見る",
   mapNational: "事故マップで、町を調べる",
   mapNote: "登録しなくても見られます",
   signup: "通学路を登録して、道ごとに見る(無料)",

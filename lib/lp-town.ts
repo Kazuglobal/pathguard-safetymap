@@ -144,6 +144,13 @@ export function townView(region: LpTownSelection, prefecture: PrefectureHours | 
   return { ...whole, few: { name: town.name, total, onChart: false } }
 }
 
+/** 事故マップを開く場所の名前。町を選ぶ前は null */
+export function accidentMapPlace(region: LpTownSelection, prefecture: PrefectureHours | null): string | null {
+  const name = TOWN_PREFECTURES.find(({ code }) => code === region.prefecture)?.name ?? null
+  if (!name || !region.town || CITY_WITHOUT_MAP.has(region.town) || prefecture?.code !== region.prefecture) return name
+  return prefecture.towns.find(({ code }) => code === region.town)?.name ?? name
+}
+
 /** 登録なしで見られる事故マップ(/accidents)を、その町で開く URL */
 export function accidentMapUrl(prefecture: string, town: string, traveler: Traveler): string {
   const params = new URLSearchParams()
