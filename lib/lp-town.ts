@@ -26,10 +26,12 @@ export const NATIONAL_HOURS: TravelerCounts = { walk: data.walk, bike: data.bike
 export const TOWN_PREFECTURES: readonly { code: string; name: string }[] = data.prefectures.map(([code, name]) => ({ code, name }))
 
 /**
- * これより少ない町では、「いちばん多い2時間」が偶然で決まりやすいので、都道府県ぜんたいで言う。
- * 全国と同じ時刻の分布から引く計算では、本当に多い2時間と重ならない割合は 200件で約6%、100件で約19%、30件で約48%。
+ * これより少ない町では、多い時間が偶然で決まりやすいので、都道府県ぜんたいで言う。
+ * 全国と同じ時刻の分布から引く計算では、busiestPairs の答えに本当に多い2時間が入っていない割合は、200件で歩行者0.3%・自転車3%。
  */
 export const MIN_CLAIM_COUNT = 200
+/** 多い時間がこの数より多く並ぶ町では、はっきり言えないとみなす */
+const MAX_PAIRS = 2
 /** これより少ない町は、グラフも都道府県ぜんたいを見せる */
 export const MIN_CHART_COUNT = 30
 /** 区の再編で新しい番号へ振り分けられない市。事故マップへは都道府県で開く(scripts/lp/build-town-hours.py) */
@@ -70,15 +72,22 @@ const onClock = (hour: number) => (hour > 12 ? hour - 12 : hour)
 /** 「夕方5時台」 */
 export const hourName = (hour: number): string => `${partOfDay(hour)}${onClock(hour)}時台`
 
-/** いちばん多い、続いた2時間の始まり。同じ件数なら、1時間あたりの山が高い方 */
-export function busiestPair(counts: HourCounts): number {
-  let best = 0
-  for (let hour = 1; hour < 23; hour += 1) {
-    const pair = counts[hour] + counts[hour + 1]
-    const most = counts[best] + counts[best + 1]
-    if (pair > most || (pair === most && Math.max(counts[hour], counts[hour + 1]) > Math.max(counts[best], counts[best + 1]))) best = hour
-  }
-  return best
+/** 件数のばらつきは、およそ平方根。差がこれより小さければ、どちらが多いかは偶然で入れ替わる */
+const isClose = (most: number, other: number): boolean => most - other <= Math.sqrt(most + other)
+
+/** 多い時間(続いた2時間の始まり)。いちばん多いものと、それと差がはっきりしないもの(重ならないものだけ)を、多い順に返す */
+export function busiestPairs(counts: HourCounts): number[] {
+  const pairs = Array.from({ length: 23 }, (_, start) => ({
+    start,
+    total: counts[start] + counts[start + 1],
+    top: Math.max(counts[start], counts[start + 1]),
+  })).sort((a, b) => b.total - a.total || b.top - a.top || a.start - b.start)
+  const [most, ...others] = pairs
+  return others.reduce<number[]>(
+    (found, { start, total }) =>
+      isClose(most.total, total) && found.every((other) => Math.abs(other - start) >= 2) ? [...found, start] : found,
+    [most.start],
+  )
 }
 
 /** 「夕方5〜6時台」「夕方6〜夜7時台」 */
@@ -87,6 +96,9 @@ export function pairName(start: number): string {
   const next = partOfDay(start) === partOfDay(end) ? "" : partOfDay(end)
   return `${partOfDay(start)}${onClock(start)}〜${next}${onClock(end)}時台`
 }
+
+/** 「朝7〜8時台と夕方4〜5時台」(早い順に並べる) */
+export const pairsName = (starts: readonly number[]): string => [...starts].sort((a, b) => a - b).map(pairName).join("と")
 
 /** 2時間のうち、件数の多い方の時刻 */
 export const higherHour = (counts: HourCounts, start: number): number => (counts[start + 1] > counts[start] ? start + 1 : start)
@@ -121,27 +133,33 @@ export interface TownView {
   place: string
   counts: HourCounts
   table: TravelerCounts
-  /** 「いちばん多いのは」と言っている範囲。件数の少ない町では、都道府県ぜんたい */
-  claim: { place: string; counts: HourCounts; start: number }
-  /** 選んだ町の件数が少ないとき。onChart は、グラフにはその町の件数を出しているか */
-  few: { name: string; total: number; onChart: boolean } | null
+  /** 多い時間を言っている範囲。町でははっきり言えないとき、都道府県ぜんたいになる */
+  claim: { place: string; counts: HourCounts; starts: readonly number[] }
+  /**
+   * 選んだ町の言葉で言っていないときの、その理由
+   * tiny: とても少ないので、グラフも都道府県 / few: 少ない / flat: 多い時間がいくつも並ぶ(few と flat のグラフは、その町の件数)
+   */
+  aside: { name: string; total: number; why: "tiny" | "few" | "flat" } | null
 }
 
 /** 選んだ町で見せる件数と、言ってよいこと */
 export function townView(region: LpTownSelection, prefecture: PrefectureHours | null, traveler: Traveler): TownView {
-  const claimOf = (place: string, counts: HourCounts) => ({ place, counts, start: busiestPair(counts) })
+  const claimOf = (place: string, counts: HourCounts) => ({ place, counts, starts: busiestPairs(counts) })
   if (!region.prefecture || !prefecture) {
     const counts = NATIONAL_HOURS[traveler]
-    return { place: "全国", counts, table: NATIONAL_HOURS, claim: claimOf("全国", counts), few: null }
+    return { place: "全国", counts, table: NATIONAL_HOURS, claim: claimOf("全国", counts), aside: null }
   }
   const whole = { place: prefecture.name, counts: prefecture[traveler], table: prefecture, claim: claimOf(prefecture.name, prefecture[traveler]) }
   const town = prefecture.code === region.prefecture ? prefecture.towns.find(({ code }) => code === region.town) : undefined
-  if (!town) return { ...whole, few: null }
+  if (!town) return { ...whole, aside: null }
   const total = sum(town[traveler])
   const own = { place: town.name, counts: town[traveler], table: town }
-  if (total >= MIN_CLAIM_COUNT) return { ...own, claim: claimOf(town.name, town[traveler]), few: null }
-  if (total >= MIN_CHART_COUNT) return { ...own, claim: whole.claim, few: { name: town.name, total, onChart: true } }
-  return { ...whole, few: { name: town.name, total, onChart: false } }
+  const aside = { name: town.name, total }
+  if (total < MIN_CHART_COUNT) return { ...whole, aside: { ...aside, why: "tiny" } }
+  if (total < MIN_CLAIM_COUNT) return { ...own, claim: whole.claim, aside: { ...aside, why: "few" } }
+  const claim = claimOf(town.name, town[traveler])
+  if (claim.starts.length > MAX_PAIRS) return { ...own, claim: whole.claim, aside: { ...aside, why: "flat" } }
+  return { ...own, claim, aside: null }
 }
 
 /** 事故マップを開く場所の名前。町を選ぶ前は null */

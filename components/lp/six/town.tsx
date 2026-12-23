@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react"
 import Link from "next/link"
 import { MoveHorizontal, Sunrise, Sunset } from "lucide-react"
 import { useLocalSafetyAlerts } from "@/hooks/use-local-safety-alerts"
@@ -14,7 +14,7 @@ import {
   TOWN_YEARS,
   accidentMapPlace,
   accidentMapUrl,
-  busiestPair,
+  busiestPairs,
   capitalOf,
   childHourAt,
   childHoursPercent,
@@ -24,6 +24,7 @@ import {
   pairName,
   sum,
   townView,
+  type TownView,
   type Traveler,
 } from "@/lib/lp-town"
 import { clockText, sunElevation, sunTimes } from "@/lib/sun"
@@ -66,11 +67,21 @@ function skyStyle(minutes: number, elevation: number): React.CSSProperties {
   } as React.CSSProperties
 }
 
+/** 選んだ町の言葉で「多い時間」を言っていないときの、わけの説明 */
+function asideText({ aside, place, claim }: TownView, subject: string): string {
+  if (!aside) return ""
+  const years = `${TOWN_YEARS.count}年間`
+  if (aside.total === 0) return `${aside.name}では、${subject}の記録が${years}で0件でした。グラフは${place}ぜんたいです。`
+  if (aside.why === "tiny") return `${aside.name}の${subject}は${years}で${countText(aside.total)}と少ないので、グラフも${place}ぜんたいです。`
+  const reason = aside.why === "few" ? "件数が少なく、多い時間をはっきり言えない" : "同じくらい多い時間がいくつもあり、はっきり言えない"
+  return `グラフは${aside.name}の${years}の${countText(aside.total)}です。${reason}ので、${claim.place}ぜんたいで見ています。`
+}
+
 /** 「うちの町は、何時が多い？」太陽を動かすと、その時間の件数と、今日の空の明るさが分かる */
 export function LpTown() {
   const { region, chooseRegion, hours, hoursStatus, retryHours } = useLpHome()
   const [traveler, setTraveler] = useState<Traveler>("walk")
-  const [minutes, setMinutes] = useState(() => centerOf(higherHour(NATIONAL_HOURS.walk, busiestPair(NATIONAL_HOURS.walk))))
+  const [minutes, setMinutes] = useState(() => centerOf(higherHour(NATIONAL_HOURS.walk, busiestPairs(NATIONAL_HOURS.walk)[0])))
   const [today, setToday] = useState<Date | null>(null)
   const [touched, setTouched] = useState(false)
   const stage = useRef<HTMLDivElement>(null)
@@ -112,7 +123,7 @@ export function LpTown() {
   }, [reduced])
 
   // はじめて画面に入ったとき、朝から1日を進めて、いちばん多い時間で止める
-  const peakAt = centerOf(higherHour(view.claim.counts, view.claim.start))
+  const peakAt = centerOf(higherHour(view.claim.counts, view.claim.starts[0]))
   useEffect(() => {
     if (!inView || swept.current) return
     swept.current = true
@@ -147,6 +158,7 @@ export function LpTown() {
     chooseRegion({ ...region, town })
   }
 
+  const starts = [...view.claim.starts].sort((a, b) => a - b)
   const travelerName = LP_TOWN.travelers.find((item) => item.key === traveler) ?? LP_TOWN.travelers[0]
   const loading = hoursStatus === "loading"
   const towns = hours?.code === region.prefecture ? hours.towns : []
@@ -218,6 +230,7 @@ export function LpTown() {
         <div className={s.axis} aria-hidden="true">
           <div className={s.ticks}>{TICKS.map((tick) => <span key={tick} style={{ left: `${(tick / 24) * 100}%` }}>{tick}時</span>)}</div>
           <div className={s.bands}>
+            {sun && <small>{skyPlace}の今日</small>}
             {CHILD_HOURS.map((item) => (
               <span key={item.key} data-active={band?.key === item.key} style={{ gridColumn: `${item.from + 1} / ${item.to + 2}` }}>
                 {"short" in item ? <><em>{item.label}</em><b>{item.short}</b></> : item.label}
@@ -229,7 +242,6 @@ export function LpTown() {
           </div>
           <div className={s.sunTimes}>
             {sun && <>
-              <em>{skyPlace}</em>
               <span style={{ left: `${(sun.sunrise / DAY_MINUTES) * 100}%` }}><Sunrise />{clockText(sun.sunrise)}</span>
               <span style={{ left: `${(sun.sunset / DAY_MINUTES) * 100}%` }}><Sunset />{clockText(sun.sunset)}</span>
             </>}
@@ -238,18 +250,14 @@ export function LpTown() {
 
         <div className={`lp-wrap ${s.answer}`}>
           <div>
-            <p className={s.lead} aria-live="polite">
-              {view.claim.place}で、{travelerName.subject}がいちばん多いのは、<strong>{pairName(view.claim.start)}</strong>。
-            </p>
-            {view.few && (
-              <p>
-                {view.few.total === 0
-                  ? `${view.few.name}では、${TOWN_YEARS.count}年間の記録が0件でした。グラフは${view.place}ぜんたいです。`
-                  : view.few.onChart
-                    ? `グラフは${view.few.name}の${TOWN_YEARS.count}年間の${countText(view.few.total)}です。件数が少なく、多い時間をはっきり言えないので、${view.claim.place}ぜんたいで見ています。`
-                    : `${view.few.name}は${TOWN_YEARS.count}年間で${countText(view.few.total)}と少ないので、グラフも${view.place}ぜんたいです。`}
+            {/* 町を選んでも主な文が変わらないことがあるので、町の説明までを、変わったら読み上げる範囲に入れる */}
+            <div aria-live="polite">
+              <p className={s.lead}>
+                {view.claim.place}で、{travelerName.subject}が{starts.length === 1 && "いちばん"}多いのは、
+                {starts.map((start, index) => <Fragment key={start}>{index > 0 && "と"}<strong>{pairName(start)}</strong></Fragment>)}。
               </p>
-            )}
+              {view.aside && <p>{asideText(view, travelerName.subject)}</p>}
+            </div>
             <p>{view.claim.place}の{TOWN_YEARS.count}年間の{countText(sum(view.claim.counts))}のうち、{childHoursPercent(view.claim.counts)}%が、登校・下校・学童の帰りの時間に起きています。</p>
             <p className={s.hour}>
               <b>{hourName(hour)}</b>

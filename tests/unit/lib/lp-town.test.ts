@@ -11,7 +11,7 @@ import {
   MIN_CLAIM_COUNT,
   accidentMapPlace,
   accidentMapUrl,
-  busiestPair,
+  busiestPairs,
   capitalOf,
   childHoursPercent,
   countText,
@@ -19,6 +19,7 @@ import {
   higherHour,
   hourName,
   pairName,
+  pairsName,
   parsePrefectureHours,
   sum,
   townView,
@@ -89,12 +90,21 @@ describe("時刻の言い方", () => {
   })
 
   it("いちばん多いのは、続いた2時間で言う(同点の時刻を並べない)", () => {
-    expect(pairName(busiestPair(NATIONAL_HOURS.walk))).toBe("夕方5〜6時台")
-    expect(pairName(busiestPair(NATIONAL_HOURS.bike))).toBe("朝7〜8時台")
+    expect(pairsName(busiestPairs(NATIONAL_HOURS.walk))).toBe("夕方5〜6時台")
+    expect(pairsName(busiestPairs(NATIONAL_HOURS.bike))).toBe("朝7〜8時台")
     expect([9, 10, 12, 13, 15, 18, 22].map(pairName)).toEqual(["朝9〜10時台", "朝10〜昼11時台", "昼12〜1時台", "昼1〜午後2時台", "午後3〜夕方4時台", "夕方6〜夜7時台", "夜10〜11時台"])
-    // 同じ件数のときは、山の高い時刻がある方
-    expect(busiestPair(counts({ 7: 10, 8: 10, 17: 15, 18: 5 }))).toBe(17)
-    expect(busiestPair(counts({}))).toBe(0)
+  })
+
+  it("差がはっきりしない時間は、片方だけを「いちばん」にせずに並べる", () => {
+    // 100件と81件の差は、ばらつき(√181 = 13.5)より大きい。100件と90件の差は小さい
+    expect(busiestPairs(counts({ 7: 50, 8: 50, 17: 41, 18: 40 }))).toEqual([7])
+    expect(busiestPairs(counts({ 7: 45, 8: 45, 17: 50, 18: 50 }))).toEqual([17, 7])
+    // 重なる時間(8〜9時台など)は、同じ山なので並べない
+    expect(busiestPairs(counts({ 7: 50, 8: 60, 9: 50 }))).toEqual([7])
+    const obihiro = townOf(load("01"), "帯広市").bike
+    expect([obihiro[7] + obihiro[8], obihiro[16] + obihiro[17]]).toEqual([54, 54])
+    expect(pairsName(busiestPairs(obihiro))).toBe("朝7〜8時台と夕方4〜5時台")
+    expect(pairsName(busiestPairs(load("17").bike))).toContain("と")
     expect([higherHour(NATIONAL_HOURS.walk, 17), higherHour(counts({ 7: 3, 8: 2 }), 7)]).toEqual([18, 7])
   })
 
@@ -119,31 +129,40 @@ describe("見せる範囲と、言ってよいこと", () => {
     expect(townView({ prefecture: "13", town: "" }, null, "walk").place).toBe("全国")
     expect(townView({ prefecture: "13", town: "" }, tokyo, "walk").claim.place).toBe("東京都")
     const machida = viewOf(tokyo, "町田市", "bike")
-    expect([machida.place, machida.claim.place, sum(machida.counts), machida.few]).toEqual(["町田市", "町田市", sum(townOf(tokyo, "町田市").bike), null])
+    expect([machida.place, machida.claim.place, sum(machida.counts), machida.aside]).toEqual(["町田市", "町田市", sum(townOf(tokyo, "町田市").bike), null])
   })
 
   it("200件に満たない町では、グラフは町のもの、「いちばん多い」は都道府県で言う", () => {
     const wakkanai = viewOf(load("01"), "稚内市")
     expect(sum(wakkanai.counts)).toBe(36)
-    expect([wakkanai.place, wakkanai.claim.place, wakkanai.few]).toEqual(["稚内市", "北海道", { name: "稚内市", total: 36, onChart: true }])
-    expect(wakkanai.claim.start).toBe(busiestPair(load("01").walk))
+    expect([wakkanai.place, wakkanai.claim.place, wakkanai.aside]).toEqual(["稚内市", "北海道", { name: "稚内市", total: 36, why: "few" }])
+    expect(wakkanai.claim.starts).toEqual(busiestPairs(load("01").walk))
+  })
+
+  it("同じくらい多い時間が3つ以上並ぶ町では、その町の言葉で言わない", () => {
+    const bunkyo = townOf(tokyo, "文京区")
+    expect(sum(bunkyo.walk)).toBeGreaterThan(200)
+    expect(busiestPairs(bunkyo.walk).length).toBeGreaterThan(2)
+    const view = viewOf(tokyo, "文京区")
+    expect([view.place, view.claim.place, view.aside?.why]).toEqual(["文京区", "東京都", "flat"])
   })
 
   it("30件に満たない町では、グラフも都道府県ぜんたいにする", () => {
     const aomori = load("02")
     const takko = viewOf(aomori, "田子町")
-    expect([takko.place, takko.claim.place, takko.few?.onChart]).toEqual(["青森県", "青森県", false])
+    expect([takko.place, takko.claim.place, takko.aside?.why]).toEqual(["青森県", "青森県", "tiny"])
     expect(takko.table.walk).toEqual(aomori.walk)
-    expect(viewOf(load("01"), "歌志内市").few).toEqual({ name: "歌志内市", total: 0, onChart: false })
+    expect(viewOf(load("01"), "歌志内市").aside).toEqual({ name: "歌志内市", total: 0, why: "tiny" })
   })
 
-  it("どの町を選んでも、断定するのは件数が200件以上ある範囲だけ", () => {
+  it("どの町を選んでも、断定するのは件数が200件以上ある範囲だけで、並べるのは2つまで", () => {
     for (const { code } of TOWN_PREFECTURES) {
       const prefecture = load(code)
       for (const town of prefecture.towns) {
         for (const traveler of ["walk", "bike"] as const) {
           const { claim } = townView({ prefecture: code, town: town.code }, prefecture, traveler)
           expect(sum(claim.counts), `${town.name} ${traveler}`).toBeGreaterThanOrEqual(MIN_CLAIM_COUNT)
+          expect(claim.starts.length, `${town.name} ${traveler}`).toBeLessThanOrEqual(2)
         }
       }
     }

@@ -131,9 +131,10 @@ describe("うちの町は、何時が多い？", () => {
   })
 
   it("件数の少ない町では、都道府県ぜんたいを見せていると伝える", async () => {
-    window.localStorage.setItem(LP_TOWN_STORAGE_KEY, JSON.stringify({ prefecture: "02", town: "02441" }))
+    window.localStorage.setItem(LP_TOWN_STORAGE_KEY, JSON.stringify({ prefecture: "02", town: "02443" }))
     const { unmount } = inHome(<LpTown />)
-    expect(await screen.findByText(/は7年間で\d+件と少ないので、グラフも青森県ぜんたいです/)).toBeInTheDocument()
+    // 主な文は都道府県のまま変わらないことがあるので、町の説明も読み上げる範囲に入っている
+    expect((await screen.findByText(/田子町の歩いている人の事故は7年間で\d+件と少ないので、グラフも青森県ぜんたいです/)).closest("[aria-live]")).not.toBeNull()
     expect(screen.getByText(/青森県で、歩いている人の事故が/)).toBeInTheDocument()
     unmount()
 
@@ -146,7 +147,14 @@ describe("うちの町は、何時が多い？", () => {
 
     window.localStorage.setItem(LP_TOWN_STORAGE_KEY, JSON.stringify({ prefecture: "01", town: "01227" }))
     inHome(<LpTown />)
-    expect(await screen.findByText(/歌志内市では、7年間の記録が0件でした。グラフは北海道ぜんたいです/)).toBeInTheDocument()
+    expect(await screen.findByText(/歌志内市では、歩いている人の事故の記録が7年間で0件でした。グラフは北海道ぜんたいです/)).toBeInTheDocument()
+  })
+
+  it("差がはっきりしない町では、2つの時間を並べて、「いちばん」とは言わない", async () => {
+    window.localStorage.setItem(LP_TOWN_STORAGE_KEY, JSON.stringify({ prefecture: "01", town: "01207" }))
+    inHome(<LpTown />)
+    fireEvent.click(screen.getByRole("button", { name: "自転車のとき" }))
+    await waitFor(() => expect(screen.getByText(/帯広市で、自転車の事故が多いのは、/)).toHaveTextContent("帯広市で、自転車の事故が多いのは、朝7〜8時台と夕方4〜5時台。"))
   })
 
   it("前に選んだ町がなければ、アプリで選んだ都道府県から始める。壊れた保存は使わない", async () => {
@@ -271,6 +279,9 @@ describe("登録する前に、さわってみる", () => {
     Object.assign(inside, { pathname: "/login", search: "?next=%2Fsafety-quest%2Fhunter" })
     act(() => { vi.advanceTimersByTime(3000) })
     expect(assign.mock.calls).toEqual([["/login?next=%2Fsafety-quest%2Fhunter"]])
+    // 「戻る」で帰ってきたときに、枠の中のログイン画面が残らないように、閉じてから移る
+    expect(frame()).toBeNull()
+    expect(screen.getByRole("button", { name: LP_TRY.play })).toBeInTheDocument()
   })
 
   it("押すまで本物の画面を読み込まず、PC では枠の中で動かし、止めると消える", () => {

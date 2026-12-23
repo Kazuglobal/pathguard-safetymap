@@ -6,7 +6,7 @@ import { Lupe } from "@/components/brand/lupe"
 import { trackEvent } from "@/lib/analytics"
 import { LP_CARD, LP_TONIGHT } from "@/lib/lp-experience"
 import { gradeOf } from "@/lib/lp-kid"
-import { pairName, townView } from "@/lib/lp-town"
+import { pairsName, townView } from "@/lib/lp-town"
 import { CARD_HEIGHT, CARD_WIDTH, drawPromiseCard, type CardArt, type PromiseCard } from "./card-drawing"
 import { useLpHome } from "./home"
 import { Phrases } from "./title"
@@ -55,7 +55,7 @@ export function LpPromiseCard() {
     eyeLabel: `${kid.label}の目の高さ`,
     eyeCm: kid.eye,
     peakLabel: `${view.claim.place}で、歩いている人の事故が多い時間`,
-    peak: pairName(view.claim.start),
+    peak: pairsName(view.claim.starts),
     source: LP_CARD.source,
     promises: LP_CARD.promises,
     question: LP_TONIGHT.questions[index],
@@ -85,8 +85,13 @@ export function LpPromiseCard() {
     canvas.current = paper
     const context = paper.getContext("2d")
     if (!context) return
-    drawPromiseCard(context, card, art)
-    setPicture(paper.toDataURL("image/png"))
+    try {
+      drawPromiseCard(context, card, art)
+      setPicture(paper.toDataURL("image/png"))
+    } catch {
+      // 絵を取り出せない端末では、カードを出さないだけにする(ページ全体を止めない)
+      setPicture(null)
+    }
   }, [near, card, art])
 
   const toFile = useCallback(

@@ -7,7 +7,7 @@ export interface PromiseCard {
   /** 例: 1年生の目の高さ */
   eyeLabel: string
   eyeCm: number
-  /** 例: 町田市で、歩いている人の事故がいちばん多い時間 */
+  /** 例: 町田市で、歩いている人の事故が多い時間 */
   peakLabel: string
   peak: string
   /** 数字の出典・期間・大人も含むこと。画像だけが残っても分かるように、カードの中に書く */
@@ -60,6 +60,12 @@ export function drawPromiseCard(context: CanvasRenderingContext2D, card: Promise
     context.textAlign = align
     context.fillText(value, x, y)
   }
+  /** 1行に収まるまで文字を小さくして書く */
+  const fitted = (value: string, y: number, weight: number, size: number, color: string) => {
+    context.font = `${weight} ${size}px ${SANS}`
+    const scale = Math.min(1, (RIGHT - LEFT) / Math.max(1, context.measureText(value).width))
+    text(value, LEFT, y, `${weight} ${Math.floor(size * scale)}px ${SANS}`, color)
+  }
   const line = (y: number) => {
     context.strokeStyle = "#d9dedb"
     context.lineWidth = 3
@@ -81,10 +87,8 @@ export function drawPromiseCard(context: CanvasRenderingContext2D, card: Promise
   text(card.eyeLabel, LEFT, 306, `700 34px ${SANS}`, SOFT)
   text(`約${card.eyeCm}cm`, LEFT, 396, `800 82px ${SANS}`, INK)
   line(436)
-  context.font = `700 34px ${SANS}`
-  const [peakLabel] = wrapText(card.peakLabel, (value) => context.measureText(value).width <= RIGHT - LEFT)
-  text(peakLabel, LEFT, 500, `700 34px ${SANS}`, SOFT)
-  text(card.peak, LEFT, 586, `800 82px ${SANS}`, RED)
+  fitted(card.peakLabel, 500, 700, 34, SOFT)
+  fitted(card.peak, 586, 800, 82, RED)
   text(card.source, LEFT, 636, `500 26px ${SANS}`, SOFT)
   line(664)
 

@@ -103,10 +103,12 @@ export function LpTryApp() {
       const place = placeOf(frame.current)
       if (!place || !ACCOUNT_PAGES.test(place)) return
       clearInterval(timer)
+      // 先に閉じておく。「戻る」で帰ってきたとき、ブラウザーは最後の状態をそのまま出すので、枠の中にログイン画面が残る
+      close()
       window.location.assign(place)
     }, WATCH_MS)
     return () => clearInterval(timer)
-  }, [running])
+  }, [running, close])
 
   const screen = running && <iframe ref={frame} src={running.src} title={`PathGuardian ${app.label}`} data-loaded={loaded} onLoad={() => setLoaded(true)} />
   const waiting = running && !loaded && <p className={s.wait} role="status">{LP_TRY.loading}</p>

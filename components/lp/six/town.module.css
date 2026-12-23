@@ -49,13 +49,14 @@
 .bands span { grid-row: 1; margin-inline: 1px; padding: 3px 0; border-radius: 8px; background: rgb(255 255 255 / 0.16); text-align: center; white-space: nowrap; transition: background 0.25s, color 0.25s; }
 .bands span[data-active="true"] { background: #ffd23f; color: var(--lp-ink); }
 .bands em { font-style: normal; }
+/* 日の出・日の入りの場所。登校の時刻より前は空いているので、季節で動く時刻と重ならない */
+.bands small { grid-row: 1; grid-column: 1 / 8; align-self: center; font-size: 12px; white-space: nowrap; color: #c9d8cf; }
 .bands b { display: none; }
 .light { position: relative; height: 8px; margin-top: 14px; border-radius: 8px; overflow: hidden; background: #46528a; }
 .light i { position: absolute; top: 0; bottom: 0; background: #ffe08a; }
 .sunTimes { position: relative; height: 28px; margin-top: 4px; }
 .sunTimes span { position: absolute; display: flex; align-items: center; gap: 5px; translate: -50%; white-space: nowrap; }
 .sunTimes svg { width: 17px; height: 17px; }
-.sunTimes em { position: absolute; left: 0; font-style: normal; color: #c9d8cf; }
 
 .answer { display: grid; grid-template-columns: 1.7fr 1fr; gap: 26px 60px; align-items: center; padding-block: clamp(26px, 4vw, 52px) 26px; }
 .answer p { max-width: 38em; margin-top: 8px; }
