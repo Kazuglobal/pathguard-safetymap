@@ -7,6 +7,7 @@ import { trackEvent } from "@/lib/analytics"
 import { LP_DISASTER } from "@/lib/lp-experience"
 import { ChoiceTabs } from "./choice-tabs"
 import { Phrases, atCommas } from "./title"
+import { useDrag } from "./use-drag"
 import { useInView } from "./use-in-view"
 import { useReducedMotion } from "./use-reduced-motion"
 import s from "./scenes.module.css"
@@ -57,6 +58,7 @@ export function LpDisasterCompare() {
     const rect = event.currentTarget.getBoundingClientRect()
     if (rect.width > 0) setEdge(keep(((event.clientX - rect.left) / rect.width) * 100))
   }
+  const dragging = useDrag(drag)
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const to = { ArrowLeft: edge - KEY_STEP, ArrowDown: edge - KEY_STEP, ArrowRight: edge + KEY_STEP, ArrowUp: edge + KEY_STEP, Home: EDGE.min, End: EDGE.max }[event.key]
     if (to === undefined) return
@@ -75,8 +77,7 @@ export function LpDisasterCompare() {
         ref={box}
         className={s.compare}
         style={{ "--edge": `${edge}%` } as React.CSSProperties}
-        onPointerDown={(event) => { event.currentTarget.setPointerCapture?.(event.pointerId); drag(event) }}
-        onPointerMove={(event) => { if (event.buttons) drag(event) }}
+        {...dragging}
       >
         <Image src="/images/lp/six/road.webp" width={1536} height={1024} alt="いつもの道" loading="lazy" draggable={false} />
         <div className={s.after}>

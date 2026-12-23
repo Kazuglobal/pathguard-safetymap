@@ -27,7 +27,9 @@ import { buildRegionNewsUrl } from "@/lib/user-region"
 import { ChoiceTabs } from "./choice-tabs"
 import { useLpHome } from "./home"
 import { Phrases } from "./title"
+import { useDrag } from "./use-drag"
 import { useInView } from "./use-in-view"
+import { useNear } from "./use-near"
 import { useReducedMotion } from "./use-reduced-motion"
 import s from "./town.module.css"
 
@@ -72,6 +74,7 @@ export function LpTown() {
   const frame = useRef(0)
   const swept = useRef(false)
   const inView = useInView(stage, 0.5)
+  const near = useNear(stage)
   const reduced = useReducedMotion()
 
   const view = useMemo(() => townView(region, hours, traveler), [region, hours, traveler])
@@ -84,7 +87,8 @@ export function LpTown() {
   const band = childHourAt(hour)
   const prefectureName = TOWN_PREFECTURES.find(({ code }) => code === region.prefecture)?.name
 
-  const { alerts } = useLocalSafetyAlerts({ prefecture: prefectureName, limitHours: ALERT_HOURS, enabled: prefectureName !== undefined && inView })
+  // 一度近づいたら、グラフが画面から外れても情報を出したままにする(文はグラフの下にある)
+  const { alerts } = useLocalSafetyAlerts({ prefecture: prefectureName, limitHours: ALERT_HOURS, enabled: prefectureName !== undefined && near })
   const newest = alerts.find((alert) => alert.city && !Number.isNaN(Date.parse(alert.occurred_at)))
 
   useEffect(() => setToday(new Date()), [])
@@ -125,6 +129,8 @@ export function LpTown() {
     if (!touched) { setTouched(true); trackEvent("lp_town_sun") }
     setMinutes(keep(((event.clientX - rect.left) / rect.width) * DAY_MINUTES, 0, DAY_MINUTES - 1))
   }
+
+  const dragging = useDrag(drag)
 
   const choosePrefecture = (prefecture: string) => {
     if (prefecture) trackEvent("lp_town_prefecture", { prefecture })
@@ -170,8 +176,7 @@ export function LpTown() {
         className={s.stage}
         data-loading={loading}
         style={skyStyle(minutes, elevation)}
-        onPointerDown={(event) => { event.currentTarget.setPointerCapture?.(event.pointerId); drag(event) }}
-        onPointerMove={(event) => { if (event.buttons) drag(event) }}
+        {...dragging}
       >
         <i className={s.day} />
         <i className={s.glow} />

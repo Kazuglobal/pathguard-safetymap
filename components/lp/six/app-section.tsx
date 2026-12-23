@@ -4,6 +4,7 @@ import { LP_FEATURES, LP_FEATURE_TOUR } from "@/lib/lp-content"
 import type { RouteHeadline } from "@/components/lp/lp-route-lab"
 import { LpPeople } from "./people"
 import { Phrases } from "./title"
+import { TourVideo } from "./tour-video"
 import { LpTryApp } from "./try-app"
 import s from "./app-section.module.css"
 
@@ -34,7 +35,7 @@ export function LpAppSection({ headlines }: { headlines: readonly RouteHeadline[
         </details>
 
         <figure id="video" className={s.tour}>
-          <video src={LP_FEATURE_TOUR.src} poster="/images/lp/video-poster-v2.jpg" controls playsInline preload="none" aria-label={`PathGuardianの機能ツアー動画(${LP_FEATURE_TOUR.headline})`} />
+          <TourVideo />
           <figcaption>{LP_FEATURE_TOUR.headline}</figcaption>
         </figure>
       </div>

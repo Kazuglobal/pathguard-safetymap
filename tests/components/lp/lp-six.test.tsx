@@ -414,6 +414,39 @@ describe("見え方・帰り道・もしも", () => {
   })
 })
 
+describe("指でなぞる操作", () => {
+  const edgeOf = () => Number(screen.getByRole("slider").getAttribute("aria-valuenow"))
+  const touch = (type: string, x: number, y = 0) => {
+    const box = screen.getByRole("slider").parentElement!.parentElement!
+    vi.spyOn(box, "getBoundingClientRect").mockReturnValue({ left: 0, width: 100 } as DOMRect)
+    const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y })
+    Object.defineProperties(event, { pointerType: { value: "touch" }, pointerId: { value: 1 } })
+    fireEvent(box, event)
+  }
+
+  it("縦に流してページを進めるときは動かず、横になぞるか軽く押すと動く", () => {
+    setReducedMotion(true)
+    render(<LpDisasterCompare />)
+    const before = edgeOf()
+    touch("pointerdown", 80)
+    touch("pointermove", 83, 40)
+    touch("pointercancel", 83, 60)
+    expect(edgeOf()).toBe(before)
+
+    touch("pointerdown", 80)
+    touch("pointermove", 60)
+    expect(edgeOf()).toBe(60)
+    touch("pointermove", 58)
+    touch("pointerup", 58)
+    touch("pointermove", 20)
+    expect(edgeOf()).toBe(58)
+
+    touch("pointerdown", 30)
+    touch("pointerup", 30)
+    expect(edgeOf()).toBe(30)
+  })
+})
+
 describe("紹介HP全体", () => {
   it("構造化データに書いた機能・質問と、受賞・登録・公開ページへの入口が画面にある", () => {
     render(<LpPage headlines={HEADLINES} />)

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Poin
 import { trackEvent } from "@/lib/analytics"
 import { LP_LENS } from "@/lib/lp-experience"
 import { Phrases } from "./title"
+import { useDrag } from "./use-drag"
 import { useInView } from "./use-in-view"
 import { useReducedMotion } from "./use-reduced-motion"
 import s from "./scenes.module.css"
@@ -88,6 +89,7 @@ export function LpArLens() {
     const rect = event.currentTarget.getBoundingClientRect()
     place((event.clientX - rect.left - device.offsetWidth / 2) / rect.width, (event.clientY - rect.top - device.offsetHeight / 2) / rect.height)
   }
+  const dragging = useDrag(aim, { hover: true })
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const move = KEYS[event.key]
     if (!move) return
@@ -115,8 +117,7 @@ export function LpArLens() {
         role="application"
         tabIndex={0}
         aria-label="道の写真。矢印キーでスマホを動かせます"
-        onPointerDown={aim}
-        onPointerMove={(event) => { if (event.pointerType === "mouse" || event.buttons) aim(event) }}
+        {...dragging}
         onKeyDown={onKeyDown}
       >
         <div className={s.lensBack} />

@@ -31,14 +31,18 @@ vi.mock("next/image", () => ({
 const setScreen = ({ wide = false } = {}) =>
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce") || (wide && query.includes("min-width")), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
 
+/** はじめは画面に入っていると答える。scrollAway() で、すべて画面の外へ出たことにする */
+const observed = new Map<VisibleObserver, Element>()
 class VisibleObserver {
   constructor(private readonly callback: IntersectionObserverCallback) {}
-  observe(target: Element) {
-    this.callback([{ isIntersecting: true, intersectionRatio: 1, target } as unknown as IntersectionObserverEntry], this as unknown as IntersectionObserver)
+  report(target: Element, isIntersecting: boolean) {
+    this.callback([{ isIntersecting, intersectionRatio: isIntersecting ? 1 : 0, target } as unknown as IntersectionObserverEntry], this as unknown as IntersectionObserver)
   }
+  observe(target: Element) { observed.set(this, target); this.report(target, true) }
   unobserve() {}
-  disconnect() {}
+  disconnect() { observed.delete(this) }
 }
+const scrollAway = () => act(() => { for (const [observer, target] of [...observed]) observer.report(target, false) })
 
 /** 本物の件数のファイルを返す */
 const serveFiles = () => vi.fn(async (url: string) => {
@@ -52,6 +56,7 @@ beforeEach(() => {
   state.alerts = []
   state.asked = []
   drawn.length = 0
+  observed.clear()
   setScreen()
   vi.stubGlobal("IntersectionObserver", VisibleObserver)
   vi.stubGlobal("fetch", serveFiles())
@@ -156,6 +161,9 @@ describe("うちの町は、何時が多い？", () => {
     fireEvent.click(screen.getByRole("button", { name: "自転車のとき" }))
     expect(screen.getByText(/声かけ・不審者の情報は/)).toHaveTextContent("この30日に茨城県で集まった声かけ・不審者の情報は、2件。 いちばん新しいのは12月22日、石岡市です。")
     expect(screen.getByRole("link", { name: "通学路ニュースで見る" })).toHaveAttribute("href", `/school-route-news?region=${encodeURIComponent("茨城県")}`)
+    // 文はグラフの下にあるので、グラフが画面から外れても取り続ける(消えると、読んでいる途中で文がなくなる)
+    scrollAway()
+    expect(state.asked.at(-1)).toMatchObject({ prefecture: "茨城県", enabled: true })
     state.alerts = Array.from({ length: 50 }, (_, index) => ({ ...alert("22", "石岡市"), id: String(index) }))
     fireEvent.click(screen.getByRole("button", { name: "歩いているとき" }))
     expect(screen.getByText(/声かけ・不審者の情報は/)).toHaveTextContent("50件以上")

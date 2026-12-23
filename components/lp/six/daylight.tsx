@@ -11,6 +11,7 @@ import { useLpHome } from "./home"
 import { NightClothes } from "./night-clothes"
 import { Phrases, atCommas } from "./title"
 import { useInView } from "./use-in-view"
+import { useNear } from "./use-near"
 import { useReducedMotion } from "./use-reduced-motion"
 import s from "./scenes.module.css"
 
@@ -38,6 +39,7 @@ export function LpDaylight() {
   const box = useRef<HTMLDivElement>(null)
   const videos = useRef<Record<string, HTMLVideoElement | null>>({})
   const inView = useInView(box)
+  const near = useNear(box)
   const reduced = useReducedMotion()
   const words = LP_DAYLIGHT.scenes.find((item) => item.key === scene) ?? LP_DAYLIGHT.scenes[0]
 
@@ -77,7 +79,7 @@ export function LpDaylight() {
             key={key}
             ref={(element) => { videos.current[key] = element }}
             src={`/videos/lp/six/${key}.mp4`}
-            poster={`/images/lp/six/road-${key}.webp`}
+            poster={near ? `/images/lp/six/road-${key}.webp` : undefined}
             muted
             loop
             playsInline
