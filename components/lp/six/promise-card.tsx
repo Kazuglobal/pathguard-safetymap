@@ -6,10 +6,11 @@ import { Lupe } from "@/components/brand/lupe"
 import { trackEvent } from "@/lib/analytics"
 import { LP_CARD, LP_TONIGHT } from "@/lib/lp-experience"
 import { gradeOf } from "@/lib/lp-kid"
-import { hoursName, peakHours, townView } from "@/lib/lp-town"
+import { pairName, townView } from "@/lib/lp-town"
 import { CARD_HEIGHT, CARD_WIDTH, drawPromiseCard, type CardArt, type PromiseCard } from "./card-drawing"
 import { useLpHome } from "./home"
 import { Phrases } from "./title"
+import { useNear } from "./use-near"
 import s from "./card.module.css"
 
 const FILE_NAME = "uchi-no-yakusoku.png"
@@ -40,8 +41,12 @@ export function LpPromiseCard() {
   const [index, setIndex] = useState(0)
   const [art, setArt] = useState<CardArt>(NO_ART)
   const [notice, setNotice] = useState("")
-  const canvas = useRef<HTMLCanvasElement>(null)
+  /** 描いたカード。canvas のままではなく写真として出し、アプリの中のブラウザーでも長押しで保存できるようにする */
+  const [picture, setPicture] = useState<string | null>(null)
+  const canvas = useRef<HTMLCanvasElement | null>(null)
+  const section = useRef<HTMLElement>(null)
   const lupe = useRef<HTMLDivElement>(null)
+  const near = useNear(section)
 
   const kid = gradeOf(grade)
   const view = useMemo(() => townView(region, hours, "walk"), [region, hours])
@@ -49,15 +54,17 @@ export function LpPromiseCard() {
     title: LP_CARD.name,
     eyeLabel: `${kid.label}の目の高さ`,
     eyeCm: kid.eye,
-    peakLabel: `${view.place}で、歩いている人の事故が多い時間`,
-    peak: hoursName(peakHours(view.counts)),
+    peakLabel: `${view.claim.place}で、歩いている人の事故が多い時間`,
+    peak: pairName(view.claim.start),
+    source: LP_CARD.source,
     promises: LP_CARD.promises,
     question: LP_TONIGHT.questions[index],
     footer: LP_CARD.footer,
   }), [kid, view, index])
 
-  // 書体とルペと QR コードがそろったら、描き直す
+  // 書体とルペと QR コードをそろえる(近づくまで読まない)
   useEffect(() => {
+    if (!near) return
     let active = true
     const box = lupe.current
     const family = box ? getComputedStyle(box).getPropertyValue("--font-lp-mincho").trim() : ""
@@ -70,12 +77,17 @@ export function LpPromiseCard() {
       if (active) setArt({ lupe: lupeImage, qr, mincho: family || "serif" })
     })
     return () => { active = false }
-  }, [])
+  }, [near])
 
   useEffect(() => {
-    const context = canvas.current?.getContext("2d")
-    if (context) drawPromiseCard(context, card, art)
-  }, [card, art])
+    if (!near) return
+    const paper = canvas.current ?? Object.assign(document.createElement("canvas"), { width: CARD_WIDTH, height: CARD_HEIGHT })
+    canvas.current = paper
+    const context = paper.getContext("2d")
+    if (!context) return
+    drawPromiseCard(context, card, art)
+    setPicture(paper.toDataURL("image/png"))
+  }, [near, card, art])
 
   const toFile = useCallback(
     () =>
@@ -121,7 +133,7 @@ export function LpPromiseCard() {
   }
 
   return (
-    <section id="card" className={s.section}>
+    <section ref={section} id="card" className={s.section}>
       <div className={`lp-wrap ${s.row}`}>
         <div className={s.words}>
           <h2 className="lp-title"><Phrases parts={LP_CARD.title} breakAfter={0} /></h2>
@@ -139,13 +151,10 @@ export function LpPromiseCard() {
         </div>
         <div className={s.fridge}>
           <div className={s.paper}>
-            <canvas
-              ref={canvas}
-              width={CARD_WIDTH}
-              height={CARD_HEIGHT}
-              role="img"
-              aria-label={`${card.title}。${card.eyeLabel}は約${card.eyeCm}cm。${card.peakLabel}は${card.peak}。約束は、${card.promises.join("、")}。今夜の質問は${card.question}`}
-            />
+            {picture
+              // eslint-disable-next-line @next/next/no-img-element
+              ? <img src={picture} width={CARD_WIDTH} height={CARD_HEIGHT} alt={`${card.title}。${card.eyeLabel}は約${card.eyeCm}cm。${card.peakLabel}は${card.peak}。約束は、${card.promises.join("、")}。今夜の質問は${card.question}`} />
+              : <div className={s.blank} />}
             <i /><i />
           </div>
           <div ref={lupe} className={s.lupe} aria-hidden="true"><Lupe size="md" mood="cheer" decorative /></div>

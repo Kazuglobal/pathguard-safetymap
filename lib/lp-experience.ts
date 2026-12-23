@@ -1,6 +1,7 @@
 // 紹介HP(/lp)の体験「6歳の目で見る通学路」の文言。機能・登録・料金の文言は lib/lp-content.ts と lib/product-facts.ts のまま使う。
 // 見出しの配列は、折り返してよい所で区切る(狭い画面で言葉の途中で折れないようにする)
 
+import { BRAND } from "./brand"
 import type { EyeStep } from "./lp-eye-level"
 import { GRADES, type Grade, type Sight } from "./lp-kid"
 import { TOWN_YEARS } from "./lp-town"
@@ -60,8 +61,8 @@ export const LP_TOWN = {
   mapNational: "事故マップで、町を調べる",
   mapNote: "登録しなくても見られます",
   signup: "通学路を登録して、道ごとに見る(無料)",
-  news: "通学路ニュースで見る",
-  source: `警察庁の交通事故統計情報(${TOWN_YEARS.first}〜${TOWN_YEARS.last}年)を加工してPathGuardian作成。歩いている人・自転車がかかわった人身事故の件数で、大人も含みます(公開された年齢の区分は0〜24歳からなので、子どもだけの件数は分かりません)。日の出・日の入りは、都道府県庁のある市での今日の計算値です。`,
+  news: `${BRAND.news}で見る`,
+  source: `警察庁の交通事故統計情報(${TOWN_YEARS.first}〜${TOWN_YEARS.last}年)を加工してPathGuardian作成。歩いている人・自転車がかかわった人身事故の件数で、大人も含みます(公開された年齢の区分は0〜24歳からなので、子どもだけの件数は分かりません)。空の明るさと日の出・日の入りは、選んだ都道府県の県庁所在地(選ぶ前は東京)の、今日の計算値です。`,
 } as const
 
 /** 角度の出典: 横浜市「交通安全における子どもの特徴」(2026-12-22 に確認) */
@@ -98,7 +99,7 @@ export const LP_DAYLIGHT = {
     late: "時速60kmの車は、見つけてからでは止まれません。",
     inTime: "時速60kmの車でも、手前で止まれる距離です。",
     source: { label: "山梨県警察「反射材を利用しましょう」", href: "https://www.pref.yamanashi.jp/police/pk_kikaku/hanshazai.html" },
-    note: "車のライトが下向きのときの目安。止まるまでの距離は、乾いた道を時速60kmで走る車の場合です。",
+    note: "夜間、車のライトが下向きのときの目安。止まるまでの距離は、乾いた道を時速60kmで走る車の場合です。",
   },
 } as const
 
@@ -125,7 +126,7 @@ export const LP_LENS = {
   note: "この景色と記録は体験用の見本です。アプリでは実際のデータを表示します。",
 } as const
 
-/** 登録なしで使える本物の画面(/lp の中で iframe で動かす)。src は「うちの町」を選ぶと変わるものがある(components/lp/six/try-app.tsx) */
+/** 登録なしで使える本物の画面(/lp の中で iframe で動かす)。行き先は components/lp/six/try-app.tsx が決める */
 export const LP_TRY = {
   title: ["登録する前に、", "さわってみる。"],
   body: "このスマホの中は、絵ではなく本物のアプリです。登録しなくても、このまま動かせます。",
@@ -135,7 +136,6 @@ export const LP_TRY = {
       label: "ルペとぼうけん",
       lead: "見えない角の向こうを、予想する。",
       body: "9つの通学路の場面で、次に起きそうなことを考えるゲームです。お子さんといっしょに、1つ目の角からどうぞ。",
-      src: "/safety-quest/adventure",
       alt: "通学路の角を親子で予想するゲーム「ルペとぼうけん」の、実際の最初の画面",
     },
     {
@@ -143,7 +143,6 @@ export const LP_TRY = {
       label: "事故マップ",
       lead: "事故の多い場所を、町ごとに。",
       body: "警察庁のデータから、歩いている人や自転車の事故が多い交差点と道路を調べられます。「うちの町」で選んだ町で開きます(選んでいないときは東京都千代田区)。",
-      src: "/accidents",
       alt: "東京都千代田区で、歩行者の事故が多い場所を番号つきの丸で示した、実際の事故マップの画面",
     },
     {
@@ -151,7 +150,6 @@ export const LP_TRY = {
       label: "安全ニュース",
       lead: "今日、家族で何を話すか。",
       body: "全国の通学路の事故・防犯・制度のニュースを、家で話すひとことを添えて読めます。",
-      src: "/school-route-news",
       alt: "通学路の安全ニュースの、実際の画面",
     },
   ],
@@ -237,10 +235,11 @@ export const LP_CARD = {
   title: ["今日の体験を、", "1枚にのこす。"],
   body: "選んだ学年と町に合わせて、約束カードを作りました。冷蔵庫に貼っても、家族に送っても。",
   promises: ["角で、止まる", "顔だけ出して、のぞく", "右、左、もう一度右"],
+  source: `警察庁の事故データ(${TOWN_YEARS.first}〜${TOWN_YEARS.last}年・大人も含む)を加工`,
   footer: "6歳の目で、通学路を見る",
   share: "家族に送る",
   save: "画像を保存",
-  saved: "画像を保存しました。",
+  saved: "画像を保存しました。見つからないときは、カードを長押しして保存してください。",
   failed: "うまくいきませんでした。もう一度お試しください。",
   message: "うちの約束カードを作りました。",
 } as const

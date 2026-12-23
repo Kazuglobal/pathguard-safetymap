@@ -79,7 +79,8 @@ export function LpKidEyes() {
     touched.current = true
     setShown(key)
     if (key === "adult") return
-    trackEvent("lp_kid_grade", { grade: key })
+    // 子どもの学年は、端末の外へ送らない
+    trackEvent("lp_kid_grade")
     chooseGrade(key)
   }
 

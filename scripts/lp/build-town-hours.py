@@ -35,6 +35,8 @@ HAMAMATSU = '22130'
 HAMAMATSU_WARDS = {f'22{ward}' for ward in range(131, 141)}
 # 沖縄県の 995・996 は、警察庁のコード表に説明がない。県の件数にだけ入れる
 UNDEFINED = {'47995', '47996'}
+# 北方領土の6村は、警察庁の記録の対象になっていないので、0件とも書かずに一覧から外す
+WITHOUT_RECORDS = {f'01{village}' for village in range(695, 701)}
 
 
 def municipality_of(code: str) -> str | None:
@@ -72,6 +74,22 @@ def count_year(job: tuple[int, str]) -> dict:
             for kind in kinds:
                 counts.setdefault((prefecture, town, kind), [0] * 24)[int(hour)] += 1
     return {'rows': rows, 'inPeriod': in_period, 'counts': counts}
+
+
+def towns_of(prefecture: str, names: dict[str, list[str]]) -> list[str]:
+    """いまの市区町村の番号。政令指定都市は区で、浜松市だけは市で数える"""
+    own = {code: name for code, (_, name) in names.items() if code.startswith(prefecture)}
+    result: dict[str, str] = {}
+    for code in sorted(own):
+        name = own[code]
+        has_wards = any(other_name.startswith(name) and other_name.endswith('区') for other_name in own.values() if other_name != name)
+        if code in HAMAMATSU_WARDS or code in WITHOUT_RECORDS or (has_wards and code != HAMAMATSU):
+            continue
+        # 一覧には、市になる前の古い番号が同じ名前で残っていることがある(富谷市)。新しい番号(小さい方)を使う
+        if name in result.values():
+            continue
+        result[code] = name
+    return list(result)
 
 
 def add(target: list[int], values: list[int]) -> None:
@@ -115,14 +133,19 @@ def main() -> None:
     for code in sorted(prefectures):
         entry = prefectures[code]
         name = next(value[0] for key, value in names.items() if key.startswith(code))
-        towns = [[town, names[town][1], entry['towns'][town]['walk'], entry['towns'][town]['bike']] for town in sorted(entry['towns'])]
+        # 7年間に一度も記録のない町も、0件として入れる(一覧にないと、住んでいる人がさがせない)
+        current = towns_of(code, names)
+        if missing := set(entry['towns']) - set(current):
+            raise ValueError(f'{name}: いまの市区町村にない番号です: {sorted(missing)}')
+        nothing = {'walk': [0] * 24, 'bike': [0] * 24}
+        towns = [[town, names[town][1], *(entry['towns'].get(town, nothing)[kind] for kind in ('walk', 'bike'))] for town in current]
         listed.append([code, name])
         write(target / f'{code}.json', {'name': name, 'walk': entry['walk'], 'bike': entry['bike'], 'towns': towns})
     write(ROOT / 'lib/data/lp-town-hours.json', {
         'firstYear': FIRST_YEAR, 'lastYear': LAST_YEAR, 'walk': national['walk'], 'bike': national['bike'], 'prefectures': listed,
     })
     sizes = [path.stat().st_size for path in target.glob('*.json')]
-    print(json.dumps({**actual, 'prefectures': len(listed), 'towns': sum(len(entry['towns']) for entry in prefectures.values()),
+    print(json.dumps({**actual, 'prefectures': len(listed), 'towns': sum(len(towns_of(code, names)) for code in prefectures),
                       'bytes': sum(sizes), 'largest': max(sizes)}, ensure_ascii=False))
 
 

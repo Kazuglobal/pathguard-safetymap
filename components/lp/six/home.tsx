@@ -12,12 +12,11 @@ export type HoursStatus = "idle" | "loading" | "ready" | "error"
 export interface LpHome {
   /** うちの子の学年。選ぶまでは1年生を見せる */
   grade: GradeKey
-  gradeChosen: boolean
   chooseGrade: (grade: GradeKey) => void
   /** うちの町 */
   region: LpTownSelection
   chooseRegion: (region: LpTownSelection) => void
-  /** 選んだ都道府県の件数。別の県を選んで読んでいる間は、前の県のものが残る */
+  /** 選んだ都道府県の件数。別の県を選んで読んでいる間は前の県のものが残り、読めなければ null */
   hours: PrefectureHours | null
   hoursStatus: HoursStatus
   retryHours: () => void
@@ -26,7 +25,6 @@ export interface LpHome {
 const NOTHING = () => undefined
 const LpHomeContext = createContext<LpHome>({
   grade: DEFAULT_GRADE,
-  gradeChosen: false,
   chooseGrade: NOTHING,
   region: EMPTY_LP_TOWN,
   chooseRegion: NOTHING,
@@ -76,7 +74,10 @@ export function LpHomeProvider({ children }: { children: ReactNode }) {
         setHoursStatus("ready")
       })
       .catch(() => {
-        if (!abort.signal.aborted) setHoursStatus("error")
+        if (abort.signal.aborted) return
+        // 前に選んだ県の件数を、いま選んでいる県のもののように残さない(全国に戻る)
+        setHours(null)
+        setHoursStatus("error")
       })
     return () => abort.abort()
   }, [prefecture, attempt])
@@ -96,7 +97,7 @@ export function LpHomeProvider({ children }: { children: ReactNode }) {
   const retryHours = useCallback(() => setAttempt((count) => count + 1), [])
 
   const value = useMemo<LpHome>(
-    () => ({ grade: grade ?? DEFAULT_GRADE, gradeChosen: grade !== null, chooseGrade, region, chooseRegion, hours, hoursStatus, retryHours }),
+    () => ({ grade: grade ?? DEFAULT_GRADE, chooseGrade, region, chooseRegion, hours, hoursStatus, retryHours }),
     [grade, chooseGrade, region, chooseRegion, hours, hoursStatus, retryHours],
   )
   return <LpHomeContext.Provider value={value}>{children}</LpHomeContext.Provider>

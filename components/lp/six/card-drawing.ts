@@ -10,6 +10,8 @@ export interface PromiseCard {
   /** 例: 町田市で、歩いている人の事故がいちばん多い時間 */
   peakLabel: string
   peak: string
+  /** 数字の出典・期間・大人も含むこと。画像だけが残っても分かるように、カードの中に書く */
+  source: string
   promises: readonly string[]
   question: string
   title: string
@@ -82,12 +84,13 @@ export function drawPromiseCard(context: CanvasRenderingContext2D, card: Promise
   context.font = `700 34px ${SANS}`
   const [peakLabel] = wrapText(card.peakLabel, (value) => context.measureText(value).width <= RIGHT - LEFT)
   text(peakLabel, LEFT, 500, `700 34px ${SANS}`, SOFT)
-  text(card.peak, LEFT, 590, `800 82px ${SANS}`, RED)
-  line(630)
+  text(card.peak, LEFT, 586, `800 82px ${SANS}`, RED)
+  text(card.source, LEFT, 636, `500 26px ${SANS}`, SOFT)
+  line(664)
 
   // 角の約束
   card.promises.forEach((promise, index) => {
-    const y = 734 + index * 112
+    const y = 758 + index * 106
     context.fillStyle = RED
     context.beginPath()
     context.arc(LEFT + 36, y - 20, 36, 0, Math.PI * 2)

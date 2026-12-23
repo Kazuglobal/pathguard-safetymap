@@ -27,7 +27,7 @@
 .pillar button::before { content: ""; position: absolute; left: 0; bottom: 8px; width: 100%; height: 2px; background: linear-gradient(90deg, #3a220d 62%, transparent); transform-origin: 0 50%; rotate: -0.8deg; }
 .pillar button:nth-child(even)::before { width: 84%; rotate: 0.7deg; }
 .pillar button small { font-size: 15px; font-weight: 700; }
-.pillar button i { margin-left: 1px; font-size: 11px; font-style: normal; }
+.pillar button i { margin-left: 1px; font-size: 12px; font-style: normal; }
 .pillar button[aria-pressed="true"] { z-index: 1; margin-inline: -12px; border-radius: 12px; background: var(--lp-red); color: #fff; box-shadow: 0 8px 22px rgb(60 10 10 / 0.36); }
 .pillar button[aria-pressed="true"]::before { left: -34px; bottom: 20px; width: 34px; height: 3px; background: #fff; rotate: none; }
 

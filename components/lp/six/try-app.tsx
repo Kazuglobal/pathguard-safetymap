@@ -5,8 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { ExternalLink, Play, X } from "lucide-react"
 import { trackEvent } from "@/lib/analytics"
 import { LP_TRY, type TryAppKey } from "@/lib/lp-experience"
-import { accidentMapUrl } from "@/lib/lp-town"
-import { buildRegionNewsUrl } from "@/lib/user-region"
+import { TOWN_PREFECTURES, accidentMapUrl } from "@/lib/lp-town"
+import { buildRegionNewsUrl, type LpTownSelection } from "@/lib/user-region"
 import { ChoiceTabs } from "./choice-tabs"
 import { useLpHome } from "./home"
 import { Phrases, atCommas } from "./title"
@@ -17,67 +17,99 @@ const IMAGES = "/images/lp/six"
 const INLINE_QUERY = "(min-width: 821px)"
 const PHONE_WIDTH = 390
 /** 町を選んでいない人には、東京駅のある千代田区を見せる */
-const SAMPLE_TOWN = { prefecture: "13", town: "13101" } as const
+const SAMPLE_TOWN: LpTownSelection = { prefecture: "13", town: "13101" }
+/** 登録やログインの画面。枠の中では Google や LINE のログインが CSP に止められるので、ページごと移す */
+const ACCOUNT_PAGES = /^\/(login|register|forgot-password|reset-password|auth)(\/|\?|$)/
+const WATCH_MS = 400
+
+const urlOf = (key: TryAppKey, region: LpTownSelection): string => {
+  const place = region.prefecture ? region : SAMPLE_TOWN
+  if (key === "accidents") return `${accidentMapUrl(place.prefecture, place.town, "walk")}&view=map`
+  if (key === "news") return buildRegionNewsUrl(TOWN_PREFECTURES.find(({ code }) => code === region.prefecture)?.name)
+  return "/safety-quest/adventure"
+}
+
+/** 枠の中でいま開いている場所。ほかのサイトへ移っていて読めないときは null */
+const placeOf = (frame: HTMLIFrameElement | null): string | null => {
+  try {
+    const location = frame?.contentWindow?.location
+    return location ? location.pathname + location.search : null
+  } catch {
+    return null
+  }
+}
 
 /** 登録なしで使える本物の画面を、紹介ページの中でそのまま動かす。押すまでは読み込まない */
 export function LpTryApp() {
-  const { region, hours } = useLpHome()
+  const { region } = useLpHome()
   const [key, setKey] = useState<TryAppKey>(LP_TRY.apps[0].key)
-  const [open, setOpen] = useState<"inline" | "full" | null>(null)
+  /** 動かしている画面。始めたときの行き先のまま動かす(途中で町の読み込みが終わっても、開き直さない) */
+  const [running, setRunning] = useState<{ by: "inline" | "full"; src: string } | null>(null)
   const [loaded, setLoaded] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const phone = useRef<HTMLDivElement>(null)
+  const frame = useRef<HTMLIFrameElement>(null)
   const play = useRef<HTMLButtonElement>(null)
+  const stopButton = useRef<HTMLButtonElement>(null)
   const app = LP_TRY.apps.find((item) => item.key === key) ?? LP_TRY.apps[0]
+  const src = urlOf(app.key, region)
 
-  const place = region.prefecture ? region : SAMPLE_TOWN
-  const src = {
-    adventure: app.src,
-    accidents: `${accidentMapUrl(place.prefecture, place.town, "walk")}&view=map`,
-    news: buildRegionNewsUrl(hours?.name),
-  }[app.key]
-
-  const close = useCallback(() => { setOpen(null); setLoaded(false) }, [])
+  const close = useCallback(() => { setRunning(null); setLoaded(false) }, [])
   const choose = (next: string) => {
     trackEvent("lp_try_choose", { app: next })
     close()
     setKey(next as TryAppKey)
+  }
+  const start = () => {
+    trackEvent("lp_try_start", { app: app.key })
+    setLoaded(false)
+    setRunning({ by: window.matchMedia?.(INLINE_QUERY).matches ? "inline" : "full", src })
   }
   /** 「止める」ボタンは消えるので、フォーカスを「ここで動かす」へ戻す */
   const stop = () => {
     close()
     requestAnimationFrame(() => play.current?.focus({ preventScroll: true }))
   }
-  const start = () => {
-    trackEvent("lp_try_start", { app: app.key })
-    setLoaded(false)
-    setOpen(window.matchMedia?.(INLINE_QUERY).matches ? "inline" : "full")
-  }
 
-  // 中の画面は幅 390px のスマホとして動かし、枠の大きさに合わせて縮める
+  // 枠の中で動かす: 中の画面は幅 390px のスマホとして動かし、枠の大きさに合わせて縮める
   useEffect(() => {
     const element = phone.current
-    if (open !== "inline" || !element) return
+    if (running?.by !== "inline" || !element) return
+    // 押したボタンは消えるので、キーボードの人が迷わないように「止める」へ移す
+    stopButton.current?.focus({ preventScroll: true })
     const fit = () => element.style.setProperty("--scale", String(element.clientWidth / PHONE_WIDTH))
     fit()
     if (typeof ResizeObserver === "undefined") return
     const observer = new ResizeObserver(fit)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [open])
+  }, [running])
 
-  // 画面いっぱいで動かしている間は、うしろの紹介ページを動かさない
+  // 画面いっぱいで動かす: その間は、うしろの紹介ページを動かさない
   useEffect(() => {
-    if (open !== "full") return
+    if (running?.by !== "full") return
     const element = dialog.current
-    if (!element?.showModal) { window.location.assign(src); return }
+    if (!element?.showModal) { window.location.assign(running.src); return }
     element.showModal()
     const { overflow } = document.documentElement.style
     document.documentElement.style.overflow = "hidden"
     return () => { document.documentElement.style.overflow = overflow; if (element.open) element.close() }
-  }, [open, src])
+  }, [running])
 
-  const frame = <iframe key={src} src={src} title={`PathGuardian ${app.label}`} data-loaded={loaded} onLoad={() => setLoaded(true)} />
+  // 中の画面がログインへ進んだら、ページごとその画面へ移す(中の移動は読み込みの合図が出ないことがあるので、場所を見ておく)
+  useEffect(() => {
+    if (!running) return
+    const timer = setInterval(() => {
+      const place = placeOf(frame.current)
+      if (!place || !ACCOUNT_PAGES.test(place)) return
+      clearInterval(timer)
+      window.location.assign(place)
+    }, WATCH_MS)
+    return () => clearInterval(timer)
+  }, [running])
+
+  const screen = running && <iframe ref={frame} src={running.src} title={`PathGuardian ${app.label}`} data-loaded={loaded} onLoad={() => setLoaded(true)} />
+  const waiting = running && !loaded && <p className={s.wait} role="status">{LP_TRY.loading}</p>
 
   return (
     <div id="try" className={s.try}>
@@ -101,28 +133,25 @@ export function LpTryApp() {
 
       <div ref={phone} className={s.phone}>
         <Image key={app.key} src={`${IMAGES}/try-${app.key}.webp`} width={780} height={1688} alt={app.alt} loading="lazy" />
-        {open === "inline" && frame}
-        {open === "inline" && !loaded && <p className={s.wait} role="status">{LP_TRY.loading}</p>}
-        {open !== "inline" && (
+        {running?.by === "inline" ? (
+          <>{screen}{waiting}</>
+        ) : (
           <button ref={play} type="button" className={s.play} onClick={start}>
             <span><Play aria-hidden="true" fill="currentColor" /></span>
             {LP_TRY.play}
           </button>
         )}
       </div>
-      {open === "inline" && <button type="button" className={s.stop} onClick={stop}><X aria-hidden="true" />{LP_TRY.stop}</button>}
+      {running?.by === "inline" && <button ref={stopButton} type="button" className={s.stop} onClick={stop}><X aria-hidden="true" />{LP_TRY.stop}</button>}
 
       <dialog ref={dialog} className={s.full} aria-label={app.label} onClose={close} onCancel={close}>
-        {open === "full" && (
+        {running?.by === "full" && (
           <>
             <div className={s.bar}>
               <b>{app.label}</b>
               <button type="button" onClick={close}><X aria-hidden="true" />{LP_TRY.back}</button>
             </div>
-            <div className={s.view}>
-              {frame}
-              {!loaded && <p className={s.wait} role="status">{LP_TRY.loading}</p>}
-            </div>
+            <div className={s.view}>{screen}{waiting}</div>
           </>
         )}
       </dialog>

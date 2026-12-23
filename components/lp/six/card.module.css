@@ -15,7 +15,8 @@
 .fridge { position: relative; justify-self: center; width: min(430px, 100%); }
 .paper { position: relative; rotate: 2.2deg; transition: rotate 0.8s var(--lp-ease); filter: drop-shadow(0 26px 34px rgb(20 40 34 / 0.28)); }
 .paper:hover { rotate: 0.6deg; }
-.paper canvas { display: block; width: 100%; height: auto; border-radius: 10px; }
+.paper img, .blank { display: block; width: 100%; height: auto; border-radius: 10px; }
+.blank { aspect-ratio: 3 / 4; background: linear-gradient(var(--lp-hedge) 15.1%, #fffdf7 0); }
 .paper i { position: absolute; top: -21px; left: 9%; width: 38px; height: 38px; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #ffe78f, #ffc928 58%, #e0a50f); box-shadow: 0 7px 10px rgb(20 30 26 / 0.34); }
 .paper i + i { left: 63%; background: radial-gradient(circle at 36% 30%, #ff9a9f, #cf2129 58%, #9b141b); }
 /* カードの中のルペは、この SVG を写して描く。画面には出さない */

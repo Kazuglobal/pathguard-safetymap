@@ -8,14 +8,17 @@ import {
   NATIONAL_HOURS,
   TOWN_PREFECTURES,
   TOWN_YEARS,
+  MIN_CLAIM_COUNT,
   accidentMapUrl,
+  busiestPair,
   capitalOf,
   childHoursPercent,
+  countText,
   fetchPrefectureHours,
+  higherHour,
   hourName,
-  hoursName,
+  pairName,
   parsePrefectureHours,
-  peakHours,
   sum,
   townView,
   type PrefectureHours,
@@ -62,6 +65,17 @@ describe("うちの町の件数(警察庁の本票から数えたもの)", () =>
     expect(shizuoka.map((town) => town.code)).toEqual(["22130"])
   })
 
+  it("いまの市区町村がすべて選べる。7年間に記録のない町も0件として入り、記録の対象でない北方領土の村は入らない", () => {
+    const names = municipalities as Record<string, string[]>
+    const listed = new Set(all.flatMap((prefecture) => prefecture.towns.map((town) => town.code)))
+    expect(listed.size).toBe(1890)
+    const missing = Object.keys(names).filter((code) => !listed.has(code))
+    const wardCities = missing.filter((code) => Object.values(names).some(([, name]) => name !== names[code][1] && name.startsWith(names[code][1]) && name.endsWith("区")))
+    expect(missing.filter((code) => !wardCities.includes(code)).sort()).toEqual(["01695", "01696", "01697", "01698", "01699", "01700", "04423", "22138", "22139", "22140"])
+    const utashinai = townOf(all[0], "歌志内市")
+    expect([sum(utashinai.walk), sum(utashinai.bike)]).toEqual([0, 0])
+  })
+
   it("水戸市と町田市の件数が、別に数えた値と同じ", () => {
     expect(sum(townOf(load("08"), "水戸市").walk)).toBe(597)
     expect(sum(townOf(load("13"), "町田市").walk)).toBe(1181)
@@ -73,13 +87,18 @@ describe("時刻の言い方", () => {
     expect([0, 4, 7, 12, 13, 15, 17, 20].map(hourName)).toEqual(["深夜0時台", "明け方4時台", "朝7時台", "昼12時台", "昼1時台", "午後3時台", "夕方5時台", "夜8時台"])
   })
 
-  it("差がほとんどない時間は、いちばん多い時間としてまとめる", () => {
-    expect(hoursName(peakHours(NATIONAL_HOURS.walk))).toBe("夕方5〜6時台")
-    expect(hoursName(peakHours(counts({ 7: 10, 17: 10 })))).toBe("朝7時台と夕方5時台")
-    expect(hoursName(peakHours(counts({ 7: 9, 17: 10 })))).toBe("夕方5時台")
-    expect(hoursName(peakHours(counts({ 10: 5, 11: 5 })))).toBe("朝10時台と昼11時台")
-    expect(hoursName(peakHours(counts({ 1: 5, 7: 5, 12: 5, 17: 5 })))).toBe("深夜1時台と朝7時台と昼12時台など")
-    expect(peakHours(counts({}))).toEqual([])
+  it("いちばん多いのは、続いた2時間で言う(同点の時刻を並べない)", () => {
+    expect(pairName(busiestPair(NATIONAL_HOURS.walk))).toBe("夕方5〜6時台")
+    expect(pairName(busiestPair(NATIONAL_HOURS.bike))).toBe("朝7〜8時台")
+    expect([9, 10, 12, 13, 15, 18, 22].map(pairName)).toEqual(["朝9〜10時台", "朝10〜昼11時台", "昼12〜1時台", "昼1〜午後2時台", "午後3〜夕方4時台", "夕方6〜夜7時台", "夜10〜11時台"])
+    // 同じ件数のときは、山の高い時刻がある方
+    expect(busiestPair(counts({ 7: 10, 8: 10, 17: 15, 18: 5 }))).toBe(17)
+    expect(busiestPair(counts({}))).toBe(0)
+    expect([higherHour(NATIONAL_HOURS.walk, 17), higherHour(counts({ 7: 3, 8: 2 }), 7)]).toEqual([18, 7])
+  })
+
+  it("件数は、見る人の言語によらず同じ区切りで書く", () => {
+    expect([countText(26186), countText(0)]).toEqual(["26,186件", "0件"])
   })
 
   it("子どもが外を歩くことの多い時間の割合を出す", () => {
@@ -89,24 +108,44 @@ describe("時刻の言い方", () => {
   })
 })
 
-describe("見せる範囲", () => {
+describe("見せる範囲と、言ってよいこと", () => {
   const tokyo = load("13")
+  const viewOf = (prefecture: PrefectureHours, name: string, traveler: "walk" | "bike" = "walk") =>
+    townView({ prefecture: prefecture.code, town: townOf(prefecture, name).code }, prefecture, traveler)
 
   it("町を選ぶとその町を、選ばなければ都道府県・全国を見せる", () => {
     expect(townView({ prefecture: "", town: "" }, null, "walk").place).toBe("全国")
     expect(townView({ prefecture: "13", town: "" }, null, "walk").place).toBe("全国")
-    expect(townView({ prefecture: "13", town: "" }, tokyo, "walk").place).toBe("東京都")
-    const machida = townView({ prefecture: "13", town: "13209" }, tokyo, "bike")
-    expect([machida.place, sum(machida.counts), machida.small]).toEqual(["町田市", sum(townOf(tokyo, "町田市").bike), null])
+    expect(townView({ prefecture: "13", town: "" }, tokyo, "walk").claim.place).toBe("東京都")
+    const machida = viewOf(tokyo, "町田市", "bike")
+    expect([machida.place, machida.claim.place, sum(machida.counts), machida.few]).toEqual(["町田市", "町田市", sum(townOf(tokyo, "町田市").bike), null])
   })
 
-  it("件数が少ない町では、都道府県ぜんたいの時間を見せて、そう伝える", () => {
+  it("200件に満たない町では、グラフは町のもの、「いちばん多い」は都道府県で言う", () => {
+    const wakkanai = viewOf(load("01"), "稚内市")
+    expect(sum(wakkanai.counts)).toBe(36)
+    expect([wakkanai.place, wakkanai.claim.place, wakkanai.few]).toEqual(["稚内市", "北海道", { name: "稚内市", total: 36, onChart: true }])
+    expect(wakkanai.claim.start).toBe(busiestPair(load("01").walk))
+  })
+
+  it("30件に満たない町では、グラフも都道府県ぜんたいにする", () => {
     const aomori = load("02")
-    const takko = townOf(aomori, "田子町")
-    expect(sum(takko.walk)).toBeLessThan(30)
-    const view = townView({ prefecture: "02", town: takko.code }, aomori, "walk")
-    expect([view.place, view.small]).toEqual(["青森県", { name: "田子町", total: sum(takko.walk) }])
-    expect(view.table.walk).toEqual(aomori.walk)
+    const takko = viewOf(aomori, "田子町")
+    expect([takko.place, takko.claim.place, takko.few?.onChart]).toEqual(["青森県", "青森県", false])
+    expect(takko.table.walk).toEqual(aomori.walk)
+    expect(viewOf(load("01"), "歌志内市").few).toEqual({ name: "歌志内市", total: 0, onChart: false })
+  })
+
+  it("どの町を選んでも、断定するのは件数が200件以上ある範囲だけ", () => {
+    for (const { code } of TOWN_PREFECTURES) {
+      const prefecture = load(code)
+      for (const town of prefecture.towns) {
+        for (const traveler of ["walk", "bike"] as const) {
+          const { claim } = townView({ prefecture: code, town: town.code }, prefecture, traveler)
+          expect(sum(claim.counts), `${town.name} ${traveler}`).toBeGreaterThanOrEqual(MIN_CLAIM_COUNT)
+        }
+      }
+    }
   })
 
   it("別の県を読んでいる間は、前の県の町を混ぜない", () => {

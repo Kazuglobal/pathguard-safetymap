@@ -13,12 +13,15 @@ import {
   TOWN_PREFECTURES,
   TOWN_YEARS,
   accidentMapUrl,
+  busiestPair,
   capitalOf,
   childHourAt,
   childHoursPercent,
+  countText,
+  higherHour,
   hourName,
-  hoursName,
-  peakHours,
+  pairName,
+  sum,
   townView,
   type Traveler,
 } from "@/lib/lp-town"
@@ -42,8 +45,8 @@ const SWEEP_FROM = 5 * 60
 const SWEEP_MS = 2600
 const MOVE_MS = 900
 const ALERT_HOURS = 24 * 30
-/** 地域アラートの API が一度に返す上限 */
-const ALERT_LIMIT = 50
+/** 町を選んでいないときに、空の明るさと日の出・日の入りを出す場所 */
+const DEFAULT_SKY = "東京"
 
 const centerOf = (hour: number) => hour * 60 + 30
 const keep = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
@@ -66,7 +69,7 @@ function skyStyle(minutes: number, elevation: number): React.CSSProperties {
 export function LpTown() {
   const { region, chooseRegion, hours, hoursStatus, retryHours } = useLpHome()
   const [traveler, setTraveler] = useState<Traveler>("walk")
-  const [minutes, setMinutes] = useState(() => centerOf(peakHours(NATIONAL_HOURS.walk)[0]))
+  const [minutes, setMinutes] = useState(() => centerOf(higherHour(NATIONAL_HOURS.walk, busiestPair(NATIONAL_HOURS.walk))))
   const [today, setToday] = useState<Date | null>(null)
   const [touched, setTouched] = useState(false)
   const stage = useRef<HTMLDivElement>(null)
@@ -78,7 +81,6 @@ export function LpTown() {
   const reduced = useReducedMotion()
 
   const view = useMemo(() => townView(region, hours, traveler), [region, hours, traveler])
-  const peak = useMemo(() => peakHours(view.counts), [view])
   const most = Math.max(1, ...view.counts)
   const hour = Math.min(23, Math.floor(minutes / 60))
   const point = capitalOf(region.prefecture)
@@ -86,10 +88,11 @@ export function LpTown() {
   const elevation = sunElevation(today ?? BEFORE_MOUNT, minutes, point)
   const band = childHourAt(hour)
   const prefectureName = TOWN_PREFECTURES.find(({ code }) => code === region.prefecture)?.name
+  const skyPlace = prefectureName ?? DEFAULT_SKY
 
   // 一度近づいたら、グラフが画面から外れても情報を出したままにする(文はグラフの下にある)
   const { alerts } = useLocalSafetyAlerts({ prefecture: prefectureName, limitHours: ALERT_HOURS, enabled: prefectureName !== undefined && near })
-  const newest = alerts.find((alert) => alert.city && !Number.isNaN(Date.parse(alert.occurred_at)))
+  const newest = alerts.find((alert) => alert.category !== "other" && !Number.isNaN(Date.parse(alert.occurred_at)))
 
   useEffect(() => setToday(new Date()), [])
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
@@ -107,7 +110,7 @@ export function LpTown() {
   }, [reduced])
 
   // はじめて画面に入ったとき、朝から1日を進めて、いちばん多い時間で止める
-  const peakAt = centerOf(peak[0] ?? 17)
+  const peakAt = centerOf(higherHour(view.claim.counts, view.claim.start))
   useEffect(() => {
     if (!inView || swept.current) return
     swept.current = true
@@ -133,11 +136,12 @@ export function LpTown() {
   const dragging = useDrag(drag)
 
   const choosePrefecture = (prefecture: string) => {
-    if (prefecture) trackEvent("lp_town_prefecture", { prefecture })
+    // どこを選んだかは送らない(学年と組み合わせると、家庭の手がかりになる)
+    if (prefecture) trackEvent("lp_town_prefecture")
     chooseRegion({ prefecture, town: "" })
   }
   const chooseTown = (town: string) => {
-    if (town) trackEvent("lp_town_choose", { town })
+    if (town) trackEvent("lp_town_choose")
     chooseRegion({ ...region, town })
   }
 
@@ -197,12 +201,12 @@ export function LpTown() {
             step={1}
             value={hour}
             aria-label="時刻を選ぶ"
-            aria-valuetext={`${hourName(hour)}、${view.counts[hour].toLocaleString()}件`}
+            aria-valuetext={`${hourName(hour)}、${countText(view.counts[hour])}`}
             onChange={(event) => { cancelAnimationFrame(frame.current); swept.current = true; setTouched(true); setMinutes(centerOf(Number(event.target.value))) }}
           />
           <p className={s.readout} aria-hidden="true" style={{ "--bar": view.counts[hour] / most, "--at": ((hour + 0.5) / 24) * 100 } as React.CSSProperties}>
             <span>{hourName(hour)}</span>
-            <b>{view.counts[hour].toLocaleString()}<small>件</small></b>
+            <b>{countText(view.counts[hour]).slice(0, -1)}<small>件</small></b>
           </p>
         </div>
         <p className={s.hint} data-hidden={touched} aria-hidden="true"><MoveHorizontal />{LP_TOWN.hint}</p>
@@ -223,6 +227,7 @@ export function LpTown() {
           </div>
           <div className={s.sunTimes}>
             {sun && <>
+              <em>{skyPlace}</em>
               <span style={{ left: `${(sun.sunrise / DAY_MINUTES) * 100}%` }}><Sunrise />{clockText(sun.sunrise)}</span>
               <span style={{ left: `${(sun.sunset / DAY_MINUTES) * 100}%` }}><Sunset />{clockText(sun.sunset)}</span>
             </>}
@@ -232,20 +237,27 @@ export function LpTown() {
         <div className={`lp-wrap ${s.answer}`}>
           <div>
             <p className={s.lead} aria-live="polite">
-              {view.place}で、{travelerName.subject}がいちばん多いのは、<strong>{hoursName(peak)}</strong>。
+              {view.claim.place}で、{travelerName.subject}がいちばん多いのは、<strong>{pairName(view.claim.start)}</strong>。
             </p>
-            {view.small && <p>{view.small.name}は{TOWN_YEARS.count}年で{view.small.total}件と少ないので、{view.place}ぜんたいの時間を出しています。</p>}
-            <p>登校・下校・学童の帰りの時間に、全体の{childHoursPercent(view.counts)}%が起きています。</p>
+            {view.few && (
+              <p>
+                {view.few.total === 0
+                  ? `${view.few.name}では、${TOWN_YEARS.count}年間の記録が0件でした。グラフは${view.place}ぜんたいです。`
+                  : view.few.onChart
+                    ? `グラフは${view.few.name}の${TOWN_YEARS.count}年間の${countText(view.few.total)}です。件数が少なく、多い時間をはっきり言えないので、${view.claim.place}ぜんたいで見ています。`
+                    : `${view.few.name}は${TOWN_YEARS.count}年間で${countText(view.few.total)}と少ないので、グラフも${view.place}ぜんたいです。`}
+              </p>
+            )}
+            <p>{view.claim.place}の{TOWN_YEARS.count}年間の{countText(sum(view.claim.counts))}のうち、{childHoursPercent(view.claim.counts)}%が、登校・下校・学童の帰りの時間に起きています。</p>
             <p className={s.hour}>
               <b>{hourName(hour)}</b>
               {band?.note}
-              {sun && centerOf(hour) < sun.sunrise && `今日の日の出は${clockText(sun.sunrise)}。まだ日が出ていません。`}
-              {sun && centerOf(hour) > sun.sunset && `今日の日の入りは${clockText(sun.sunset)}。もう日が沈んでいます。`}
+              {sun && centerOf(hour) < sun.sunrise && `今日の${skyPlace}の日の出は${clockText(sun.sunrise)}。まだ日が出ていません。`}
+              {sun && centerOf(hour) > sun.sunset && `今日の${skyPlace}の日の入りは${clockText(sun.sunset)}。もう日が沈んでいます。`}
             </p>
             {newest && prefectureName && (
               <p className={s.alerts}>
-                この30日に{prefectureName}で集まった声かけ・不審者の情報は、{alerts.length}件{alerts.length >= ALERT_LIMIT && "以上"}。
-                いちばん新しいのは{new Date(newest.occurred_at).toLocaleDateString("ja-JP", { month: "long", day: "numeric", timeZone: "Asia/Tokyo" })}、{newest.city}です。
+                AIが公表情報から集めている声かけ・不審者の情報。{prefectureName}のいちばん新しい記録は、{new Date(newest.occurred_at).toLocaleDateString("ja-JP", { month: "long", day: "numeric", timeZone: "Asia/Tokyo" })}{newest.city && `・${newest.city}`}です。
                 <Link href={buildRegionNewsUrl(prefectureName)} prefetch={false}>{LP_TOWN.news}</Link>
               </p>
             )}
@@ -268,7 +280,7 @@ export function LpTown() {
               <thead><tr><th scope="col">時間</th>{LP_TOWN.travelers.map((item) => <th key={item.key} scope="col">{item.label}</th>)}</tr></thead>
               <tbody>
                 {HOURS.map((at) => (
-                  <tr key={at}><th scope="row">{at}時台</th>{LP_TOWN.travelers.map((item) => <td key={item.key}>{view.table[item.key][at].toLocaleString()}</td>)}</tr>
+                  <tr key={at}><th scope="row">{at}時台</th>{LP_TOWN.travelers.map((item) => <td key={item.key}>{countText(view.table[item.key][at]).slice(0, -1)}</td>)}</tr>
                 ))}
               </tbody>
             </table>

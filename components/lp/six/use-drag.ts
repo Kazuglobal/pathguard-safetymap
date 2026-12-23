@@ -18,12 +18,15 @@ export function useDrag(onDrag: (event: PointerEvent<HTMLDivElement>) => void, {
   const press = useRef<{ x: number; active: boolean } | null>(null)
   return {
     onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
+      if (event.button > 0) return
       event.currentTarget.setPointerCapture?.(event.pointerId)
       const active = event.pointerType !== "touch"
       press.current = { x: event.clientX, active }
       if (active) onDrag(event)
     },
     onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
+      // ボタンを離した知らせが届かなかったとき(右クリックのメニューなど)は、離したものとみなす
+      if (event.pointerType === "mouse" && event.buttons === 0) press.current = null
       const from = press.current
       if (!from) {
         if (hover && event.pointerType === "mouse") onDrag(event)

@@ -56,7 +56,7 @@
   .meter { top: 0; bottom: auto; right: 14px; width: 104px; height: 282px; border-radius: 0 0 16px 16px; }
   .bar { inset: 122px 0 44px; }
   .mark { padding-left: 12px; font-size: 13px; }
-  .now { left: -9px; right: -9px; padding: 6px 0 7px; font-size: 11.5px; }
+  .now { left: -9px; right: -9px; padding: 6px 0 7px; font-size: 12px; }
   .now::before { width: 20px; }
   .now b { font-size: 31px; }
   .skip { left: 22px; right: auto; bottom: 8px; font-size: 14px; }

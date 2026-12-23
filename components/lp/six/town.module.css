@@ -55,6 +55,7 @@
 .sunTimes { position: relative; height: 28px; margin-top: 4px; }
 .sunTimes span { position: absolute; display: flex; align-items: center; gap: 5px; translate: -50%; white-space: nowrap; }
 .sunTimes svg { width: 17px; height: 17px; }
+.sunTimes em { position: absolute; left: 0; font-style: normal; color: #c9d8cf; }
 
 .answer { display: grid; grid-template-columns: 1.7fr 1fr; gap: 26px 60px; align-items: center; padding-block: clamp(26px, 4vw, 52px) 26px; }
 .answer p { max-width: 38em; margin-top: 8px; }
@@ -90,7 +91,7 @@
   .ticks span:last-child { translate: -100%; }
   .bands em { display: none; }
   .bands b { display: inline; }
-  .bands span { font-size: 11.5px; letter-spacing: -0.02em; }
+  .bands span { font-size: 12px; letter-spacing: -0.02em; }
   .actions { justify-items: stretch; }
   .actions small { text-align: center; }
   .signup { justify-content: center; }
