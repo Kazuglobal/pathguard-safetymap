@@ -20,6 +20,14 @@ describe("きけんハンターの正確さの採点", () => {
     expect(judgeHazard(hazard("blind_corner", 0.5, 0.05), items)).toMatchObject({ verdict: "off-target", truthId: null })
   })
 
+  it("当たり枠が重なって別の危険が見つかったことになるなら、押して当たるに数えない", () => {
+    const zone = { x: 0.1, y: 0.3, w: 0.2, h: 0.2 }
+    const right = { ...hazard("blind_corner", 0.12, 0.32), id: "right", hitRegion: zone }
+    const other = { ...hazard("flood_dip", 0.2, 0.41), id: "other", hitRegion: zone }
+    expect(judgeHazard(right, truth.must!, [right]).tapHits).toBe(true)
+    expect(judgeHazard(right, truth.must!, [right, other]).tapHits).toBe(false)
+  })
+
   it("場所は合っていても、正しい所を押して当たらなければ tapHits は false", () => {
     const [near, far] = withHitZones([hazard("blind_corner", 0.2, 0.4), hazard("blind_corner", 0.3, 0.5, { region: { x: 0.28, y: 0.48, w: 0.1, h: 0.1 } })])
     expect(judgeHazard(near, truth.must!).tapHits).toBe(true)

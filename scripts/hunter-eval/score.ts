@@ -5,11 +5,12 @@
 //  - 種類ちがい: 場所は合っているが、種類が合っていない
 //  - 的外れ: どの正解の場所にも当たらない
 //  - 見つけた割合: must のうち、的中が 1 つ以上あった割合
-//  - 押して当たる割合: 的中のうち、人が「ここ」と押す点(taps)が、ゲームの当たり枠に入る割合
+//  - 押して当たる割合: 的中のうち、人が「ここ」と押す点(taps)で、ゲームがその危険を見つけたことにする割合
+//    (当たり枠が重なって別の危険になったら、当たりに数えない)
 // =============================================
 
-import { fitHitZones, hitZoneOf } from "@/lib/hunter/hit-zone"
-import { tapWithinRegion } from "@/lib/hunter/spatial-hit"
+import { fitHitZones } from "@/lib/hunter/hit-zone"
+import { judgeTap } from "@/lib/hunter/scoring"
 import type { HunterHazard, HunterPoint } from "@/lib/hunter/types"
 
 /** [x0, y0, x1, y1](0..1)。 */
@@ -64,13 +65,30 @@ function insideArea(p: HunterPoint, [x0, y0, x1, y1]: TruthArea): boolean {
   return p.x >= x0 - t && p.x <= x1 + t && p.y >= y0 - t && p.y <= y1 + t
 }
 
-export function judgeHazard(hazard: HunterHazard, items: readonly TruthItem[]): HazardVerdict {
-  const kind = hazard.kind ?? "other"
+/** 見るべき点が中に入る正解(here)と、そのうち種類も合うもの(match)。 */
+function matchTruth(hazard: HunterHazard, items: readonly TruthItem[]) {
   const point = centerOf(hazard)
   const here = items.filter((item) => item.areas.some((area) => insideArea(point, area)))
-  const match = here.find((item) => item.kinds.includes(kind))
+  return { here, match: here.find((item) => item.kinds.includes(hazard.kind ?? "other")) }
+}
+
+/** 正解の場所と種類に合うか。hazards は同じ写真の危険全部(どれが当たりになるかは、ほかの危険にもよる)。 */
+export function judgeHazard(
+  hazard: HunterHazard,
+  items: readonly TruthItem[],
+  hazards: readonly HunterHazard[] = [hazard],
+): HazardVerdict {
+  const kind = hazard.kind ?? "other"
+  const { match, here } = matchTruth(hazard, items)
   if (match) {
-    const tapHits = match.taps ? match.taps.some(([x, y]) => tapWithinRegion({ x, y }, hitZoneOf(hazard))) : null
+    // 同じ正解に当たる危険が 2 つあるときは、どちらが見つかってもよい
+    const tapHits = match.taps
+      ? match.taps.some(([x, y]) => {
+          const { result, hazardId } = judgeTap({ x, y }, hazards, new Set())
+          const got = result === "hit" ? hazards.find((h) => h.id === hazardId) : undefined
+          return got !== undefined && matchTruth(got, items).match === match
+        })
+      : null
     return { kind, verdict: "hit", truthId: match.id, tapHits }
   }
   if (here.length > 0) return { kind, verdict: "wrong-kind", truthId: here[0].id, tapHits: null }
@@ -87,7 +105,7 @@ export function scorePhoto(truth: PhotoTruth, hazards: readonly HunterHazard[]):
   const must = truth.must ?? []
   // must を先に見る(同じ点が must と ok の両方に入るときは must の的中にする)
   const items = [...must, ...(truth.ok ?? [])]
-  const verdicts = hazards.map((h) => judgeHazard(h, items))
+  const verdicts = hazards.map((h) => judgeHazard(h, items, hazards))
   const found = new Set(verdicts.filter((v) => v.verdict === "hit").map((v) => v.truthId))
   return {
     negative: truth.negative === true,
