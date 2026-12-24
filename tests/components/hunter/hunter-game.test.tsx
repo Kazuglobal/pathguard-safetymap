@@ -39,9 +39,17 @@ vi.mock("framer-motion", () => {
     ({ children, layoutId, initial, animate, exit, transition, whileTap, whileHover, variants, custom, layout, ...props }: any) => (
       <Tag {...props}>{children}</Tag>
     )
+  // 本物と同じく、同じタグには毎回同じ部品を返す。描画のたびに作り直すと画面全体が付け直され、
+  // 見つけたボタンが押す直前に差し替わって、遅い PC でだけ押しても効かなくなる
+  const parts = new Map<string, ReturnType<typeof strip>>()
+  const partFor = (tag: string) => {
+    const part = parts.get(tag) ?? strip(tag)
+    parts.set(tag, part)
+    return part
+  }
   return {
     // どのタグ(motion.div/header/main/…)でも素通しの要素にする
-    motion: new Proxy({}, { get: (_target, tag) => strip(String(tag)) }),
+    motion: new Proxy({}, { get: (_target, tag) => partFor(String(tag)) }),
     AnimatePresence: ({ children }: any) => <>{children}</>,
     useReducedMotion: () => true,
   }

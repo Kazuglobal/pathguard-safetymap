@@ -1,14 +1,20 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
-vi.mock("framer-motion", () => ({
-  motion: new Proxy({}, { get: (_t, tag) => ({ children, initial, animate, exit, transition, ...p }: any) => {
-    const Tag = String(tag) as any
-    return <Tag {...p}>{children}</Tag>
-  } }),
-  AnimatePresence: ({ children }: any) => <>{children}</>,
-  useReducedMotion: () => true,
-}))
+vi.mock("framer-motion", () => {
+  // 本物と同じく、同じタグには毎回同じ部品を返す(描画のたびに作り直すと、押す直前にボタンが差し替わる)
+  const parts = new Map<string, any>()
+  const partFor = (Tag: any) => {
+    const part = parts.get(Tag) ?? (({ children, initial, animate, exit, transition, ...p }: any) => <Tag {...p}>{children}</Tag>)
+    parts.set(Tag, part)
+    return part
+  }
+  return {
+    motion: new Proxy({}, { get: (_t, tag) => partFor(String(tag)) }),
+    AnimatePresence: ({ children }: any) => <>{children}</>,
+    useReducedMotion: () => true,
+  }
+})
 
 import { AnswerRevealScreen } from "@/components/safety-quest/hunter/answer-reveal/answer-reveal-screen"
 import { accidentLine, sceneLine } from "@/components/safety-quest/hunter/answer-reveal/parent-notes"
