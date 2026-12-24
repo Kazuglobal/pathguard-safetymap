@@ -18,6 +18,7 @@
 import type { DangerReport, RouteDangerReport } from '@/lib/types'
 import { createARLearningContent } from '@/lib/ar-learning-tour'
 import { createKidsHazardCue } from '@/lib/ar-learning-tour-kids'
+import { formatDangerType } from '@/lib/map/danger-type-presentation'
 import { getDangerLevelPresentation } from './danger-level-presentation'
 import {
   MAP_CALLOUT_LIMIT,
@@ -468,7 +469,7 @@ export function buildDangerCardSection(
   card.appendChild(reportTitle)
 
   const location = formatLocation(danger)
-  const metaParts = [location ? `場所: ${location}` : null, `タイプ: ${danger.danger_type}`]
+  const metaParts = [location ? `場所: ${location}` : null, `タイプ: ${formatDangerType(danger.danger_type)}`]
     .filter(Boolean)
     .join(' / ')
   card.appendChild(
@@ -795,7 +796,7 @@ export function buildSchoolSummarySection(
         markerLabels.get(danger.id) ?? '',
         danger.title,
         formatLocation(danger) || '-',
-        danger.danger_type,
+        formatDangerType(danger.danger_type),
         `${presentation.stars} (レベル${presentation.level})`,
       ]
       for (const cellText of cells) {

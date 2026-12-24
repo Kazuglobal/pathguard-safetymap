@@ -1,44 +1,45 @@
-"use client"
-
-import { useRef } from "react"
 import { LpHeader } from "@/components/lp/lp-header"
-import { LpHero } from "@/components/lp/lp-hero"
-import { LpMarquee } from "@/components/lp/lp-marquee"
-import { LpProblem } from "@/components/lp/lp-problem"
-import { LpRouteLab, type RouteHeadline } from "@/components/lp/lp-route-lab"
-import { LpPhotoAi } from "@/components/lp/lp-photo-ai"
-import { LpFeatures } from "@/components/lp/lp-features"
-import { LpFeatureTour } from "@/components/lp/lp-feature-tour"
-import { LpSpotlight } from "@/components/lp/lp-spotlight"
-import { LpVideo } from "@/components/lp/lp-video"
-import { LpShowcase } from "@/components/lp/lp-showcase"
-import { LpHow } from "@/components/lp/lp-how"
-import { LpTrust } from "@/components/lp/lp-trust"
 import { LpFaq } from "@/components/lp/lp-faq"
 import { LpCtaFooter } from "@/components/lp/lp-cta-footer"
-import { useLpScrollReveal } from "@/components/lp/lp-motion"
+import type { RouteHeadline } from "@/components/lp/lp-route-lab"
+import { LpAppSection } from "@/components/lp/six/app-section"
+import { LpArLens } from "@/components/lp/six/ar-lens"
+import { LpDaylight } from "@/components/lp/six/daylight"
+import { LpDisasterCompare } from "@/components/lp/six/disaster-compare"
+import { LpEyeLevel } from "@/components/lp/six/eye-level"
+import { lpMincho } from "@/components/lp/six/font"
+import { LpFieldOfView } from "@/components/lp/six/field-of-view"
+import { LpHomeProvider } from "@/components/lp/six/home"
+import { LpKidEyes } from "@/components/lp/six/kid-eyes"
+import { LpPromiseCard } from "@/components/lp/six/promise-card"
+import { LpFactsStrip, LpStartSection } from "@/components/lp/six/start-section"
+import { LpTown } from "@/components/lp/six/town"
 
+/**
+ * 紹介HP「6歳の目で見る通学路」。1本の道で、しゃがむ → うちの子の高さ → 見える広さ → うちの町の時間 → 帰り道 → もしも → かざす と進み、
+ * 本物のアプリをその場で動かしてもらい、選んだ学年と町を約束カードにして終わる。
+ */
 export function LpPage({ headlines }: { headlines: RouteHeadline[] }) {
-  const scopeRef = useRef<HTMLDivElement>(null)
-  useLpScrollReveal(scopeRef)
-
   return (
-    <div ref={scopeRef} className="font-lp-body bg-[#F3EFE4] text-[#2B2723] antialiased">
+    <div className={`lp-six ${lpMincho.variable}`}>
+      <LpHomeProvider>
       <LpHeader />
-      <LpHero />
-      <LpMarquee />
-      <LpProblem />
-      <LpRouteLab headlines={headlines} />
-      <LpPhotoAi />
-      <LpFeatures headlines={headlines} />
-      <LpSpotlight />
-      <LpFeatureTour />
-      <LpVideo />
-      <LpShowcase headlines={headlines} />
-      <LpHow />
-      <LpTrust />
-      <LpFaq />
+      <div>
+        <LpEyeLevel />
+        <LpFactsStrip />
+        <LpKidEyes />
+        <LpFieldOfView />
+        <LpTown />
+        <LpDaylight />
+        <LpDisasterCompare />
+        <LpArLens />
+        <LpAppSection headlines={headlines} />
+        <LpStartSection />
+        <LpFaq />
+        <LpPromiseCard />
+      </div>
       <LpCtaFooter />
+      </LpHomeProvider>
     </div>
   )
 }

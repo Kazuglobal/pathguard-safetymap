@@ -100,8 +100,9 @@ export default function MapFloatingControls({
           className="absolute inset-x-3 z-20"
           style={{ bottom: mobileBottomNavClearance }}
         >
+          {/* 「現在地報告」は長いので広めに取る(幅320でも、12pxの文字がボタンからはみ出さない) */}
           <div
-            className="grid grid-cols-4 gap-1.5 rounded-[22px] border p-1.5"
+            className="grid grid-cols-[1fr_1fr_1.4fr_1fr] gap-1.5 rounded-[22px] border p-1.5"
             style={floatPill}
           >
             <button
@@ -135,7 +136,7 @@ export default function MapFloatingControls({
                 type="button"
                 onClick={onReportAtCurrentLocation}
                 disabled={isAcquiringGPS || !isMapReady}
-                className={`chunky-press flex h-11 items-center justify-center gap-1 rounded-full border-2 bg-white px-1 text-[11px] sm:text-[12px] font-black whitespace-nowrap disabled:opacity-50 ${tankenTokens.cls.focus}`}
+                className={`chunky-press flex h-11 items-center justify-center gap-1 rounded-full border-2 bg-white px-1 text-[12px] font-black whitespace-nowrap disabled:opacity-50 ${tankenTokens.cls.focus}`}
                 style={{ borderColor: "rgba(21,158,114,.35)", color: C.primaryStrong, boxShadow: tankenTokens.shadow.pressPaper }}
                 aria-label={isAcquiringGPS ? "位置取得中" : "現在地で報告"}
               >

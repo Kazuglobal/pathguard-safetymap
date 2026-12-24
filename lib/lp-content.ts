@@ -12,7 +12,7 @@ export const LP_META = {
   title: `通学路の危険(キケン)が分かる安全マップ・見守りアプリ｜${BRAND.name}(無料)`,
   description:
     "通学路の危険箇所を地図で確認できる無料の見守りアプリ。警察庁の交通事故データと地域のヒヤリハット報告から、親子で注意したい場所を探せます。JAPAN AX Player AWARD 2026 LINEスクール特別賞受賞。",
-  ogImage: "/images/lp/og-share.png",
+  ogImage: "/images/lp/og-six.jpg",
 } as const
 
 /** 登録とログインの入口(ヒーロー・ヘッダー・最後の呼びかけで同じ行き先にする) */

@@ -14,6 +14,7 @@ import { ProcessImageDialog } from "@/components/admin/ProcessImageDialog";
 import type { ReportWithProfile } from "@/lib/admin-reports-service";
 import { Button } from "@/components/ui/button";
 import { useDangerReportSignedImageUrl } from "@/lib/danger-report-image-access";
+import { formatDangerType } from "@/lib/map/danger-type-presentation";
 
 /**
  * 元画像へのダウンロードリンク。danger-reports バケット非公開化に備え、
@@ -124,7 +125,7 @@ export default function AdminDashboardPage() {
                 <TableCell>
                   {report.latitude?.toFixed(4)}, {report.longitude?.toFixed(4)}
                 </TableCell>
-                <TableCell>{report.danger_type}</TableCell>
+                <TableCell>{formatDangerType(report.danger_type)}</TableCell>
                 <TableCell>
                   <ReportImageDownloadLink imageUrl={report.image_url} />
                 </TableCell>

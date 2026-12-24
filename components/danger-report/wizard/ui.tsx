@@ -327,7 +327,7 @@ export function DangerTypePicker({
         )
       })}
       </div>
-      <p className="text-[11.5px] font-bold leading-snug" style={{ color: C.inkSoft }}>
+      <p className="text-[12px] font-bold leading-snug" style={{ color: C.inkSoft }}>
         ※ 不審者情報は「くわしい表示 ＞ 不審者情報」から専用アラートとして共有できます。
       </p>
     </div>

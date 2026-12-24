@@ -370,7 +370,7 @@ export function Navigation({
                   key={item.key}
                   type="button"
                   className={cn(
-                    "relative flex min-w-0 flex-1 flex-col items-center justify-end gap-0.5 pb-2 text-[11.5px] font-black leading-tight",
+                    "relative flex min-w-0 flex-1 flex-col items-center justify-end gap-0.5 pb-2 text-[12px] font-black leading-tight",
                     tankenTokens.cls.focus
                   )}
                   style={{ color: C.inkSoft }}
