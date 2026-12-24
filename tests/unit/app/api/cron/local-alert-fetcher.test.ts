@@ -136,10 +136,16 @@ describe('GET /api/cron/local-alert-fetcher', () => {
     })
   })
 
-  it('別の事案でも、市も時刻も同じで表に入らなかったものは、件数を記録に残す', async () => {
+  it('別の事案でも、市も時刻も同じで表に入らなかったものは、中身を記録に残す', async () => {
+    const blocked = { ...ANOTHER, city: CITY.city, occurred_at: CITY.occurred_at }
+    const logged = { count: 1, alerts: [{ prefecture: '愛知県', city: '名古屋市', occurred_at: CITY.occurred_at, description: ANOTHER.description }] }
     await run([CITY])
-    const { body } = await run([{ ...ANOTHER, city: CITY.city, occurred_at: CITY.occurred_at }], '2026-12-21T15:01:00.000Z')
-    expect(body).toMatchObject({ inserted: 0, skipped: 1 })
-    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('not saved'), { count: 1 })
+    expect((await run([blocked, { ...ANOTHER, occurred_at: '2026-12-21T06:10:00.000Z' }], '2026-12-21T15:01:00.000Z')).body).toMatchObject({ inserted: 1, skipped: 1 })
+    expect(console.warn).toHaveBeenLastCalledWith(expect.stringContaining('not saved'), logged)
+
+    // 同じ回にまとめて届いたときは、あとの方が入らない
+    database.sqlite.exec('delete from local_safety_alerts')
+    expect((await run([CITY, blocked])).body).toMatchObject({ inserted: 1, skipped: 1 })
+    expect(console.warn).toHaveBeenLastCalledWith(expect.stringContaining('not saved'), logged)
   })
 })
