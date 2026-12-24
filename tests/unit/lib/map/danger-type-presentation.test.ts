@@ -49,6 +49,7 @@ describe("formatDangerType(PDF・一覧で、種類を文字だけで見せる�
     ["disaster", "災害"],
     ["suspicious", "不審者"],
     ["other", "その他"],
+    ["construction", "工事中"],
   ])("%s は %s と書く", (type, label) => {
     expect(formatDangerType(type)).toBe(label)
   })
@@ -57,7 +58,7 @@ describe("formatDangerType(PDF・一覧で、種類を文字だけで見せる�
     expect(formatDangerType("交通危険")).toBe("交通危険")
   })
 
-  it.each([["road_damage"], [""], [" "], [null], [undefined]])("英語の知らない値や空の値 %s は、記号を見せずに「その他」と書く", (type) => {
+  it.each([["road_damage"], ["toString"], [""], [" "], [null], [undefined]])("英語の知らない値や空の値 %s は、記号を見せずに「その他」と書く", (type) => {
     expect(formatDangerType(type)).toBe("その他")
   })
 })

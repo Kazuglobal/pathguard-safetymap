@@ -3,7 +3,7 @@ import { alias } from 'drizzle-orm/sqlite-core'
 
 import { assertCan, type Actor } from '../authz'
 import { getDb, type AppDb } from '../client'
-import { chunkForD1 } from '../d1-limits'
+import { chunkForD1, D1_MAX_BOUND_PARAMETERS } from '../d1-limits'
 import {
   children,
   dangerReports,
@@ -59,6 +59,9 @@ export interface LocalAlertWriteInput {
   source_url: string | null
   occurred_at: string
 }
+
+/** 1行に変数を7つ使う。D1 の1回の上限を超えないように分ける */
+const ALERTS_PER_INSERT = Math.floor(D1_MAX_BOUND_PARAMETERS / 7)
 
 export type LocalAlertCompletion = Pick<LocalAlertWriteInput, 'description' | 'source_url'> & { city: string | null }
 
@@ -327,12 +330,15 @@ export function createPushRepo(db: AppDb) {
     async insertAlerts(actor: Actor, alerts: readonly LocalAlertWriteInput[]) {
       if (actor.kind !== 'service') throw new Error('Service actor is required')
       assertCan(actor, 'insert', 'local_safety_alerts')
-      if (!alerts.length) return []
-      return db.insert(localSafetyAlerts).values(alerts.map((alert) => ({
-        id: crypto.randomUUID(), prefecture: alert.prefecture, city: alert.city || null,
-        category: alert.category, description: alert.description,
-        sourceUrl: alert.source_url, occurredAt: alert.occurred_at,
-      }))).onConflictDoNothing().returning({ id: localSafetyAlerts.id })
+      const inserted: { id: string }[] = []
+      for (const chunk of chunkForD1(alerts, ALERTS_PER_INSERT)) {
+        inserted.push(...await db.insert(localSafetyAlerts).values(chunk.map((alert) => ({
+          id: crypto.randomUUID(), prefecture: alert.prefecture, city: alert.city || null,
+          category: alert.category, description: alert.description,
+          sourceUrl: alert.source_url, occurredAt: alert.occurred_at,
+        }))).onConflictDoNothing().returning({ id: localSafetyAlerts.id }))
+      }
+      return inserted
     },
 
     /** 集めた事案と見比べる、保存済みの事案。同じ事案は発生時刻が近いので、前後の時間でしぼる(lib/local-alert-dedupe.ts) */
@@ -341,7 +347,7 @@ export function createPushRepo(db: AppDb) {
       return db.select({
         id: localSafetyAlerts.id, prefecture: localSafetyAlerts.prefecture, city: localSafetyAlerts.city,
         category: localSafetyAlerts.category, description: localSafetyAlerts.description,
-        source_url: localSafetyAlerts.sourceUrl, occurred_at: localSafetyAlerts.occurredAt,
+        source_url: localSafetyAlerts.sourceUrl, occurred_at: localSafetyAlerts.occurredAt, created_at: localSafetyAlerts.createdAt,
       }).from(localSafetyAlerts).where(and(
         inArray(localSafetyAlerts.prefecture, [...input.prefectures]),
         gte(localSafetyAlerts.occurredAt, input.from), lte(localSafetyAlerts.occurredAt, input.to),

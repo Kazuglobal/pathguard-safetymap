@@ -55,5 +55,8 @@ export function getDangerTypePresentation(type: string | null | undefined): Dang
  */
 export function formatDangerType(type: string | null | undefined): string {
   const value = type?.trim() ?? ""
-  return /[^\x20-\x7e]/.test(value) ? value : getDangerTypePresentation(value).label
+  if (/[^\x20-\x7e]/.test(value)) return value
+  // いまは選べないが、古い報告に残っているかもしれない種類(AR や通知でも「工事中」と書いている)
+  if (value === "construction") return "工事中"
+  return getDangerTypePresentation(value).label
 }

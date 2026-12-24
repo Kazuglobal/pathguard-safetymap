@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { Actor } from '@/lib/db/authz'
 import type { AppDb } from '@/lib/db/client'
+import { D1_MAX_BOUND_PARAMETERS } from '@/lib/db/d1-limits'
 import { createDangerReportsRepo } from '@/lib/db/repos/danger-reports.repo'
 import { createPushRepo } from '@/lib/db/repos/push.repo'
 import { dangerReports } from '@/lib/db/schema'
@@ -328,7 +329,7 @@ describe('danger report push D1 repository', () => {
 
   describe('集めた事案と、保存済みの事案の見比べ', () => {
     const insertAlert = (id: string, prefecture: string, city: string | null, occurredAt: string, rest: { sourceUrl?: string; pushedAt?: string } = {}) =>
-      database.sqlite.prepare("insert into local_safety_alerts (id, prefecture, city, category, description, source_url, occurred_at, push_notified_at) values (?, ?, ?, 'voice_call', '声かけの事案です', ?, ?, ?)")
+      database.sqlite.prepare("insert into local_safety_alerts (id, prefecture, city, category, description, source_url, occurred_at, push_notified_at, created_at) values (?, ?, ?, 'voice_call', '声かけの事案です', ?, ?, ?, '2026-12-23T00:00:00.000Z')")
         .run(id, prefecture, city, rest.sourceUrl ?? null, occurredAt, rest.pushedAt ?? null)
     const read = (id: string) => database.sqlite.prepare('select city, description, source_url, push_notified_at from local_safety_alerts where id = ?').get(id)
 
@@ -342,10 +343,25 @@ describe('danger report push D1 repository', () => {
       const range = { prefectures: ['愛知県', '岐阜県'], from: '2026-12-20T00:00:00.000Z', to: '2026-12-22T00:00:00.000Z' }
 
       expect(await push.listAlertsBetween(service, range)).toEqual([
-        { id: 'in', prefecture: '愛知県', city: '名古屋市', category: 'voice_call', description: '声かけの事案です', source_url: 'https://example.com/a', occurred_at: '2026-12-21T03:15:00.000Z' },
-        { id: 'edge', prefecture: '岐阜県', city: null, category: 'voice_call', description: '声かけの事案です', source_url: null, occurred_at: '2026-12-22T00:00:00.000Z' },
+        { id: 'in', prefecture: '愛知県', city: '名古屋市', category: 'voice_call', description: '声かけの事案です', source_url: 'https://example.com/a', occurred_at: '2026-12-21T03:15:00.000Z', created_at: '2026-12-23T00:00:00.000Z' },
+        { id: 'edge', prefecture: '岐阜県', city: null, category: 'voice_call', description: '声かけの事案です', source_url: null, occurred_at: '2026-12-22T00:00:00.000Z', created_at: '2026-12-23T00:00:00.000Z' },
       ])
       await expect(push.listAlertsBetween(owner, range)).rejects.toThrow('Service actor is required')
+    })
+
+    it('一度に多く届いても、D1 の変数の上限(100個)を超えないように分けて保存する', async () => {
+      const most = { value: 0 }
+      const counted = createTestDatabase({ logger: { logQuery: (_query, params) => { most.value = Math.max(most.value, params.length) } } })
+      const alerts = Array.from({ length: 30 }, (_, index) => ({
+        prefecture: '愛知県', city: `第${index}市`, category: 'voice_call', description: '声かけの事案です', source_url: 'https://example.com/a', occurred_at: '2026-12-21T03:15:00.000Z',
+      }))
+
+      const inserted = await createPushRepo(counted.db as unknown as AppDb).insertAlerts(service, [...alerts, alerts[0]])
+
+      expect(new Set(inserted.map((row) => row.id)).size).toBe(30)
+      expect(counted.sqlite.prepare('select count(*) as count from local_safety_alerts').get()).toEqual({ count: 30 })
+      expect(most.value).toBeLessThanOrEqual(D1_MAX_BOUND_PARAMETERS)
+      counted.sqlite.close()
     })
 
     it('市区町村・説明・出典を書き足し、知らせた印は残す(もう一度通知しない)', async () => {
