@@ -5,8 +5,8 @@ import Link from 'next/link'
 import { Check, ExternalLink, Footprints, MapPinned, Share2 } from 'lucide-react'
 
 import { placeSharePath } from '@/lib/accidents/explorer-url'
-import { countText, placeStats, placeTitle, walkingTips } from '@/lib/accidents/place-text'
-import { ACCIDENT_PLACES_META, matchingRecords, type AccidentPlace, type PlaceFilters } from '@/lib/accidents/places'
+import { conditionLabels, countText, placeStats, placeTitle, walkingTips } from '@/lib/accidents/place-text'
+import { ACCIDENT_PLACES_META, DEFAULT_FILTERS, matchingRecords, type AccidentPlace, type PlaceFilters } from '@/lib/accidents/places'
 import { trackEvent } from '@/lib/analytics'
 import { HourChart, YearChart } from './count-charts'
 
@@ -19,9 +19,12 @@ const range = (from: number, to: number) => Array.from({ length: to - from + 1 }
 export function PlaceDetail({ place, filters }: { place: AccidentPlace; filters: PlaceFilters }) {
   const [shared, setShared] = useState<'idle' | 'copied' | 'failed'>('idle')
   const stats = useMemo(() => placeStats(matchingRecords(place, filters), range(filters.period === 'recent' ? recentFrom : firstYear, lastYear)), [place, filters])
-  const tips = useMemo(() => walkingTips(place, stats), [place, stats])
+  // ヒントは、条件で絞る前のすべての事故から言う(絞ったあとの件数を、その場所の事実のように書かない)
+  const tips = useMemo(() => walkingTips(place, placeStats(matchingRecords(place, DEFAULT_FILTERS), [])), [place])
+  const conditions = conditionLabels(filters)
   const facts: readonly [string, number][] = [
-    ['登下校の時間', stats.school], ['平日', stats.weekday], ['暗い時間', stats.dark], ['雨の日', stats.rain],
+    // 時間で絞っているときは、登下校の時間の件数に意味がない
+    ...(filters.time === 'all' ? [['平日の登下校の時間', stats.school] as [string, number]] : []), ['平日', stats.weekday], ['暗い時間', stats.dark], ['雨の日', stats.rain],
     ['信号のある所', stats.signal], ['死亡事故', stats.fatal],
   ]
 
@@ -39,6 +42,9 @@ export function PlaceDetail({ place, filters }: { place: AccidentPlace; filters:
 
   return (
     <div className="space-y-5 pt-4">
+      {conditions.length > 0 && (
+        <p className="rounded-xl bg-paper-deep px-3 py-2 text-sm leading-6">いまの条件({conditions.join('・')})に合う<b>{countText(stats.total)}</b>の内訳です。この場所の事故は、ぜんぶで{countText(place.records.length)}あります。</p>
+      )}
       <HourChart byHour={stats.byHour} />
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[15px] sm:grid-cols-3 lg:grid-cols-2">
         {facts.map(([label, count]) => (
@@ -60,7 +66,7 @@ export function PlaceDetail({ place, filters }: { place: AccidentPlace; filters:
           {shared === 'copied' ? <Check aria-hidden="true" className="size-4" /> : <Share2 aria-hidden="true" className="size-4" />}{shared === 'copied' ? 'リンクをコピーしました' : '家族に送る'}
         </button>
         <Link className={`${action} border-forest-strong text-forest-strong`} href="/map" onClick={() => trackEvent('accidents_open_app')}>
-          <MapPinned aria-hidden="true" className="size-4" />通学路とかさねて見る
+          <MapPinned aria-hidden="true" className="size-4" />アプリの地図をひらく(要ログイン)
         </Link>
       </div>
       {shared === 'failed' && <p role="alert" className="text-sm">送れませんでした。画面の URL をコピーして送ってください。</p>}

@@ -1,19 +1,20 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
 import { X } from 'lucide-react'
 
 import { useAccidentPlaces, useAreaIndex, type Around } from '@/hooks/use-accident-places'
 import { useCurrentLocation } from '@/hooks/use-current-location'
+import { useEventCallback } from '@/hooks/use-event-callback'
 import { areaName, isWholeCity, placeFilePath, type AreaSelection } from '@/lib/accidents/areas'
 import { explorerPath, readExplorerState, type ExplorerState } from '@/lib/accidents/explorer-url'
-import { countText } from '@/lib/accidents/place-text'
-import { ACCIDENT_PLACES_META, DEFAULT_FILTERS, metersBetween, rankPlaces, TIME_SLOTS, type AreaSummary, type PlaceFilters, type RankedPlace } from '@/lib/accidents/places'
+import { conditionLabels, countText, listHeadline } from '@/lib/accidents/place-text'
+import { ACCIDENT_PLACES_META, DEFAULT_FILTERS, metersBetween, rankPlaces, type AreaSummary, type PlaceFilters, type RankedPlace } from '@/lib/accidents/places'
 import { trackEvent } from '@/lib/analytics'
 import type { SchoolSearchResult } from '@/lib/school-search'
-import { getStoredLpTown, setStoredLpTown } from '@/lib/user-region'
+import { getStoredAccidentsArea, setStoredAccidentsArea } from '@/lib/user-region'
 import { AreaPicker } from './area-picker'
 import { FilterBar } from './filter-bar'
 import { cardId, PlaceList } from './place-list'
@@ -27,19 +28,33 @@ const RADII = [{ meters: 500, label: '500m' }, { meters: 1000, label: '1km' }, {
 const NONE: readonly RankedPlace[] = []
 const pill = 'inline-flex min-h-11 items-center justify-center rounded-full border border-border bg-card px-4 font-bold text-forest-strong hover:bg-forest-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest-strong'
 
-type Origin = Around & { label: string }
-
-const goTo = (state: ExplorerState, how: 'push' | 'replace') => window.history[how === 'push' ? 'pushState' : 'replaceState'](null, '', explorerPath(state))
-
-function headline(title: string, { participant, fatalOnly }: PlaceFilters): string {
-  const who = participant === 'pedestrian' ? '歩行者の' : participant === 'bicycle' ? '自転車の' : ''
-  return `${title}で${who}${fatalOnly ? '死亡事故' : '事故'}が多い場所`
+interface Origin extends Around {
+  /** 「現在地」「水戸市立五軒小学校」 */
+  label: string
+  /** 地図の上のしるしに書く短い名前 */
+  mark: string
+  /** 何回目の「まわり」か。同じ場所でもう一度選んだときも、地図をそこへ戻す */
+  turn: number
 }
 
-function conditions({ time, period, scope }: PlaceFilters): string {
-  const slot = time === 'all' ? '' : TIME_SLOTS.find(({ key }) => key === time)?.hours
-  const where = scope === 'intersection' ? '交差点だけ' : scope === 'road' ? '交差点のほか' : ''
-  return [`${period === 'recent' ? recentFrom : firstYear}〜${lastYear}年`, slot, where].filter(Boolean).join('・')
+/** 続けて操作しても前の選択が消えないように、描画を待たず、いまの URL から読む */
+const currentState = (): ExplorerState => readExplorerState(new URLSearchParams(window.location.search))
+const goTo = (state: ExplorerState, how: 'push' | 'replace') => window.history[how === 'push' ? 'pushState' : 'replaceState'](null, '', explorerPath(state))
+
+/** カードを、地図のすぐ下(パソコンでは画面の上)に出す。scrollIntoView は、紹介ページの枠の中で開いたときに外のページまで動かすので使わない */
+function revealCard(placeId: string) {
+  const card = document.getElementById(cardId(placeId))
+  if (!card) return
+  const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const margin = Number.parseFloat(getComputedStyle(card).scrollMarginTop) || 0
+  window.scrollTo({ top: card.getBoundingClientRect().top + window.scrollY - margin, behavior: still ? 'auto' : 'smooth' })
+}
+
+/** 「2019〜2025年・平日の朝7〜8時台・交差点だけ」 */
+function conditions(filters: PlaceFilters): string {
+  const where = filters.scope === 'intersection' ? '交差点だけ' : filters.scope === 'road' ? '交差点のほか' : ''
+  const [when] = conditionLabels({ ...DEFAULT_FILTERS, time: filters.time })
+  return [`${filters.period === 'recent' ? recentFrom : firstYear}〜${lastYear}年`, when, where].filter(Boolean).join('・')
 }
 
 /** その範囲の事故ぜんぶの件数(場所にまとめる前の、警察庁の記録の件数) */
@@ -47,7 +62,7 @@ function Summary({ summary }: { summary: AreaSummary }) {
   const parts = [['歩行者', summary.pedestrian], ['自転車', summary.bicycle], ['死亡事故', summary.fatal]] as const
   return (
     <p className="text-sm leading-6 tabular-nums">
-      {summary.name}の事故ぜんぶ <b className="text-base">{countText(summary.total)}</b>
+      {summary.name}の{lastYear - firstYear + 1}年ぶんの事故 <b className="text-base">{countText(summary.total)}</b>
       <span className="text-ink-soft">(うち {parts.map(([label, count]) => `${label} ${countText(count)}`).join('・')})</span>
     </p>
   )
@@ -71,16 +86,20 @@ export default function AccidentExplorer() {
   // 現在地・学校のまわりで開いた場所は、URL に書かない。URL は計測にも送られ、家や学校の近くだと分かってしまう
   const [nearbyId, setNearbyId] = useState('')
   const placeId = origin ? nearbyId : state.placeId
+  const turns = useRef(0)
+  // 「現在地」の答えを待っているか。待つ間に町や学校を選んだら、あとから届いた現在地で上書きしない
+  const waiting = useRef(false)
+  const [located, setLocated] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [shown, setShown] = useState(FIRST_SHOWN)
   const { location, isLoading: locating, error: locationError, requestLocation } = useCurrentLocation({ showErrorToast: false })
   const data = useAccidentPlaces(area, origin, index)
   const reveal = useRef(state.placeId)
 
-  // はじめて開いたとき: URL に町がなければ、前に選んだ「うちの町」を開く。それもなければ、町を選ぶところを開いておく
+  // はじめて開いたとき: URL に町がなければ、前に見た町(はじめてなら、紹介ページで選んだ「うちの町」)を開く。それもなければ、町を選ぶところを開いておく
   useEffect(() => {
     if (area.prefecture) return
-    const { prefecture, town } = getStoredLpTown()
+    const { prefecture, town } = getStoredAccidentsArea()
     if (prefecture) goTo({ ...state, area: { prefecture, municipality: town } }, 'replace')
     else setPickerOpen(true)
     // 開いた直後の1回だけ。あとで「全国」を選んだときに、前の町へ戻さない
@@ -92,20 +111,25 @@ export default function AccidentExplorer() {
     if (index && area.municipality && !areaName(index, area)) goTo({ ...state, area: { ...area, municipality: '' }, placeId: '' }, 'replace')
   }, [index, area, state])
 
-  const lookAround = useCallback((next: Omit<Origin, 'meters'>) => {
+  const lookAround = useEventCallback((next: Omit<Origin, 'meters' | 'turn'>) => {
+    // 「戻る」で、まわりを見る前の町へ帰れるようにする。URL には位置を書かない
+    if (!origin) goTo({ ...currentState(), placeId: '' }, 'push')
+    turns.current += 1
     setNearbyId('')
-    setOrigin({ ...next, meters: 1000 })
-  }, [])
+    setOrigin({ ...next, meters: 1000, turn: turns.current })
+  })
   useEffect(() => {
-    if (!location) return
+    if (!location || !waiting.current) return
+    waiting.current = false
     const [longitude, latitude] = location
-    lookAround({ label: '現在地', latitude, longitude })
+    lookAround({ label: '現在地', mark: '現在地', latitude, longitude })
     setPickerOpen(false)
   }, [location, lookAround])
+  const stopLocating = () => { waiting.current = false; setLocated(false) }
 
   // 「戻る」「進む」を押したら、「まわり」をやめて、その URL の町を出す
   useEffect(() => {
-    const leave = () => setOrigin(null)
+    const leave = () => { waiting.current = false; setOrigin(null) }
     window.addEventListener('popstate', leave)
     return () => window.removeEventListener('popstate', leave)
   }, [])
@@ -120,7 +144,7 @@ export default function AccidentExplorer() {
   const title = origin ? `${origin.label}のまわり` : summary?.name ?? areaName(index, area)
   // 1つの市区町村を見ているときだけ、その名前を場所の説明から省く
   const homeCode = !origin && summary && area.municipality && !isWholeCity(area.municipality) ? area.municipality : null
-  const viewKey = data.status === 'ready' ? (origin ? `${origin.latitude},${origin.longitude},${origin.meters}` : placeFilePath(area)) : ''
+  const viewKey = data.status === 'ready' ? (origin ? `around-${origin.turn}-${origin.meters}` : placeFilePath(area)) : ''
   // 「まわり」を見ているときの、もよりの場所の町
   const nearestTown = useMemo(() => {
     if (!origin || data.status !== 'ready' || data.places.length === 0) return null
@@ -129,32 +153,39 @@ export default function AccidentExplorer() {
 
   useEffect(() => setShown(FIRST_SHOWN), [viewKey, filters])
 
-  // 選んだ場所のカードを、地図のすぐ下(パソコンでは画面の上)に出す。条件を変えて描き直しただけのときは動かさない
+  // 選んだ場所のカードを見せる。条件を変えて描き直しただけのときは動かさない
   const chosenId = chosen?.place.id ?? ''
   useEffect(() => {
     if (!chosenId || reveal.current !== chosenId) return
     reveal.current = ''
-    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    document.getElementById(cardId(chosenId))?.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' })
+    revealCard(chosenId)
   }, [chosenId])
 
   const chooseArea = (next: AreaSelection) => {
-    trackEvent('accidents_area') // どこを選んだかは送らない(紹介ページの「うちの町」と同じ)
+    trackEvent('accidents_area') // どこを選んだかは、計測の項目には入れない
+    stopLocating()
     setOrigin(null)
-    setStoredLpTown({ prefecture: next.prefecture, town: next.municipality })
-    goTo({ area: next, filters, placeId: '' }, 'push')
+    setStoredAccidentsArea({ prefecture: next.prefecture, town: next.municipality })
+    goTo({ area: next, filters: currentState().filters, placeId: '' }, 'push')
   }
   const chooseSchool = ({ name, latitude, longitude }: SchoolSearchResult) => {
     trackEvent('accidents_school')
-    lookAround({ label: name, latitude, longitude })
+    stopLocating()
+    lookAround({ label: name, mark: '学校', latitude, longitude })
   }
-  const locate = () => { trackEvent('accidents_locate'); requestLocation() }
+  const locate = () => {
+    trackEvent('accidents_locate')
+    waiting.current = true
+    setLocated(true)
+    requestLocation()
+  }
   const changeFilters = (patch: Partial<PlaceFilters>) => {
-    const next = { ...filters, ...patch }
+    const now = currentState()
+    const next = { ...now.filters, ...patch }
     trackEvent('accidents_filter', { participant: next.participant, time: next.time, period: next.period })
-    goTo({ ...state, filters: next }, 'replace')
+    goTo({ ...now, filters: next }, 'replace')
   }
-  const showPlace = (id: string) => { if (origin) setNearbyId(id); else goTo({ ...state, placeId: id }, 'replace') }
+  const showPlace = (id: string) => { if (origin) setNearbyId(id); else goTo({ ...currentState(), placeId: id }, 'replace') }
   const open = (id: string) => {
     trackEvent('accidents_place')
     reveal.current = id
@@ -162,12 +193,17 @@ export default function AccidentExplorer() {
   }
   const toggle = (id: string) => { if (placeId === id) showPlace(''); else open(id) }
 
+  const topOnly = data.status === 'ready' && data.file?.topOnly === true
+  const hasSingles = filters.fatalOnly || ranked.some(({ place }) => place.records.length === 1)
+  const spots = countText(ranked.length).replace('件', 'か所')
+  const spotText = topOnly ? `件数の多い${spots}` : hasSingles ? spots : conditionLabels(filters).length > 0 ? `${minimum}件以上起きた場所のうち${spots}` : `${minimum}件以上起きた場所 ${spots}`
+
   return (
     <div className="mx-auto max-w-6xl px-4 lg:grid lg:grid-cols-[25rem_minmax(0,1fr)] lg:gap-x-5">
       <div className="space-y-3 pb-3 lg:col-start-1 lg:row-start-1">
         <AreaPicker
           index={index} area={area} title={title} chosen={Boolean(origin || area.prefecture)} open={pickerOpen} onOpenChange={setPickerOpen}
-          onChooseArea={chooseArea} onChooseSchool={chooseSchool} onLocate={locate} locating={locating} locationError={locationError?.message ?? null}
+          onChooseArea={chooseArea} onChooseSchool={chooseSchool} onLocate={locate} locating={locating && located} locationError={located ? locationError?.message ?? null : null}
         />
         {indexFailed && <p role="alert" className="text-sm">市区町村の一覧を読み込めませんでした。<button type="button" className="ml-1 min-h-11 font-bold text-forest-strong underline" onClick={() => setIndexAttempt((count) => count + 1)}>もう一度読み込む</button></p>}
         {origin && (
@@ -181,16 +217,16 @@ export default function AccidentExplorer() {
         <FilterBar filters={filters} onChange={changeFilters} />
       </div>
 
-      <section aria-label="地図" hidden={data.status === 'error'} className="sticky top-0 z-20 -mx-4 h-[37svh] max-h-[24rem] min-h-[14.5rem] shadow-tanken-card lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:h-[calc(100dvh-2rem)] lg:max-h-[60rem] lg:self-start lg:overflow-hidden lg:rounded-2xl lg:border lg:border-border">
+      <section aria-label="地図" hidden={data.status === 'error'} className="sticky top-0 z-20 -mx-4 h-[37svh] max-h-[24rem] min-h-[14.5rem] [@media(max-height:30rem)]:static shadow-tanken-card lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:h-[calc(100dvh-2rem)] lg:max-h-[60rem] lg:self-start lg:overflow-hidden lg:rounded-2xl lg:border lg:border-border">
         <PlaceMap ranked={ranked} chosen={chosen} around={origin} viewKey={viewKey} onChoose={open} />
       </section>
 
       <section aria-labelledby="place-list-title" className="space-y-3 pt-4 lg:col-start-1 lg:row-start-2 lg:pt-0">
         <div>
-          <h2 id="place-list-title" className="text-xl font-bold leading-snug">{headline(title || 'この町', filters)}</h2>
+          <h2 id="place-list-title" className="text-xl font-bold leading-snug">{listHeadline(title || 'この町', filters, ranked[0]?.count ?? 0)}</h2>
           <p className="mt-0.5 text-sm text-ink-soft" aria-live="polite">
             {conditions(filters)}
-            {data.status === 'ready' && ranked.length > 0 && `・${data.file?.topOnly ? '上位' : ''}${countText(ranked.length).replace('件', 'か所')}`}
+            {ranked.length > 0 && `・${spotText}`}
           </p>
           {summary && <Summary summary={summary} />}
         </div>
@@ -205,7 +241,7 @@ export default function AccidentExplorer() {
         )}
         {data.status === 'ready' && (
           <>
-            {data.file?.includesSingles && ranked.length > 0 && <p className="rounded-xl bg-forest-soft px-3 py-2 text-sm leading-6">事故が少ない町なので、1件だけの場所も出しています。</p>}
+            {data.file?.includesSingles && ranked.length > 0 && !filters.fatalOnly && <p className="rounded-xl bg-forest-soft px-3 py-2 text-sm leading-6">事故が少ない町なので、1件だけの場所も出しています。</p>}
             {ranked.length > 0 && <PlaceList ranked={ranked} shown={shown} chosen={chosen} onMore={() => setShown((count) => count + MORE)} filters={filters} homeCode={homeCode} around={origin} onToggle={toggle} />}
             {ranked.length === 0 && (
               <Notice>
@@ -215,7 +251,13 @@ export default function AccidentExplorer() {
               </Notice>
             )}
             {origin && nearestTown && <button type="button" className={`${pill} w-full`} onClick={() => chooseArea({ prefecture: nearestTown.code.slice(0, 2), municipality: nearestTown.code })}>{nearestTown.name}ぜんたいを見る</button>}
-            {data.file?.topOnly && <p className="text-sm leading-6 text-ink-soft">{title}は、件数の多い{regionTop}か所までを出しています。市区町村を選ぶと、{minimum}件以上の場所をすべて見られます。</p>}
+            {ranked.length > 0 && (
+              <p className="text-sm leading-6 text-ink-soft">
+                {topOnly && <>{title}は、件数の多い{regionTop}か所までを出しています(同じ件数なら、条件をつけない件数が多い方を先にしています)。市区町村を選ぶと、すべての場所を見られます。</>}
+                {!hasSingles && <>近くでほかの事故がない、1件だけの場所は出していません。</>}
+                番号は地図と合わせるためのものです。同じ件数の場所に、差はありません。
+              </p>
+            )}
           </>
         )}
       </section>

@@ -1,11 +1,12 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { areaName, isWholeCity, parseAreaIndex, placeFilePath, searchAreas, townsAround } from '@/lib/accidents/areas'
 import { explorerPath, placeSharePath, readExplorerState } from '@/lib/accidents/explorer-url'
 import { countedCircle, NUMBERED_PLACES, placePoints, startingBounds } from '@/lib/accidents/place-map-data'
-import { borderLabel, junctionLabel, placeStats, placeSubtitle, placeTitle, roughMeters, routeLabel, walkingTips } from '@/lib/accidents/place-text'
+import { borderLabel, conditionLabels, junctionLabel, listHeadline, placeStats, placeSubtitle, placeTitle, roughMeters, routeLabel, walkingTips } from '@/lib/accidents/place-text'
 import { accidentOf, decodeRecords, DEFAULT_FILTERS, matchingRecords, metersBetween, parsePlaceFile, rankPlaces, type AccidentPlace } from '@/lib/accidents/places'
-import { accidentPlaceFile, encodeAccident } from '../../fixtures/accident-places'
+import { accidentPlaceFile, encodeAccident, placeRow } from '../../fixtures/accident-places'
 
 const parse = (overrides: Parameters<typeof accidentPlaceFile>[0] = {}) => parsePlaceFile(accidentPlaceFile(overrides))
 const query = (search: string) => readExplorerState(new URLSearchParams(search))
@@ -47,6 +48,28 @@ describe('条件ごとの順位', () => {
     expect(counts({ fatalOnly: true })).toEqual([['大工町', 1]])
     expect(counts({ scope: 'road' })).toEqual([['見川町', 2]])
     expect(counts({ participant: 'pedestrian', time: 'afternoon', fatalOnly: true })).toEqual([])
+  })
+
+  it('登校・下校は、土日祝をのぞいて数える', () => {
+    const places = parse({ places: [placeRow(3638076, 14045809, 1, 0, 0, 0, [{ hour: 7 }, { hour: 8, dayOff: true }, { hour: 15, dayOff: true }, { hour: 17, dayOff: true }])] }).places
+    const count = (time: 'morning' | 'afternoon' | 'evening') => rankPlaces(places, { ...DEFAULT_FILTERS, time })[0]?.count ?? 0
+    expect([count('morning'), count('afternoon'), count('evening')]).toEqual([1, 0, 1])
+    expect(placeStats(matchingRecords(places[0], DEFAULT_FILTERS), []).school).toBe(1)
+  })
+
+  it('1件だけの場所は「死亡事故だけ」のときに出す。事故が少ない町では、いつも出す', () => {
+    const rows = [placeRow(3638076, 14045809, 1, 0, 0, 0, [{}, {}]), placeRow(3639000, 14046000, 0, 0, 1, -1, [{ fatal: true }]), placeRow(3639500, 14046000, 0, 0, 2, -1, [{}])]
+    const counts = (overrides: Record<string, unknown>, fatalOnly = false) => rankPlaces(parse({ places: rows, ...overrides }).places, { ...DEFAULT_FILTERS, fatalOnly }).map(({ place, count }) => [place.town, count])
+    expect(counts({})).toEqual([['大工町2丁目', 2]])
+    expect(counts({}, true)).toEqual([['酒門町', 1]])
+    expect(counts({ few: 1 })).toEqual([['大工町2丁目', 2], ['酒門町', 1], ['見川町', 1]])
+  })
+
+  it('いちばん多い場所でも1件なら「多い」と言わない', () => {
+    expect(listHeadline('水戸市', { ...DEFAULT_FILTERS, participant: 'pedestrian' }, 5)).toBe('水戸市で歩行者の事故が多い場所')
+    expect(listHeadline('水戸市', { ...DEFAULT_FILTERS, fatalOnly: true }, 1)).toBe('水戸市で死亡事故が起きた場所')
+    expect(conditionLabels({ participant: 'bicycle', time: 'morning', period: 'recent', fatalOnly: true, scope: 'all' })).toEqual(['自転車', '平日の朝7〜8時台', '2023〜2025年', '死亡事故'])
+    expect(conditionLabels(DEFAULT_FILTERS)).toEqual([])
   })
 
   it('同じ件数なら、条件をつけない件数の多い方を先にする', () => {
@@ -96,6 +119,16 @@ describe('場所のくわしい件数', () => {
     expect(tips).toHaveLength(2)
     expect(tips.join('')).not.toContain('件あります')
   })
+
+  it('信号のある事故が1件もない交差点に「青信号」と言わない', () => {
+    const tips = (signal: boolean) => {
+      const place = parse({ places: [placeRow(3638076, 14045809, 1, 0, 0, 0, [{ signal }, { signal }])] }).places[0]
+      return walkingTips(place, placeStats(matchingRecords(place, DEFAULT_FILTERS), [])).join('')
+    }
+    expect(tips(true)).toContain('青信号でも')
+    expect(tips(false)).not.toContain('青信号')
+    expect(tips(false)).toContain('車が止まったのを見て')
+  })
 })
 
 describe('URL', () => {
@@ -133,6 +166,15 @@ describe('市区町村の一覧', () => {
     expect(names('広島県府中')).toEqual(['広島県府中市'])
     expect(names('はままつ')).toEqual(['静岡県浜松市', '静岡県浜松市中央区'])
     expect(names('　')).toEqual([])
+  })
+
+  it('実際の一覧のどの市区町村も、正式な名前・よみで見つかる(「茅ヶ崎市」「南アルプス市」など)', () => {
+    const raw = JSON.parse(readFileSync('public/data/accidents/areas.json', 'utf8')) as { towns: [string, string, string][] }
+    const real = parseAreaIndex(raw)
+    expect(raw.towns.length).toBeGreaterThan(1800)
+    const missing = raw.towns.filter(([code, name, kana]) => [name, kana].some((text) => !searchAreas(real, text, 20).some(({ selection }) => selection.municipality === code)))
+    expect(missing.map(([, name]) => name)).toEqual([])
+    expect(searchAreas(real, '茅ケ崎')[0].name).toBe(searchAreas(real, '茅ヶ崎')[0].name)
   })
 
   it('範囲ごとのファイルと名前を選ぶ', () => {

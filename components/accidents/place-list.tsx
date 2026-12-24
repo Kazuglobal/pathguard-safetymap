@@ -33,7 +33,7 @@ function PlaceCard({ ranked: { place, count, number }, filters, open, homeCode, 
   const border = borderLabel(place)
   const panel = `${cardId(place.id)}-detail`
   return (
-    <li id={cardId(place.id)} className={`scroll-mt-[calc(max(14.5rem,37svh)+0.6rem)] rounded-2xl border bg-card lg:scroll-mt-4 ${open ? 'border-safety shadow-tanken-card' : 'border-border'}`}>
+    <li id={cardId(place.id)} className={`scroll-mt-[calc(max(14.5rem,37svh)+0.6rem)] rounded-2xl border bg-card lg:scroll-mt-4 [@media(max-height:30rem)]:scroll-mt-2 ${open ? 'border-safety shadow-tanken-card' : 'border-border'}`}>
       <button type="button" aria-expanded={open} aria-controls={panel} onClick={() => onToggle(place.id)} className="flex w-full items-start gap-3 rounded-2xl p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-forest-strong">
         <span aria-hidden="true" className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-card text-[15px] font-bold tabular-nums" style={{ border: `3.5px solid ${HOTSPOT_TIER_COLORS[hotspotTier(count)]}` }}>{number}</span>
         <span className="min-w-0 flex-1">

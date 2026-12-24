@@ -862,6 +862,11 @@
   padding: 6px 14px 6px 48px;
 }
 
+/* 番号や名札が、拡大・縮小のボタンや「読み込めませんでした」の上に出ないようにする */
+.pg-accident-map .mapboxgl-canvas-container {
+  isolation: isolate;
+}
+
 /* 事故が多い場所の番号。白い丸に濃い数字、ふちの色が件数の段階。選んだ場所は大きく塗る */
 .pg-accident-pin {
   display: flex;
@@ -882,6 +887,14 @@
   cursor: pointer;
 }
 
+/* 見た目より広い44pxを、押せる範囲にする */
+.pg-accident-pin::before {
+  content: "";
+  position: absolute;
+  inset: -8.5px;
+  border-radius: 9999px;
+}
+
 .pg-accident-pin[aria-pressed="true"] {
   width: 44px;
   height: 44px;
@@ -891,28 +904,21 @@
   font-size: 17px;
 }
 
-.pg-accident-pin:focus-visible {
-  outline: 3px solid #0c7a55;
-  outline-offset: 2px;
-}
-
 /* 現在地・学校のしるし(事故の場所の丸と見分けられるように、みどりのふきだしにする) */
 .pg-accident-origin {
-  position: relative;
-  max-width: 11rem;
   margin-bottom: 7px;
   overflow: visible;
   border: 2px solid #fffdf7;
   border-radius: 9999px;
   background: #0c7a55;
-  padding: 3px 11px;
+  padding: 2px 9px;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.4;
-  text-align: center;
+  white-space: nowrap;
   box-shadow: 0 6px 16px -8px rgba(67, 57, 43, 0.6);
-  pointer-events: none;
+  pointer-events: none !important;
 }
 
 .pg-accident-origin::after {
@@ -920,7 +926,7 @@
   position: absolute;
   top: 100%;
   left: 50%;
-  border: 7px solid transparent;
+  border: 6px solid transparent;
   border-top-color: #0c7a55;
   transform: translateX(-50%);
 }

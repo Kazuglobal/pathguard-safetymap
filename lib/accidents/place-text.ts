@@ -1,6 +1,6 @@
 // 事故が多い場所の、名前と説明の言い方。
 
-import { TIME_SLOTS, type AccidentPlace, type AccidentRecord, type PlaceKind } from './places'
+import { ACCIDENT_PLACES_META, TIME_SLOTS, type AccidentPlace, type AccidentRecord, type PlaceFilters, type PlaceKind } from './places'
 
 const KIND_LABELS: Record<PlaceKind, string> = {
   road: '道路',
@@ -59,6 +59,22 @@ export function borderLabel({ borders }: AccidentPlace): string {
   return borders.length > 0 ? `${borders.map(({ name }) => name).join('・')}との境` : ''
 }
 
+/** 選んでいる条件。何も選んでいなければ空 */
+export function conditionLabels({ participant, time, period, fatalOnly }: PlaceFilters): string[] {
+  return [
+    participant === 'pedestrian' ? '歩行者' : participant === 'bicycle' ? '自転車' : '',
+    time === 'all' ? '' : TIME_SLOTS.find(({ key }) => key === time)?.hours ?? '',
+    period === 'recent' ? `${ACCIDENT_PLACES_META.recentFrom}〜${ACCIDENT_PLACES_META.lastYear}年` : '',
+    fatalOnly ? '死亡事故' : '',
+  ].filter(Boolean)
+}
+
+/** 一覧の見出し。いちばん多い場所でも1件なら、「多い」とは言わない */
+export function listHeadline(area: string, { participant, fatalOnly }: PlaceFilters, most: number): string {
+  const who = participant === 'pedestrian' ? '歩行者の' : participant === 'bicycle' ? '自転車の' : ''
+  return `${area}で${who}${fatalOnly ? '死亡事故' : '事故'}が${most === 1 ? '起きた' : '多い'}場所`
+}
+
 export const countText = (count: number): string => `${count.toLocaleString('ja-JP')}件`
 
 export interface PlaceStats {
@@ -70,7 +86,7 @@ export interface PlaceStats {
   rain: number
   weekday: number
   signal: number
-  /** 登校・下校の時間 */
+  /** 平日の、登校・下校の時間 */
   school: number
   byHour: readonly number[]
   byYear: readonly { year: number; count: number }[]
@@ -78,7 +94,7 @@ export interface PlaceStats {
 
 export function placeStats(records: readonly AccidentRecord[], years: readonly number[]): PlaceStats {
   const count = (test: (record: AccidentRecord) => boolean) => records.filter(test).length
-  const schoolHours = TIME_SLOTS.filter(({ key }) => key === 'morning' || key === 'afternoon')
+  const schoolTimes = TIME_SLOTS.filter(({ key }) => key === 'morning' || key === 'afternoon')
   return {
     total: records.length,
     pedestrian: count(({ pedestrian }) => pedestrian),
@@ -88,7 +104,7 @@ export function placeStats(records: readonly AccidentRecord[], years: readonly n
     rain: count(({ weather }) => weather === 'rain'),
     weekday: count(({ dayOff }) => !dayOff),
     signal: count(({ signal }) => signal),
-    school: count(({ hour }) => schoolHours.some(({ includes }) => includes(hour))),
+    school: count((record) => schoolTimes.some(({ includes }) => includes(record))),
     byHour: Array.from({ length: 24 }, (_, hour) => count((record) => record.hour === hour)),
     byYear: years.map((year) => ({ year, count: count((record) => record.year === year) })),
   }
@@ -96,7 +112,7 @@ export function placeStats(records: readonly AccidentRecord[], years: readonly n
 
 /**
  * 歩くときのヒント(多くても2つ)。事故の原因を決めつけず、件数から言えることと、いつでも役に立つ動作だけを書く。
- * 件数が少ない場所では、偶然の偏りを「多い」と言わない。
+ * stats は、画面の条件で絞る前の、その場所のすべての事故。件数が少ない場所では、偶然の偏りを「多い」と言わない。
  */
 export function walkingTips(place: AccidentPlace, stats: PlaceStats): string[] {
   const tips: string[] = []
@@ -104,7 +120,8 @@ export function walkingTips(place: AccidentPlace, stats: PlaceStats): string[] {
   if (enough && stats.dark * 5 >= stats.total * 2) tips.push(`暗い時間の事故が${stats.dark}件あります。明るい色の服や反射材をつけましょう。`)
   if (enough && stats.rain >= 3 && stats.rain * 4 >= stats.total) tips.push(`雨の日の事故が${stats.rain}件あります。かさで前が見えにくいので、いつもよりゆっくり歩きましょう。`)
   if (stats.bicycle >= 3 && stats.bicycle * 3 >= stats.total) tips.push('自転車は、かどの手前で止まり、左右を見てから進みましょう。')
-  if (place.kind === 'intersection') tips.push('青信号でも、曲がってくる車が止まったのを見てからわたりましょう。')
+  // 信号のある事故が1件も記録されていない交差点に、「青信号」と言わない
+  if (place.kind === 'intersection') tips.push(stats.signal > 0 ? '青信号でも、曲がってくる車が止まったのを見てからわたりましょう。' : '車が止まったのを見て、運転する人と目が合ってからわたりましょう。')
   if (place.kind === 'open') tips.push('駐車場では手をつなぎ、バックしてくる車に気をつけましょう。')
   if (place.kind === 'crossing') tips.push('遮断機が下りはじめたら、入らずに待ちましょう。')
   tips.push('道をわたる前に止まって、右・左・もう一度右を見ましょう。')

@@ -20,13 +20,15 @@ export interface PlaceFilters {
 
 export const DEFAULT_FILTERS: PlaceFilters = Object.freeze({ participant: 'all', time: 'all', period: 'all', fatalOnly: false, scope: 'all' })
 
-/** 時間の区切り。build.py の TIMES と同じ(全国・都道府県の一覧は、この区切りの上位だけを持っている) */
-export const TIME_SLOTS: readonly { key: TimeSlot; label: string; hours: string; includes: (hour: number) => boolean }[] = [
+type When = Pick<AccidentRecord, 'hour' | 'dayOff'>
+
+/** 時間の区切り。登校・下校は、土日祝をのぞく。build.py の TIMES と同じ(全国・都道府県の一覧は、この区切りの上位だけを持っている) */
+export const TIME_SLOTS: readonly { key: TimeSlot; label: string; hours: string; includes: (when: When) => boolean }[] = [
   { key: 'all', label: '1日', hours: 'すべての時間', includes: () => true },
-  { key: 'morning', label: '登校', hours: '朝7〜8時台', includes: (hour) => hour === 7 || hour === 8 },
-  { key: 'afternoon', label: '下校', hours: '午後2〜4時台', includes: (hour) => hour >= 14 && hour <= 16 },
-  { key: 'evening', label: '夕方', hours: '夕方5〜6時台', includes: (hour) => hour === 17 || hour === 18 },
-  { key: 'night', label: '夜', hours: '夜7時〜朝4時台', includes: (hour) => hour >= 19 || hour <= 4 },
+  { key: 'morning', label: '登校', hours: '平日の朝7〜8時台', includes: ({ hour, dayOff }) => !dayOff && (hour === 7 || hour === 8) },
+  { key: 'afternoon', label: '下校', hours: '平日の午後2〜4時台', includes: ({ hour, dayOff }) => !dayOff && hour >= 14 && hour <= 16 },
+  { key: 'evening', label: '夕方', hours: '夕方5〜6時台', includes: ({ hour }) => hour === 17 || hour === 18 },
+  { key: 'night', label: '夜', hours: '夜7時〜朝4時台', includes: ({ hour }) => hour >= 19 || hour <= 4 },
 ]
 
 export const PLACE_KINDS = ['road', 'intersection', 'crossing', 'open', 'bridge', 'tunnel'] as const
@@ -55,6 +57,8 @@ export interface AccidentPlace {
   borders: readonly AreaName[]
   /** 事故1件ごとの条件(accidentOf で読む) */
   records: Uint32Array
+  /** 1件だけの場所で、「死亡事故だけ」を選んだときにだけ出すもの(事故が少ない町では、いつも出すので false) */
+  fatalOnly: boolean
 }
 
 export interface AreaSummary extends AreaName {
@@ -68,8 +72,6 @@ export interface AreaSummary extends AreaName {
 
 export interface PlaceFile {
   summary: AreaSummary
-  /** その範囲にある「2件以上の場所」の数。都道府県などの一覧は、このうち上位だけを持つ */
-  spotCount: number
   /** 上位だけの一覧か(全国・都道府県・政令指定都市) */
   topOnly: boolean
   /** 事故が少ない町か(2件以上の場所が少ないので、1件だけの場所も入っている) */
@@ -144,18 +146,19 @@ export function parsePlaceFile(value: unknown): PlaceFile {
   if (![total, walk, bike, fatal, highway, unknown].every(isCount) || !isNames(towns) || !isNames(junctions)) throw new Error(BROKEN)
   if (!Array.isArray(areas) || !areas.every(isArea) || !Array.isArray(places)) throw new Error(BROKEN)
   const areaNames: AreaName[] = areas.map(([code, name]) => ({ code, name }))
+  const includesSingles = value.few === 1
   return {
     summary: {
       code: value.code, name: value.name, total: total as number, pedestrian: walk as number, bicycle: bike as number,
       fatal: fatal as number, highway: highway as number, unknown: unknown as number,
     },
-    spotCount: isCount(spots) ? spots : places.length,
     topOnly: isCount(spots),
-    includesSingles: value.few === 1,
+    includesSingles,
     places: places.map((row: unknown): AccidentPlace => {
       if (!Array.isArray(row) || row.length !== 10) throw new Error(BROKEN)
       const [latitude, longitude, kind, route, area, town, junction, hint, borders, codes] = row as [number, number, number, number, number, number, number, [number, number, number] | 0, number[], string]
       if (!isCount(latitude) || !isCount(longitude) || !PLACE_KINDS[kind] || !isCount(route) || !areaNames[area] || typeof codes !== 'string') throw new Error(BROKEN)
+      const records = decodeRecords(codes)
       return {
         id: `${latitude}-${longitude}`,
         latitude: latitude / 1e5,
@@ -167,7 +170,8 @@ export function parsePlaceFile(value: unknown): PlaceFile {
         junction: junctions[junction] ?? null,
         hint: hint ? { junction: junctions[hint[0]], direction: hint[1], meters: hint[2] } : null,
         borders: borders.map((index) => areaNames[index]),
-        records: decodeRecords(codes),
+        records,
+        fatalOnly: records.length === 1 && !includesSingles,
       }
     }),
   }
@@ -178,7 +182,7 @@ function recordMatcher({ participant, time, period, fatalOnly }: PlaceFilters): 
   const slot = TIME_SLOTS.find(({ key }) => key === time) ?? TIME_SLOTS[0]
   return (record) =>
     (participant === 'all' || (participant === 'pedestrian' ? record.pedestrian : record.bicycle)) &&
-    slot.includes(record.hour) &&
+    slot.includes(record) &&
     (period === 'all' || record.year >= meta.recentFrom) &&
     (!fatalOnly || record.fatal)
 }
@@ -199,7 +203,7 @@ export interface RankedPlace {
 export function rankPlaces(places: readonly AccidentPlace[], filters: PlaceFilters): RankedPlace[] {
   const matches = recordMatcher(filters)
   return places
-    .filter(({ kind }) => filters.scope === 'all' || (kind === 'intersection') === (filters.scope === 'intersection'))
+    .filter(({ kind, fatalOnly }) => (filters.fatalOnly || !fatalOnly) && (filters.scope === 'all' || (kind === 'intersection') === (filters.scope === 'intersection')))
     .map((place) => ({ place, count: place.records.reduce((count, bits) => count + (matches(accidentOf(bits)) ? 1 : 0), 0) }))
     .filter(({ count }) => count > 0)
     .sort((a, b) => b.count - a.count || b.place.records.length - a.place.records.length)

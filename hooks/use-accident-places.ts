@@ -35,7 +35,9 @@ export function useAreaIndex(attempt = 0): { index: AreaIndex | null; failed: bo
 /** となりの町と重なる場所は、どちらのファイルにも入っているので1つにする */
 async function loadAround(index: AreaIndex, around: Around): Promise<AccidentPlace[]> {
   const files = await Promise.all(townsAround(index, around, around.meters).map((code) => loadPlaceFile({ prefecture: code.slice(0, 2), municipality: code })))
-  const places = new Map(files.flatMap((file) => file.places).map((place) => [place.id, place]))
+  // 同じ場所なら、いつも出す方(事故が少ない町のファイル)を残す
+  const places = new Map<string, AccidentPlace>()
+  for (const place of files.flatMap((file) => file.places)) if (places.get(place.id)?.fatalOnly !== false) places.set(place.id, place)
   return [...places.values()].filter((place) => metersBetween(place, around) <= around.meters).sort((a, b) => b.records.length - a.records.length)
 }
 

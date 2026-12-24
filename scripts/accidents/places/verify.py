@@ -5,9 +5,10 @@
 集計のコード(load・grouping・build)は使わず、CSV の読み方も距離の計算(pyproj の測地線)も別に書いている。確かめること:
   1. 市区町村ごとの件数(全体・歩行者・自転車・死亡事故)が、CSV と同じ
   2. どの場所も、円の中で実際に起きた件数より多く数えていない
-  3. まわり60mにほかの場所がない場所は、件数も、年・時刻・歩行者・自転車・死亡の内訳も、CSV とぴったり同じ
+  3. まわり60mにほかの場所がない場所は、件数も、年・時刻・歩行者・自転車・死亡・土日祝の内訳も、CSV とぴったり同じ
   4. 全国の場所の件数を足すと、「まとめた事故」の件数になる(1件を二重に数えていない)
   5. 全国・都道府県・政令指定都市のファイルから出す上位30が、すべての場所から出す上位30と、画面のどの条件でも同じ
+  6. 道路の死亡事故は、すべてどこかの場所に入っている
 """
 import argparse
 import csv
@@ -26,7 +27,7 @@ LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 RADIUS = 30.0
 ROUNDING = 1.0  # 中心の位置は 0.00001 度(約1m)に丸めてあるので、円のふちの前後1mはどちらともいえない
 COLUMNS = ('都道府県コード', '市区町村コード', '路線コード', '事故内容', '発生日時　　年', '発生日時　　時',
-           '当事者種別（当事者A）', '当事者種別（当事者B）', '地点　緯度（北緯）', '地点　経度（東経）')
+           '当事者種別（当事者A）', '当事者種別（当事者B）', '地点　緯度（北緯）', '地点　経度（東経）', '曜日(発生年月日)', '祝日(発生年月日)')
 
 
 def dms(value: str) -> float:
@@ -44,30 +45,31 @@ def read(job: tuple[str, str]) -> np.ndarray:
         header = [name.strip() for name in next(reader)]
         at = [header.index(name) for name in COLUMNS]
         for row in reader:
-            prefecture, town, route, outcome, occurred, hour, a, b, latitude, longitude = (row[index].strip() for index in at)
+            prefecture, town, route, outcome, occurred, hour, a, b, latitude, longitude, weekday, holiday = (row[index].strip() for index in at)
             if not 2019 <= int(occurred) <= 2025:
                 continue
             parties = {a.zfill(2), b.zfill(2)}
             rows.append((int(prefectures[prefecture] + town.zfill(3)), 4000 <= int(route) // 10 <= 5999, int(occurred), int(hour),
-                         '61' in parties, bool(parties & {'51', '52'}), outcome == '1', dms(latitude), dms(longitude)))
+                         '61' in parties, bool(parties & {'51', '52'}), outcome == '1', dms(latitude), dms(longitude), weekday in ('1', '7') or holiday == '1'))
     return np.array(rows, dtype=np.float64)
 
 
-def decode(text: str) -> list[tuple[int, int, bool, bool, bool]]:
+def decode(text: str) -> list[tuple[int, int, bool, bool, bool, bool]]:
+    """(年, 時, 歩行者, 自転車, 死亡, 土日祝)"""
     result = []
     for start in range(0, len(text), 4):
         bits = 0
         for letter in text[start:start + 4]:
             bits = bits * 64 + LETTERS.index(letter)
-        result.append((2019 + (bits >> 18), bits >> 13 & 31, bool(bits >> 12 & 1), bool(bits >> 11 & 1), bool(bits >> 10 & 1)))
+        result.append((2019 + (bits >> 18), bits >> 13 & 31, bool(bits >> 12 & 1), bool(bits >> 11 & 1), bool(bits >> 10 & 1), bool(bits & 1)))
     return result
 
 
-def screen_top(rows: list[list], ward_of: list[str], inside, scope: str, matches, top: int) -> list[tuple[int, int, int]]:
+def screen_top(rows: list[list], scope: str, singles: bool, matches, top: int) -> list[tuple[int, int, int]]:
     """画面(lib/accidents/places.ts の rankPlaces)と同じ順で、上位の [緯度, 経度, 件数] を出す"""
     ranked = []
-    for order, (row, ward) in enumerate(zip(rows, ward_of)):
-        if not inside(ward) or (scope != 'all' and (row[2] == 1) != (scope == 'intersection')):
+    for order, row in enumerate(rows):
+        if (len(row[-1]) < 2 and not singles) or (scope != 'all' and (row[2] == 1) != (scope == 'intersection')):
             continue
         count = sum(1 for record in row[-1] if matches(record))
         if count:
@@ -81,8 +83,7 @@ def check_regions(files: dict[str, dict], problems: list[str]) -> int:
     every = {}
     for file in files.values():
         for row in file['places']:
-            if len(row[9]) >= 8:
-                every.setdefault((row[0], row[1]), ([*row[:3], decode(row[9])], file['areas'][row[4]][0]))
+            every.setdefault((row[0], row[1]), ([*row[:3], decode(row[9])], file['areas'][row[4]][0]))
     ordered = sorted(every.values(), key=lambda item: (-len(item[0][-1]), item[0][0], item[0][1]))
     rows, wards = [row for row, _ in ordered], [ward for _, ward in ordered]
     people = {'all': lambda r: True, 'walk': lambda r: r[2], 'bike': lambda r: r[3]}
@@ -102,14 +103,15 @@ def check_regions(files: dict[str, dict], problems: list[str]) -> int:
         else:
             inside = lambda ward, code=code, city=region['name']: ward[:2] == code[:2] and names[ward].startswith(city)
         chosen = [index for index, ward in enumerate(wards) if inside(ward)]
-        own_rows, own_wards = [rows[index] for index in chosen], [wards[index] for index in chosen]
+        own_rows = [rows[index] for index in chosen]
         listed = [[*row[:3], decode(row[9])] for row in region['places']]
         # 全国は場所が多いので、件数の多い組み合わせだけを確かめる
         for who, when, recent, fatal, scope in (combos[::12] if code == 'jp' else combos[number % 6::6]):
             hours = set(times[when])
-            matches = lambda r, who=people[who], recent=recent, fatal=fatal: who(r) and r[1] in hours and (not recent or r[0] >= meta['recentFrom']) and (not fatal or r[4])
-            expected = screen_top(own_rows, own_wards, lambda ward: True, scope, matches, meta['regionTop'])
-            actual = screen_top(listed, [''] * len(listed), lambda ward: True, scope, matches, meta['regionTop'])
+            weekday = when in ('go', 'back')
+            matches = lambda r, who=people[who], recent=recent, fatal=fatal: who(r) and r[1] in hours and not (weekday and r[5]) and (not recent or r[0] >= meta['recentFrom']) and (not fatal or r[4])
+            expected = screen_top(own_rows, scope, fatal, matches, meta['regionTop'])
+            actual = screen_top(listed, scope, fatal, matches, meta['regionTop'])
             checked += 1
             if expected != actual:
                 problems.append(f'{region["name"]} の上位: {who}/{when}/{"最近" if recent else "全期間"}/{"死亡" if fatal else "すべて"}/{scope} が全場所から数えた結果と違う')
@@ -121,7 +123,7 @@ def main() -> None:
     parser.add_argument('--csv', action='append', required=True, metavar='YEAR=PATH')
     with ProcessPoolExecutor(3) as pool:
         table = np.concatenate(list(pool.map(read, [tuple(item.split('=', 1)) for item in parser.parse_args().csv])))
-    area, highway, year, hour, walk, bike, fatal, latitude, longitude = table.T
+    area, highway, year, hour, walk, bike, fatal, latitude, longitude, day_off = table.T
     located = (latitude > 20) & (latitude < 46) & (longitude > 122) & (longitude < 154)
     print(f'CSV の期間内の事故 {len(table):,} 件', flush=True)
 
@@ -184,7 +186,7 @@ def main() -> None:
                 continue
             inside = members[order[starts[index]:starts[index + 1]]]
             inside = inside[distance[order[starts[index]:starts[index + 1]]] <= RADIUS]
-            expected = sorted(zip(year[inside].astype(int).tolist(), hour[inside].astype(int).tolist(), (walk[inside] == 1).tolist(), (bike[inside] == 1).tolist(), (fatal[inside] == 1).tolist()))
+            expected = sorted(zip(year[inside].astype(int).tolist(), hour[inside].astype(int).tolist(), (walk[inside] == 1).tolist(), (bike[inside] == 1).tolist(), (fatal[inside] == 1).tolist(), (day_off[inside] == 1).tolist()))
             if expected != sorted(decode(texts[chosen[index]])):
                 problems.append(f'{keys[chosen[index]].tolist()}: 内訳が CSV と違う')
             else:
@@ -198,6 +200,11 @@ def main() -> None:
     if int(counts.sum()) > len(street):
         problems.append('場所の件数の合計が、道路の事故の件数より多い')
     print(f'4. 2件以上の場所の合計 {int(counts[several].sum()):,} 件 (道路の事故 {len(street):,} 件の {counts[several].sum() / len(street):.1%})')
+
+    deaths, listed = int(fatal[street].sum()), sum(record[4] for text in texts for record in decode(text))
+    if deaths != listed:
+        problems.append(f'道路の死亡事故 {deaths} 件のうち、場所に入っているのは {listed} 件')
+    print(f'6. 道路の死亡事故 {deaths:,} 件がすべて場所に入っている', flush=True)
 
     checked = check_regions(files, problems)
     print(f'5. 全国・都道府県・政令指定都市の上位: {checked:,} 通りの範囲と条件で比べた', flush=True)

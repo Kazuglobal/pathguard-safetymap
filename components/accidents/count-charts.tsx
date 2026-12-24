@@ -10,7 +10,7 @@ const EMPHASIS = '#D8660A'
 const CONTEXT = '#B9AC92'
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
 const SCHOOL = TIME_SLOTS.filter(({ key }) => key === 'morning' || key === 'afternoon')
-const isSchoolHour = (hour: number) => SCHOOL.some(({ includes }) => includes(hour))
+const isSchoolHour = (hour: number) => SCHOOL.some(({ includes }) => includes({ hour, dayOff: false }))
 /** 目盛りの文字を、その時刻の棒のまん中に合わせる(1列 = 1時間) */
 const TICKS = [
   { text: '0時', column: '1 / span 3', align: 'left' },

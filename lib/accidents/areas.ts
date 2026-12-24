@@ -6,8 +6,9 @@ export interface Area {
   /** 都道府県は2桁、市区町村と政令指定都市は5桁(JIS) */
   code: string
   name: string
-  kana: string
   total: number
+  /** さがすときに比べる、名前とよみ(normalizeReading をかけたもの) */
+  keys: { name: string; reading: string }
 }
 
 export interface Town extends Area {
@@ -45,7 +46,7 @@ const BROKEN = '市区町村の一覧の形が違います'
 function toArea(row: unknown): Area {
   const [code, name, kana, total] = Array.isArray(row) ? row : []
   if (typeof code !== 'string' || typeof name !== 'string' || typeof kana !== 'string' || typeof total !== 'number') throw new Error(BROKEN)
-  return { code, name, kana, total }
+  return { code, name, total, keys: { name: normalizeReading(name), reading: normalizeReading(kana) } }
 }
 
 export function parseAreaIndex(value: unknown): AreaIndex {
@@ -90,16 +91,16 @@ export interface AreaOption {
   prefectureName: string
 }
 
-/** ひらがな・カタカナ・全角のちがいをそろえる */
+/** ひらがな・カタカナ・全角と、「茅ヶ崎」「茅ケ崎」の書き方のちがいをそろえる。入力と町の名前の両方にかけて比べる */
 export function normalizeReading(value: string): string {
-  return value.normalize('NFKC').replace(/\s+/g, '').replace(/[ァ-ヶ]/g, (letter) => String.fromCharCode(letter.charCodeAt(0) - 0x60)).toLowerCase()
+  return value.normalize('NFKC').replace(/\s+/g, '').replace(/[ァ-ヶ]/g, (letter) => String.fromCharCode(letter.charCodeAt(0) - 0x60)).replace(/ゖ/g, 'け').replace(/ゕ/g, 'か').toLowerCase()
 }
 
 /** 0 = 名前の始まり / 1 = 読みの始まり / 2 = 途中に含む / null = 合わない */
-function matchLevel(query: string, { name, kana }: Area, prefectureName: string): number | null {
+function matchLevel(query: string, { keys: { name, reading } }: Area, prefectureKey: string): number | null {
   if (name.startsWith(query)) return 0
-  if (kana.startsWith(query)) return 1
-  if (name.includes(query) || `${prefectureName}${name}`.startsWith(query) || (query.length >= 2 && kana.includes(query))) return 2
+  if (reading.startsWith(query)) return 1
+  if (name.includes(query) || (query.length >= 2 && reading.includes(query)) || `${prefectureKey}${name}`.startsWith(query)) return 2
   return null
 }
 
@@ -107,20 +108,20 @@ function matchLevel(query: string, { name, kana }: Area, prefectureName: string)
 export function searchAreas(index: AreaIndex, text: string, limit = 8): AreaOption[] {
   const query = normalizeReading(text)
   if (!query) return []
-  const prefectureName = (code: string) => index.prefectures.find((prefecture) => prefecture.code === code.slice(0, 2))?.name ?? ''
-  const candidates = [
-    ...index.cities.map((area) => ({ area, selection: { prefecture: area.code.slice(0, 2), municipality: area.code }, parent: prefectureName(area.code) })),
-    ...index.towns.map((area) => ({ area, selection: { prefecture: area.code.slice(0, 2), municipality: area.code }, parent: prefectureName(area.code) })),
-    ...index.prefectures.map((area) => ({ area, selection: { prefecture: area.code, municipality: '' }, parent: '' })),
-  ]
+  const prefectures = new Map(index.prefectures.map((prefecture) => [prefecture.code, prefecture]))
+  const municipalities = [...index.cities, ...index.towns].map((area) => {
+    const prefecture = area.code.slice(0, 2)
+    return { area, selection: { prefecture, municipality: area.code }, parent: prefectures.get(prefecture) }
+  })
+  const candidates = [...municipalities, ...index.prefectures.map((area) => ({ area, selection: { prefecture: area.code, municipality: '' }, parent: undefined }))]
   return candidates
     .flatMap(({ area, selection, parent }) => {
-      const level = matchLevel(query, area, parent)
+      const level = matchLevel(query, area, parent?.keys.name ?? '')
       return level === null ? [] : [{ area, selection, parent, level }]
     })
     .sort((a, b) => a.level - b.level || a.area.name.length - b.area.name.length || b.area.total - a.area.total)
     .slice(0, limit)
-    .map(({ area, selection, parent }) => ({ selection, name: area.name, prefectureName: parent }))
+    .map(({ area, selection, parent }) => ({ selection, name: area.name, prefectureName: parent?.name ?? '' }))
 }
 
 export function areaName(index: AreaIndex | null, { prefecture, municipality }: AreaSelection): string {

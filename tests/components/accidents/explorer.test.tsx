@@ -54,7 +54,7 @@ beforeEach(() => {
   broken = false
   map.props = null
   window.localStorage.clear()
-  Element.prototype.scrollIntoView = vi.fn()
+  window.scrollTo = vi.fn()
   for (const name of ['pushState', 'replaceState'] as const) {
     const original = History.prototype[name]
     vi.spyOn(window.history, name).mockImplementation((...args) => { original.apply(window.history, args); window.dispatchEvent(new Event('test:navigate')) })
@@ -77,14 +77,17 @@ describe('町の交通事故が多い場所', () => {
     expect(cards()[0]).toHaveTextContent('4件')
   })
 
-  it('選んだ町を覚えておき、次に開いたときにその町を出す。「全国」にもどしたら、また町へもどさない', async () => {
-    window.localStorage.setItem('pathguardian:lp-town:v1', JSON.stringify({ prefecture: '08', town: '08201' }))
+  it('はじめては紹介ページの「うちの町」を開く。ここで選んだ町は別に覚え、「うちの町」を書きかえない', async () => {
+    const lpTown = JSON.stringify({ prefecture: '08', town: '08201' })
+    window.localStorage.setItem('pathguardian:lp-town:v1', lpTown)
     await open('/accidents')
     expect(await screen.findByRole('heading', { name: '水戸市で事故が多い場所' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /見ている場所/ }))
     fireEvent.change(screen.getByLabelText('都道府県'), { target: { value: '' } })
     expect(await screen.findByRole('heading', { name: '全国で事故が多い場所' })).toBeInTheDocument()
     expect(window.location.pathname + window.location.search).toBe('/accidents')
+    expect(window.localStorage.getItem('pathguardian:lp-town:v1')).toBe(lpTown)
+    expect(JSON.parse(window.localStorage.getItem('pathguardian:accidents-area:v1')!)).toEqual({ prefecture: '', town: '' })
   })
 
   it('歩行者・登校の時間で絞ると、件数と順番と見出しが変わる', async () => {
@@ -92,8 +95,10 @@ describe('町の交通事故が多い場所', () => {
     fireEvent.click(screen.getByRole('button', { name: '歩行者' }))
     expect(screen.getByRole('heading', { name: '水戸市で歩行者の事故が多い場所' })).toBeInTheDocument()
     expect(cards().map((card) => card.textContent)).toEqual([expect.stringContaining('酒門町交差点'), expect.stringContaining('大工町交差点')])
-    fireEvent.click(screen.getByRole('button', { name: '登校(朝7〜8時台)' }))
+    fireEvent.click(screen.getByRole('button', { name: '登校(平日の朝7〜8時台)' }))
     expect(cards()).toHaveLength(1)
+    expect(screen.getByRole('heading', { name: '水戸市で歩行者の事故が起きた場所' })).toBeInTheDocument()
+    expect(screen.getByText(/水戸市の7年ぶんの事故/)).toBeInTheDocument()
     expect(window.location.search).toContain('participant=pedestrian&time=morning')
     expect(map.props?.ranked.map(({ count }) => count)).toEqual([1])
   })
@@ -105,6 +110,23 @@ describe('町の交通事故が多い場所', () => {
     fireEvent.click(screen.getByRole('button', { name: '条件をもどす' }))
     expect(cards()).toHaveLength(3)
     expect(window.location.search).toBe('?prefecture=08&municipality=08201')
+  })
+
+  it('続けて押しても、先に選んだ条件が消えない', async () => {
+    await open('/accidents?prefecture=08&municipality=08201')
+    act(() => { screen.getByRole('button', { name: '歩行者' }).click(); screen.getByRole('button', { name: '夕方(夕方5〜6時台)' }).click() })
+    expect(window.location.search).toContain('participant=pedestrian&time=evening')
+  })
+
+  it('絞っているときは、カードの件数が条件に合う分だけだと書き、登下校の件数は出さない', async () => {
+    await open('/accidents?prefecture=08&municipality=08201&participant=pedestrian&time=morning')
+    fireEvent.click(cards()[0])
+    expect(screen.getByText(/いまの条件\(歩行者・平日の朝7〜8時台\)に合う/)).toHaveTextContent('に合う1件の内訳です。この場所の事故は、ぜんぶで3件あります。')
+    expect(screen.queryByText('平日の登下校の時間')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '1日(すべての時間)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'すべて' }))
+    expect(screen.queryByText(/いまの条件/)).not.toBeInTheDocument()
+    expect(screen.getByText('平日の登下校の時間')).toBeInTheDocument()
   })
 
   it('カードを開くと時間・年ごとの件数が出て、地図でもその場所を選ぶ。もう一度押すと閉じる', async () => {
@@ -124,7 +146,7 @@ describe('町の交通事故が多い場所', () => {
   it('共有されたリンクで開くと、その場所のカードまで動く', async () => {
     await open('/accidents?prefecture=08&municipality=08201&place=3634082-14048151')
     expect(cards()[1]).toHaveAttribute('aria-expanded', 'true')
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(window.scrollTo).toHaveBeenCalledTimes(1)
   })
 
   it('一覧にまだ出していない場所を地図で選ぶと、一覧の上に出す', async () => {
@@ -197,8 +219,35 @@ describe('町の交通事故が多い場所', () => {
     fireEvent.click(within(found).getByRole('button'))
     expect(await screen.findByRole('heading', { name: '五軒小学校のまわりで事故が多い場所' })).toBeInTheDocument()
     expect(window.location.search).toBe('')
-    // 「戻る」を押したら、まわりをやめて URL の範囲を出す
+    // 「戻る」を押したら、まわりをやめて、その前に見ていた範囲を出す
     act(() => { window.dispatchEvent(new PopStateEvent('popstate')) })
     expect(await screen.findByRole('heading', { name: '全国で事故が多い場所' })).toBeInTheDocument()
+  })
+
+  it('現在地を待つ間に町を選んだら、あとから届いた現在地で上書きしない', async () => {
+    let arrive: PositionCallback = () => undefined
+    vi.stubGlobal('navigator', Object.assign(Object.create(window.navigator), { geolocation: { getCurrentPosition: (done: PositionCallback) => { arrive = done } } }))
+    await open('/accidents')
+    const before = window.history.length
+    fireEvent.click(screen.getByRole('button', { name: '現在地' }))
+    fireEvent.change(screen.getByLabelText('町の名前・学校の名前でさがす'), { target: { value: '水戸' } })
+    fireEvent.click(await screen.findByRole('button', { name: /水戸市\s*茨城県/ }))
+    act(() => arrive({ coords: { latitude: 36.381, longitude: 140.458 } } as GeolocationPosition))
+    expect(await screen.findByRole('heading', { name: '水戸市で事故が多い場所' })).toBeInTheDocument()
+    // もう一度押せば、現在地へ動く。前に見ていた町へ戻れるように、履歴を1つ足す
+    fireEvent.click(screen.getByRole('button', { name: '現在地' }))
+    act(() => arrive({ coords: { latitude: 36.381, longitude: 140.458 } } as GeolocationPosition))
+    expect(await screen.findByRole('heading', { name: '現在地のまわりで事故が多い場所' })).toBeInTheDocument()
+    expect(window.history.length).toBe(before + 2)
+  })
+
+  it('位置情報を断られた知らせは、町を選んだら消える', async () => {
+    vi.stubGlobal('navigator', Object.assign(Object.create(window.navigator), { geolocation: { getCurrentPosition: (_: PositionCallback, fail: PositionErrorCallback) => fail({ code: 1, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3, message: '' }) } }))
+    await open('/accidents')
+    fireEvent.click(screen.getByRole('button', { name: '現在地' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('位置情報')
+    fireEvent.change(screen.getByLabelText('町の名前・学校の名前でさがす'), { target: { value: '水戸' } })
+    fireEvent.click(await screen.findByRole('button', { name: /水戸市\s*茨城県/ }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

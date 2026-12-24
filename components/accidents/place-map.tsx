@@ -60,6 +60,8 @@ function createPin({ place, count, number }: RankedPlace, onChoose: (id: string)
   pin.type = 'button'
   pin.tabIndex = -1
   pin.className = 'pg-accident-pin'
+  // Mapbox は、書いていないと role="img" を付けて、ボタンとして読まれなくなる
+  pin.setAttribute('role', 'button')
   pin.style.setProperty('--pin', HOTSPOT_TIER_COLORS[hotspotTier(count)])
   pin.textContent = String(number)
   pin.setAttribute('aria-label', `${number}番目 ${placeTitle(place)} ${countText(count)}`)
@@ -81,7 +83,7 @@ const setData = (map: mapboxgl.Map, source: string, data: GeoJSON.GeoJSON) => (m
 interface PlaceMapProps {
   ranked: readonly RankedPlace[]
   chosen: RankedPlace | null
-  around: (Around & { label: string }) | null
+  around: (Around & { label: string; mark: string }) | null
   /** これが変わったときだけ、番号つきの場所が入る範囲へ地図を動かす */
   viewKey: string
   onChoose: (id: string) => void
@@ -124,7 +126,8 @@ export default function PlaceMap({ ranked, chosen, around, viewKey, onChoose }: 
     instance.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-left')
     instance.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right')
     let ready = false
-    instance.on('load', () => { ready = true; addLayers(instance); setMap(instance) })
+    // 途中でタイルが1枚読めなくても、地図が開けたら「読み込めませんでした」を消す
+    instance.on('load', () => { ready = true; setFailed(false); addLayers(instance); setMap(instance) })
     // 地図の一部の画像が読めないだけなら、そのまま使えるようにしておく
     instance.on('error', () => { if (!ready) setFailed(true) })
     instance.on('click', tap)
@@ -184,8 +187,11 @@ export default function PlaceMap({ ranked, chosen, around, viewKey, onChoose }: 
     if (!map || !around) return
     const element = document.createElement('div')
     element.className = 'pg-accident-origin'
-    element.textContent = around.label
-    element.style.zIndex = String(NUMBERED_PLACES + 2)
+    element.textContent = around.mark
+    element.setAttribute('role', 'img')
+    element.setAttribute('aria-label', around.label)
+    // 近くの番号を隠さないように、番号の下に置く
+    element.style.zIndex = '0'
     const marker = new mapboxgl.Marker({ element, anchor: 'bottom' }).setLngLat([around.longitude, around.latitude]).addTo(map)
     return () => { marker.remove() }
   }, [map, around])

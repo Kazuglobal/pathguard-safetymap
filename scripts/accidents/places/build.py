@@ -4,7 +4,7 @@
 
 出すもの(すべて公開データ。元の事故の番号・日付・細かい時刻は出さない):
   public/data/accidents/areas.json             都道府県・市区町村の一覧(読みがな・件数)
-  public/data/accidents/towns/<市区町村>.json  その町の「同じ場所(半径30m)で2件以上」の場所ぜんぶ(少ない町では1件の場所も)
+  public/data/accidents/towns/<市区町村>.json  その町の「同じ場所(半径30m)で2件以上」の場所ぜんぶ。1件だけの場所は、少ない町と死亡事故だけ
   public/data/accidents/regions/<範囲>.json    全国・都道府県・政令指定都市で、条件ごとの上位に入る場所
   lib/data/accident-places.json                期間・件数・出典(画面の「データについて」)
 """
@@ -31,8 +31,9 @@ WITHOUT_RECORDS = set(range(1695, 1701))  # 北方領土の6村。警察庁の�
 KIND_ROAD, KIND_INTERSECTION, KIND_CROSSING, KIND_OPEN, KIND_BRIDGE, KIND_TUNNEL = range(6)
 ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 
-# 画面の条件(lib/accidents/places.ts と同じ)。全国・都道府県の一覧は、この組み合わせすべての上位を入れる
+# 画面の条件(lib/accidents/places.ts と同じ)。全国・都道府県の一覧は、この組み合わせすべての上位を入れる。登校(go)と下校(back)は平日だけ
 TIMES = {'all': range(24), 'go': range(7, 9), 'back': range(14, 17), 'evening': range(17, 19), 'night': (*range(19, 24), *range(0, 5))}
+WEEKDAY_ONLY = {'go', 'back'}
 RECENT_FROM = LAST_YEAR - 2
 REGION_TOP = 30
 FEW_PLACES = 10  # 2件以上の場所がこれより少ない町では、1件だけの場所も出す(何も出ない町をなくす)
@@ -98,20 +99,20 @@ def read_codes(path: Path) -> dict[int, tuple[str, str, str, str]]:
 
 
 def region_members(kept: dict[str, np.ndarray], kinds: np.ndarray, size: np.ndarray, tie: np.ndarray, regions: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
-    """全国・都道府県・市ごとに、どの条件でも上位 REGION_TOP に入る場所をすべて集める"""
+    """全国・都道府県・市ごとに、どの条件でも上位 REGION_TOP に入る場所をすべて集める。1件だけの場所は「死亡事故だけ」のときに出す"""
     chosen = {name: set() for name in regions}
     count = len(size)
     people = {'all': np.ones(len(kept['place']), bool), 'walk': kept['pedestrian'], 'bike': kept['bicycle']}
     for who in people.values():
-        for hours in TIMES.values():
-            in_time = np.isin(kept['hour'], tuple(hours))
+        for slot, hours in TIMES.items():
+            in_time = np.isin(kept['hour'], tuple(hours)) & (~kept['day_off'] if slot in WEEKDAY_ONLY else True)
             for recent in (False, True):
                 in_years = kept['year'] >= RECENT_FROM if recent else True
                 for fatal in (False, True):
                     flag = who & in_time & in_years & (kept['fatal'] if fatal else True)
                     total = np.bincount(kept['place'][flag], minlength=count)
                     ranking = np.lexsort((tie, -size, -total))
-                    ranking = ranking[total[ranking] > 0]
+                    ranking = ranking[(total[ranking] > 0) & (fatal | (size[ranking] >= MINIMUM))]
                     for kind in (None, True, False):
                         order = ranking if kind is None else ranking[(kinds[ranking] == KIND_INTERSECTION) == kind]
                         for name, inside in regions.items():
@@ -199,7 +200,8 @@ def main() -> None:
     place, centers = group_places(street.latitude, street.longitude)
     grouped, repeated = int((place >= 0).sum()), len(centers)
     quiet = quiet_towns(place, street_police, towns)
-    alone = np.flatnonzero((place < 0) & np.isin(street_police, sorted(quiet)))
+    # 1件だけの場所: 少ない町ではすべて。ほかの町では死亡事故だけ(「死亡事故だけ」を選んだときに、もれなく出す)
+    alone = np.flatnonzero((place < 0) & (np.isin(street_police, sorted(quiet)) | street.fatal))
     place[alone] = repeated + np.arange(len(alone))
     centers = np.concatenate([centers, alone])
     latitude = np.round(street.latitude[centers] * 1e5).astype(np.int64)
@@ -212,7 +214,7 @@ def main() -> None:
     renumber[order] = np.arange(len(order))
     inside = np.flatnonzero(place >= 0)
     members, at = street.take(inside), renumber[place[inside]]
-    print(f'まとめ: {repeated:,} か所 / {grouped:,} 件 (道路の事故 {len(street):,} 件)。少ない町 {len(quiet)} の1件の場所 {len(alone):,}', flush=True)
+    print(f'まとめ: {repeated:,} か所 / {grouped:,} 件 (道路の事故 {len(street):,} 件)。少ない町 {len(quiet)}。1件だけの場所(少ない町と死亡事故) {len(alone):,}', flush=True)
 
     kind, route = place_kinds(members, at, size), national_routes(members, at, size)
     match = match_towns(options.towns, latitude / 1e5, longitude / 1e5, RADIUS_METERS)
@@ -256,10 +258,10 @@ def main() -> None:
         places = np.array(listed.get(code, []), dtype=np.int64)
         sizes[code] = write(OUTPUT / f'towns/{code:05d}.json', {'code': f'{code:05d}', 'name': towns[code], **({'few': 1} if code in quiet else {}), **summary(police == code), **table.file(places, names, code)})
 
-    regions = {'jp': size >= MINIMUM}
-    regions |= {f'{prefecture:02d}': (area // 1000 == prefecture) & (size >= MINIMUM) for prefecture in range(1, 48)}
-    regions |= {f'{parent:05d}': np.isin(area, wards) & (size >= MINIMUM) for parent, wards in children.items()}
-    kept = {'place': at, 'hour': members.hour, 'year': members.year, 'pedestrian': members.pedestrian, 'bicycle': members.bicycle, 'fatal': members.fatal}
+    regions = {'jp': np.ones(len(size), bool)}
+    regions |= {f'{prefecture:02d}': area // 1000 == prefecture for prefecture in range(1, 48)}
+    regions |= {f'{parent:05d}': np.isin(area, wards) for parent, wards in children.items()}
+    kept = {'place': at, 'hour': members.hour, 'year': members.year, 'pedestrian': members.pedestrian, 'bicycle': members.bicycle, 'fatal': members.fatal, 'day_off': members.day_off}
     top = region_members(kept, kind, size, np.arange(len(size)), regions)
     prefecture_name = {code // 1000: value[0] for code, value in codes.items()}
     region_sizes = {}
@@ -270,7 +272,7 @@ def main() -> None:
             title, flag = prefecture_name[int(name)], accidents.area // 1000 == int(name)
         else:
             title, flag = names[int(name)], np.isin(police, children[int(name)])
-        region_sizes[name] = write(OUTPUT / f'regions/{name}.json', {'code': name, 'name': title, 'spots': int(regions[name].sum()), **summary(flag), **table.file(chosen, names, None)})
+        region_sizes[name] = write(OUTPUT / f'regions/{name}.json', {'code': name, 'name': title, 'spots': int((regions[name] & (size >= MINIMUM)).sum()), **summary(flag), **table.file(chosen, names, None)})
 
     def bounds(code: int) -> list[int] | int:
         # 場所のある範囲 [南, 西, 北, 東](度 × 1000)。「この地点のまわり」で、どの町のファイルを読むかを決める

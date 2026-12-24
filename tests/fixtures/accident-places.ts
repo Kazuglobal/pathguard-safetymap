@@ -11,12 +11,13 @@ interface TestAccident {
   dark?: boolean
   rain?: boolean
   signal?: boolean
+  dayOff?: boolean
 }
 
 /** scripts/accidents/places/build.py の record_bits と同じ並び */
-export function encodeAccident({ year = 2020, hour = 12, pedestrian = false, bicycle = false, fatal = false, dark = false, rain = false, signal = false }: TestAccident = {}): string {
+export function encodeAccident({ year = 2020, hour = 12, pedestrian = false, bicycle = false, fatal = false, dark = false, rain = false, signal = false, dayOff = false }: TestAccident = {}): string {
   const flag = (value: boolean, shift: number) => (value ? 1 << shift : 0)
-  const bits = ((year - 2019) << 18) | (hour << 13) | flag(pedestrian, 12) | flag(bicycle, 11) | flag(fatal, 10) | (1 << 8) | flag(dark, 7) | flag(rain, 5) | flag(signal, 4)
+  const bits = ((year - 2019) << 18) | (hour << 13) | flag(pedestrian, 12) | flag(bicycle, 11) | flag(fatal, 10) | (1 << 8) | flag(dark, 7) | flag(rain, 5) | flag(signal, 4) | flag(dayOff, 0)
   return [18, 12, 6, 0].map((shift) => ALPHABET[(bits >> shift) & 63]).join('')
 }
 
