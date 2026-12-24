@@ -25,6 +25,7 @@ vi.mock("@/lib/api-usage-logger", () => ({ logApiUsage: vi.fn() }))
 
 vi.mock("@/lib/hunter/observability", () => ({
   logAnalyzeFallback: vi.fn(),
+  logReviewMissing: vi.fn(),
 }))
 
 vi.mock("@/lib/hunter/answer-cache", () => ({
@@ -63,7 +64,7 @@ import { getActor } from "@/lib/auth/actor"
 import { getHunterPhoto } from "@/lib/db/repos/hunter.repo"
 import { applyMissionProgress, recordSafetyQuestAttemptAndAward } from "@/lib/db/repos/gamification.repo"
 import { analyzeHunterImage } from "@/lib/hunter/hunter-ai"
-import { logAnalyzeFallback } from "@/lib/hunter/observability"
+import { logAnalyzeFallback, logReviewMissing } from "@/lib/hunter/observability"
 import { claimSessionScore, getAnswerKey, isAnswerCacheConfigured, putAnswerKey } from "@/lib/hunter/answer-cache"
 import { checkApiRateLimit, checkGeminiRateLimit } from "@/lib/upstash-rate-limiter"
 import { uploadMaskedPhoto, createPhotoSignedUrl } from "@/lib/hunter/storage"
@@ -171,6 +172,18 @@ describe("/api/hunter/analyze", () => {
     expect(checkGeminiRateLimit).toHaveBeenCalledWith("hunter-analyze:user-1", 3)
     // 切り出す方法を渡し忘れると、エラーにならずに拡大なしの解析になる
     expect(vi.mocked(analyzeHunterImage).mock.calls[0][1].cropper).toEqual(expect.any(Function))
+  })
+
+  it("records when the second look did not finish, because the answer then rests on the first pass alone", async () => {
+    const { POST } = await import("@/app/api/hunter/analyze/route")
+    for (const [reviewed, calls] of [[true, 0], [false, 1]] as const) {
+      vi.mocked(logReviewMissing).mockClear()
+      vi.mocked(analyzeHunterImage).mockResolvedValue({ ...exploreResult([detectedHazard]), reviewed } as any)
+      const res = await POST(makeJsonRequest("http://localhost/api/hunter/analyze", validBody))
+      expect((await res.json()).mode).toBe("explore")
+      expect(logReviewMissing).toHaveBeenCalledTimes(calls)
+    }
+    expect(logReviewMissing).toHaveBeenCalledWith(expect.any(String))
   })
 
   it("rejects a photo too large to send twice within the Worker's memory", async () => {

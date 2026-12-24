@@ -80,6 +80,7 @@ describe("imagesCropperFor", () => {
     // 1600×1200 の写真全体を 1024 に縮めた大きさ。切り出し範囲(544×408)と同じ 4:3
     mocks.env = { IMAGES: fakeImages({ w: 1024, h: 768 }) }
     expect(await crop(PHOTO, [REGION])).toEqual([null])
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("unexpected size"))
   })
 
   it("範囲が大きくて縮めて返ってきたときは、縮んだ大きさのまま使う", async () => {
@@ -122,6 +123,8 @@ describe("imagesCropperFor", () => {
       const result = crop(PHOTO, [REGION])
       await vi.advanceTimersByTimeAsync(6_000)
       expect(await result).toEqual([null])
+      // 本番で毎回時間切れになっていても気づけるように、記録に残す
+      expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("photo crop timed out"))
     } finally {
       vi.useRealTimers()
     }

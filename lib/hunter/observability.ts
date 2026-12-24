@@ -24,18 +24,28 @@ export function logAnalyzeFallback(
       sessionId,
     }),
   )
-  void reportToSentry(reason, sessionId)
+  void reportToSentry(`hunter_analyze_fallback:${reason}`, { hunter_fallback_reason: reason }, sessionId)
+}
+
+/**
+ * 2 回目の見直しが終わらず、1 回目の結果だけで危険を出した事実を記録する。
+ * 画面は止まらないので、ここに残さないと、見直しが毎回失敗していても気づけない(的外れが増える)。
+ */
+export function logReviewMissing(sessionId: string): void {
+  console.warn(JSON.stringify({ event: "hunter_review_missing", sessionId }))
+  void reportToSentry("hunter_review_missing", {}, sessionId)
 }
 
 async function reportToSentry(
-  reason: HunterFallbackReason,
+  message: string,
+  tags: Readonly<Record<string, string>>,
   sessionId: string,
 ): Promise<void> {
   try {
     const Sentry = await import("@sentry/nextjs")
-    Sentry.captureMessage?.(`hunter_analyze_fallback:${reason}`, {
+    Sentry.captureMessage?.(message, {
       level: "warning",
-      tags: { feature: "hunter", hunter_fallback_reason: reason },
+      tags: { feature: "hunter", ...tags },
       extra: { sessionId },
     })
   } catch {

@@ -270,6 +270,15 @@ describe("analyzeHunterImage — うまくいかないとき(遊びを止めな�
     expect(r.hazards.find((h) => h.kind === "blind_corner")!.accidentLink).toBe("角での出会い頭")
   })
 
+  it("切り出しが思わぬ形で失敗したら、記録に残して写真全体で見直す(写真や文面は記録しない)", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    mockGemini()
+    const r = await analyzeHunterImage(PNG, { ...opts, cropper: async () => { throw new TypeError(`boom ${PNG}`) } })
+    expect(r.reviewed).toBe(true)
+    expect(warn.mock.calls).toEqual([["[hunter] photo crop failed (TypeError)"]])
+    warn.mockRestore()
+  })
+
   it("切り出す方法を渡さなければ、写真全体だけで見直す", async () => {
     mockGemini()
     const r = await analyzeHunterImage(PNG, { sessionId: "sess", accidentSummary: accident })

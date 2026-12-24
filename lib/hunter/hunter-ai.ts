@@ -105,7 +105,10 @@ async function requestReview(
   options: VisionOptions,
 ): Promise<ReviewOutcome | null> {
   if (options.deadline.remaining() < MIN_REVIEW_MS) return null
-  const crops = await cropper(image, candidates.map((c) => c.region)).catch(() => candidates.map(() => null))
+  const crops = await cropper(image, candidates.map((c) => c.region)).catch((err): null[] => {
+    console.warn(`[hunter] photo crop failed (${err instanceof Error ? err.name : "error"})`)
+    return candidates.map(() => null)
+  })
   const { images, reviewCandidates } = pairWithCrops(candidates, crops)
   const answer = await askVision(
     image,

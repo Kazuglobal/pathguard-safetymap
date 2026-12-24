@@ -87,10 +87,10 @@ function matchesRect(size: ImageSize, rect: PixelRect): boolean {
   return close(size.width, rect.width * scale) && close(size.height, rect.height * scale)
 }
 
-function withTimeout<T>(work: Promise<T>, ms: number, fallback: T): Promise<T> {
+function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<T>((resolve) => {
-    timer = setTimeout(() => resolve(fallback), ms)
+    timer = setTimeout(() => resolve(onTimeout()), ms)
   })
   return Promise.race([work, timeout]).finally(() => clearTimeout(timer))
 }
@@ -116,7 +116,10 @@ export const imagesCropperFor = (userId: string): PhotoCropper => async (image, 
         .output({ format: "image/webp", quality: CROP_QUALITY })
       const base64 = Buffer.from(await new Response(result.image()).arrayBuffer()).toString("base64")
       const cropSize = readImageHeader(base64)?.size
-      if (!cropSize || !matchesRect(cropSize, rect)) return null
+      if (!cropSize || !matchesRect(cropSize, rect)) {
+        console.warn("[hunter] photo crop returned an unexpected size")
+        return null
+      }
       return { dataUrl: `data:image/webp;base64,${base64}`, area: cropArea(rect, size), size: cropSize }
     } catch (err) {
       console.warn(`[hunter] photo crop failed (${err instanceof Error ? err.name : "error"})`)
@@ -131,5 +134,8 @@ export const imagesCropperFor = (userId: string): PhotoCropper => async (image, 
     }
     return Promise.all(regions.map(cropOne))
   }
-  return withTimeout(cropAll(), CROP_TIMEOUT_MS, none)
+  return withTimeout(cropAll(), CROP_TIMEOUT_MS, () => {
+    console.warn("[hunter] photo crop timed out")
+    return none
+  })
 }

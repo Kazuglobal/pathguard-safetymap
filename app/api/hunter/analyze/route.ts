@@ -13,7 +13,7 @@ import { buildGuideMode } from "@/lib/hunter/fallback-hazards"
 import { putAnswerKey } from "@/lib/hunter/answer-cache"
 import { toCachedHazardKey } from "@/lib/hunter/answer-key"
 import { HUNTER_RULES_VERSION } from "@/lib/hunter/explore-replay"
-import { logAnalyzeFallback } from "@/lib/hunter/observability"
+import { logAnalyzeFallback, logReviewMissing } from "@/lib/hunter/observability"
 import { parseAnalyzeBody } from "@/lib/hunter/validation"
 import {
   createPhotoSignedUrl,
@@ -178,6 +178,7 @@ export async function POST(request: NextRequest) {
     if (analysis.usedFallback && analysis.fallbackReason) {
       logAnalyzeFallback(analysis.fallbackReason, sessionId)
     }
+    if (analysis.reviewed === false) logReviewMissing(sessionId)
 
     // トラスト境界の格上げ(任意): 正解鍵のみを匿名・短TTLで保存し、session 再採点を
     // サーバ権威にする。Upstash 未設定なら no-op(=従来のクライアント供給で採点)。
