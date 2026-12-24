@@ -26,6 +26,7 @@ import {
 } from "@/lib/report-generation/route-danger-report"
 import { getDangerLevelPresentation, formatDangerLevelBadgeText } from "@/lib/report-generation/danger-level-presentation"
 import { assignDangerMarkerLabels } from "@/lib/report-generation/report-map"
+import { formatDangerType } from "@/lib/map/danger-type-presentation"
 import {
   dangerReportDisplayUrl,
   useDangerReportSignedImageUrls,
@@ -84,7 +85,7 @@ function DangerListItem({
             {formatDangerLevelBadge(danger.danger_level)}
           </Badge>
         </div>
-        <p className="text-xs text-muted-foreground">{danger.danger_type}</p>
+        <p className="text-xs text-muted-foreground">{formatDangerType(danger.danger_type)}</p>
         {danger.description && (
           <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
             {danger.description}
