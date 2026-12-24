@@ -193,10 +193,11 @@ export default function AccidentExplorer() {
   }
   const toggle = (id: string) => { if (placeId === id) showPlace(''); else open(id) }
 
+  const isFiltered = filterKey !== JSON.stringify(DEFAULT_FILTERS)
   const topOnly = data.status === 'ready' && data.file?.topOnly === true
   const hasSingles = filters.fatalOnly || ranked.some(({ place }) => place.records.length === 1)
   const spots = countText(ranked.length).replace('件', 'か所')
-  const spotText = topOnly ? `件数の多い${spots}` : hasSingles ? spots : conditionLabels(filters).length > 0 ? `${minimum}件以上起きた場所のうち${spots}` : `${minimum}件以上起きた場所 ${spots}`
+  const spotText = topOnly ? `件数の多い${spots}` : hasSingles ? spots : isFiltered ? `${minimum}件以上起きた場所のうち${spots}` : `${minimum}件以上起きた場所 ${spots}`
 
   return (
     <div className="mx-auto max-w-6xl px-4 lg:grid lg:grid-cols-[25rem_minmax(0,1fr)] lg:gap-x-5">
@@ -245,7 +246,7 @@ export default function AccidentExplorer() {
             {ranked.length > 0 && <PlaceList ranked={ranked} shown={shown} chosen={chosen} onMore={() => setShown((count) => count + MORE)} filters={filters} homeCode={homeCode} around={origin} onToggle={toggle} />}
             {ranked.length === 0 && (
               <Notice>
-                {data.places.length > 0
+                {isFiltered
                   ? <><p>この条件に合う事故は、一覧の場所の中にはありませんでした。</p><button type="button" className={pill} onClick={() => goTo({ ...state, filters: DEFAULT_FILTERS }, 'replace')}>条件をもどす</button></>
                   : <p>{title}には、同じ場所(半径{radiusMeters}m以内)で{minimum}件以上の事故が起きたところはありません。</p>}
               </Notice>
@@ -253,7 +254,7 @@ export default function AccidentExplorer() {
             {origin && nearestTown && <button type="button" className={`${pill} w-full`} onClick={() => chooseArea({ prefecture: nearestTown.code.slice(0, 2), municipality: nearestTown.code })}>{nearestTown.name}ぜんたいを見る</button>}
             {ranked.length > 0 && (
               <p className="text-sm leading-6 text-ink-soft">
-                {topOnly && <>{title}は、件数の多い{regionTop}か所までを出しています(同じ件数なら、条件をつけない件数が多い方を先にしています)。市区町村を選ぶと、すべての場所を見られます。</>}
+                {topOnly && <>{title}は、件数の多い{regionTop}か所までを出しています(同じ件数なら、条件をつけない件数が多い方を先にしています)。市区町村を選ぶと、残りの場所も見られます。</>}
                 {!hasSingles && <>近くでほかの事故がない、1件だけの場所は出していません。</>}
                 番号は地図と合わせるためのものです。同じ件数の場所に、差はありません。
               </p>

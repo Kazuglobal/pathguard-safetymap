@@ -129,6 +129,19 @@ describe('町の交通事故が多い場所', () => {
     expect(screen.getByText('登下校(平日)')).toBeInTheDocument()
   })
 
+  it('条件を選んでいないのに場所がないときは、「条件をもどす」と言わない', async () => {
+    // 2件以上の場所はなく、1件だけの死亡事故の場所がある町
+    files['/data/accidents/towns/08201.json'] = accidentPlaceFile({ places: [placeRow(3634082, 14048151, 1, 60, 1, 1, [{ fatal: true }])] })
+    go('/accidents?prefecture=08&municipality=08201')
+    render(<AccidentExplorer />)
+    expect(await screen.findByText(/2件以上の事故が起きたところはありません/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '条件をもどす' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /くわしい条件/ }))
+    fireEvent.click(screen.getByRole('button', { name: '死亡事故だけ' }))
+    expect(screen.getByRole('heading', { name: '水戸市で死亡事故が起きた場所' })).toBeInTheDocument()
+    expect(cards()).toHaveLength(1)
+  })
+
   it('カードを開くと時間・年ごとの件数が出て、地図でもその場所を選ぶ。もう一度押すと閉じる', async () => {
     await open('/accidents?prefecture=08&municipality=08201')
     fireEvent.click(cards()[0])
