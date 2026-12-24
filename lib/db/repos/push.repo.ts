@@ -341,7 +341,7 @@ export function createPushRepo(db: AppDb) {
       return inserted
     },
 
-    /** 集めた事案と見比べる、保存済みの事案。同じ事案は発生時刻が近いので、前後の時間でしぼる(lib/local-alert-dedupe.ts) */
+    /** 集めた事案と見比べる、保存済みの事案。発生時刻が同じものだけをまとめるので、時刻の範囲でしぼる(lib/local-alert-dedupe.ts) */
     async listAlertsBetween(actor: Actor, input: { prefectures: readonly string[]; from: string; to: string }) {
       if (actor.kind !== 'service') throw new Error('Service actor is required')
       return db.select({

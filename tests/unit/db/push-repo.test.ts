@@ -333,7 +333,7 @@ describe('danger report push D1 repository', () => {
         .run(id, prefecture, city, rest.sourceUrl ?? null, occurredAt, rest.pushedAt ?? null)
     const read = (id: string) => database.sqlite.prepare('select city, description, source_url, push_notified_at from local_safety_alerts where id = ?').get(id)
 
-    it('指定した都道府県の、前後の時間に起きた事案だけを返す', async () => {
+    it('指定した都道府県の、指定した時刻の範囲に起きた事案だけを返す', async () => {
       insertAlert('in', '愛知県', '名古屋市', '2026-12-21T03:15:00.000Z', { sourceUrl: 'https://example.com/a' })
       insertAlert('edge', '岐阜県', null, '2026-12-22T00:00:00.000Z')
       insertAlert('old', '愛知県', '半田市', '2026-12-19T23:59:59.999Z')

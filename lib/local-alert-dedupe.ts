@@ -1,10 +1,12 @@
 // AI が3時間ごとに集める声かけ・不審者の情報から、すでに保存した事案と同じものを見分ける。
 //
-// 過去24時間を集めるので、同じ事案が何度も届く。市の名前の細かさ(「名古屋市」と「名古屋市千種区」)・発生時刻・
-// 文の書き方が毎回変わり、表の一意の条件(県・市・時刻)だけでは防げない。保存した行は、そのまま全員への通知になる。
+// 過去24時間を集めるので、同じ事案が何度も届く。市の名前の細かさ(「名古屋市」と「名古屋市千種区」)や文の書き方が
+// 毎回変わり、表の一意の条件(県・市・時刻)だけでは防げない。保存した行は、そのまま全員への通知になる。
 //
 // 守ること: 別の事案をまとめると、新しい事案が誰にも知らされない。それより二重に残るほうがよいので、
-// 食い違いが1つでもあれば別の事案、手がかりが足りないときも別の事案とする。
+// - 発生時刻が同じものだけをまとめる。時刻が違うもの・分からないものは、文がそっくりでもまとめない
+//   (防犯情報は決まり文句が多く、同じ人が別の日や別の時刻に、また同じ言葉をかけることもある)
+// - 場所・被害にあった人・相手・されたこと・かけられた言葉に、読み取れる食い違いがあれば、まとめない
 
 export interface ComparableAlert {
   prefecture: string
@@ -43,37 +45,17 @@ function overlap(a: string, b: string): { pairs: number; likeness: number } {
 // ---- 時刻 ----
 
 const MINUTE_MS = 60_000
-const HOUR_MS = 60 * MINUTE_MS
 /** 発生時刻が分からない事案の時刻は、保存の1〜2分前になる(本番の318件で、2〜60分前のものは0件) */
 const UNKNOWN_TIME_MS = 10 * MINUTE_MS
-/** 発生時刻が分からない事案を、どれだけ前の事案まで見比べるか */
-const COMPARE_WINDOW_MS = 36 * HOUR_MS
 
-function timeOf(alert: ComparableAlert) {
-  const [at, saved] = [Date.parse(alert.occurred_at), Date.parse(alert.created_at)]
-  return {
-    at,
-    saved,
-    /** 起きた時刻か。分からない事案には、集めた時刻が入っている */
-    known: Math.abs(saved - at) > UNKNOWN_TIME_MS,
-    /** 分まで分かっているか。毎時0分は「16時ごろ」、23:59:59 は「その日のいつか」の代わりに入っていることがある */
-    exact: at % HOUR_MS !== 0 && at % MINUTE_MS === 0,
-    /** 日本時間の日 */
-    day: Math.floor((at / HOUR_MS + 9) / 24),
-  }
+/** 発生時刻。分からない事案は null */
+function timeOf(alert: ComparableAlert): number | null {
+  const at = Date.parse(alert.occurred_at)
+  return Math.abs(Date.parse(alert.created_at) - at) > UNKNOWN_TIME_MS ? at : null
 }
 
-/** minute=分まで分かる時刻で同じ / hour=「16時ごろ」どうしのように大まかな時刻で同じ / near=時刻は違うが、同じ事案かもしれない */
-function compareTime(a: ComparableAlert, b: ComparableAlert): 'minute' | 'hour' | 'near' | 'different' {
-  const [one, other] = [timeOf(a), timeOf(b)]
-  // 1回に集めた中で時刻が違うものは、AI が別の事案として並べている
-  if (one.saved === other.saved && one.at !== other.at) return 'different'
-  // 片方を保存したあとに起きているなら、同じ手口でも、また起きた新しい事案
-  if ((one.known && one.at > other.saved) || (other.known && other.at > one.saved)) return 'different'
-  if (!one.known || !other.known) return Math.abs(one.at - other.at) <= COMPARE_WINDOW_MS ? 'near' : 'different'
-  if (one.at === other.at) return one.exact ? 'minute' : 'hour'
-  return one.day !== other.day || (one.exact && other.exact) ? 'different' : 'near'
-}
+/** 分まで分かる時刻か。毎時0分は「16時ごろ」、23:59:59 は「その日のいつか」の代わりに入っていることがある */
+const isExact = (at: number): boolean => at % (60 * MINUTE_MS) !== 0 && at % MINUTE_MS === 0
 
 // ---- 場所 ----
 
@@ -111,88 +93,53 @@ function isSamePlace(a: ComparableAlert, b: ComparableAlert): boolean {
 
 // ---- 食い違い ----
 
-/** どちらにも相手にない内容があれば、別の事案とみなす項目 */
+/** どちらにも相手にない内容があれば、別の事案とみなす項目。片方にだけ書かれていることは、食い違いとはみなさない */
 const FACETS: readonly (readonly RegExp[])[] = [
-  // 被害にあった人(園児・小学生・中学生・高校生・大人)。「生徒」だけなら、中学生か高校生
-  [/園児|幼児|未就学/, /小学|小中|児童|[男女]児/, /中学|^(?!.*高校).*生徒/, /高校|高生|^(?!.*中学).*生徒/, /成人/],
-  // 被害にあった人の性別
+  // 被害にあった人(園児・小学生・中学生・高校生)。「生徒」だけなら、中学生か高校生
+  [/園児|幼児|未就学/, /小学|小中|児童|[男女]児/, /中学|^(?!.*高校).*生徒/, /高校|高生|^(?!.*中学).*生徒/],
+  // 被害にあった子の性別
   [/女児|女子|女の子/, /男児|男子|男の子/],
   // 行き帰り
   [/登校|登下校|登園/, /下校|帰宅|下園/],
   // 相手の性別
   [/男(?!児|子|の子)/, /女(?!児|子|の子)/],
-  // 乗り物と、車の種類
+  // 相手の年代
+  [/[12]0(?:歳?代|歳)|若い/, /[34]0(?:歳?代|歳)/, /[56]0(?:歳?代|歳)/, /[789]0(?:歳?代|歳)|高齢|年配/],
+  // 乗り物
   [/自転車/, /(?<!自転|電|列|駐|停|乗|下)車|ワゴン|ワンボックス|ミニバン|トラック/, /バイク|スクーター|原付/],
-  [/トラック/, /ワゴン|ワンボックス|ミニバン/, /乗用車|軽四|セダン/],
   // 車や服の色
-  ['白', '黒', '赤', '青', '紺', '水', '黄', '緑', '茶', '紫', '金', '灰|グレー', '銀|シルバー', 'ピンク', 'ベージュ'].map((color) => new RegExp(`(?:${color})(?:い|色|っぽ|系|髪|の[^。、]{0,6}(?:車|トラック|バイク|服|上着|帽|シャツ|ズボン|ジャンパー|コート))`)),
+  ['白', '黒', '赤', '青', '紺', '水', '黄', '緑', '茶', '灰|グレー', '銀|シルバー'].map((color) => new RegExp(`(?:${color})(?:い|色|っぽ|系|髪|の[^。、]{0,6}(?:車|服|上着|帽|ジャンパー))`)),
   // 持ち物
-  [/刃物|ナイフ|包丁|のこぎり/, /棒|木刀|鉄パイプ|バット/, /傘/],
+  [/刃物|ナイフ|包丁|のこぎり/, /棒|木刀|鉄パイプ/, /傘/],
   // されたこと(声かけ・体に触る・見せる・つきまとう・撮る)
-  [/声[をかが掛]|話し?[かが掛]け|語り|尋ね/, /触|つかま|掴|抱きつ|ぶつけ|押さ|蹴ら|殴|叩|たたか/, /下半身|露出|見せつけ/, /つきまと|後を.{0,4}つけ|あとを.{0,4}つけ|追いかけ/, /撮|スマートフォン|スマホ|カメラ/],
-  // 場所の種類
-  [/路上|道路|歩道/, /公園/, /駅|電車|バス/, /図書館|商業施設|店|スーパー|コンビニ/, /マンション|アパート|団地/],
+  [/声[をかが掛]|話し?[かが掛]け|語り|尋ね/, /触|つか[まみむん]|掴|抱きつ|ぶつけ|押さ|蹴ら|殴|叩|たた[かくい]/, /下半身|露出|見せつけ/, /つきまと|後を.{0,4}つけ|あとを.{0,4}つけ|追いかけ/, /撮|スマートフォン|スマホ|カメラ/],
 ]
-/** どちらにも相手にない数があれば、別の事案とみなす単位(日付と年齢は別に読む) */
-const UNITS = ['時', '丁目', '条', '人', '(?:cm|センチ)', '年生'] as const
-const AGE_WORDS: readonly (readonly [RegExp, number, number])[] = [[/高齢|年配|老人/, 60, 120], [/中年/, 35, 65], [/若い|若者/, 10, 39]]
+/** 同じように見る、数の単位 */
+const UNITS = ['人', '丁目']
 
-/** 大人の被害者。「見知らぬ女性が」のような相手は除く */
-const ADULT_VICTIM = /(?:途中|通行中|歩いていた)の?([男女])性|(?<!見知らぬ|知らない|不審な)([男女])性(?=が|に対|の身体)/g
-
-/**
- * 食い違いを読むための文。相手の言葉(「何年生？」)と、場所としての学校(「小学校付近の路上で」)は、中身ではないので除く。
- * 「午後4時」は「16時」に、「二人」は「2人」に、大人の被害者は「成人女子」にそろえる
- */
-const factsOf = ({ description }: ComparableAlert): string => clean(description)
-  .replace(/「[^」]*」/g, '')
-  .replace(/(?:小学校|中学校|高等学校|高校)(?!生)/g, '')
-  .replace(/午後(\d{1,2})時/g, (_, hour: string) => `${(Number(hour) % 12) + 12}時`)
-  .replace(/[一二三四五六七八九](?=人|年生|丁目)/g, (kanji) => String('一二三四五六七八九'.indexOf(kanji) + 1))
-  .replace(ADULT_VICTIM, (_, one?: string, other?: string) => `成人${one ?? other}子`)
-
-/** 数の幅。「3人」は 3〜3、「30〜40代」は 30〜49 */
-type Span = readonly [from: number, to: number]
-const spansBefore = (text: string, unit: string): Span[] =>
-  [...text.matchAll(new RegExp(`(\\d+)(?:[~〜-](\\d+))?${unit}`, 'g'))].map(([, from, to]) => [Number(from), Number(to ?? from)])
-
-/** 「60歳位」は 60、「50〜60代」は 50〜69、「高齢」は 60 以上 */
-const agesIn = (text: string): Span[] => [
-  ...[...text.matchAll(/(\d+)(?:歳?[~〜-](\d+))?(歳代|代|歳)/g)].map(([, from, to, unit]): Span => [Number(from), Number(to ?? from) + (unit === '歳' ? 0 : 9)]),
-  ...AGE_WORDS.flatMap(([pattern, from, to]): Span[] => (pattern.test(text) ? [[from, to]] : [])),
-]
-
-/** 起きた日・年齢・UNITS の順の、書かれている数。日付が文になければ、発生時刻の日(日本時間)とする */
-function spansOf(alert: ComparableAlert): Span[][] {
-  const text = factsOf(alert)
-  const { at, known } = timeOf(alert)
-  const written = spansBefore(text, '日')
-  const date = new Date(at + 9 * HOUR_MS).getUTCDate()
-  return [written.length === 0 && known ? [[date, date]] : written, agesIn(text), ...UNITS.map((unit) => spansBefore(text, unit))]
+/** 項目ごとに、文から読み取れた内容。相手の言葉(「何年生？」)と、場所としての学校(「小学校付近の路上で」)は、事案の中身ではないので除く */
+function readingsOf({ description }: ComparableAlert): string[][] {
+  const text = clean(description).replace(/「[^」]*」/g, '').replace(/(?:小学校|中学校|高等学校|高校)(?!生)/g, '')
+  return [
+    ...FACETS.map((patterns) => patterns.flatMap((pattern, index) => (pattern.test(text) ? [String(index)] : []))),
+    ...UNITS.map((unit): string[] => text.match(new RegExp(`\\d+(?=${unit})`, 'g')) ?? []),
+  ]
 }
 
-/** どちらにも、相手にない内容があるか。片方にだけ書かれていることは、食い違いとはみなさない */
-function differ<T>(a: readonly T[], b: readonly T[], matches: (one: T, other: T) => boolean): boolean {
-  const hasOwn = (mine: readonly T[], others: readonly T[]) => mine.some((item) => !others.some((other) => matches(item, other)))
-  return hasOwn(a, b) && hasOwn(b, a)
-}
-const facetsOf = (text: string, patterns: readonly RegExp[]): number[] => patterns.flatMap((pattern, index) => (pattern.test(text) ? [index] : []))
-
+const hasOwn = (mine: readonly string[], others: readonly string[]): boolean => mine.some((item) => !others.includes(item))
 function contradicts(a: ComparableAlert, b: ComparableAlert): boolean {
-  const [one, other] = [factsOf(a), factsOf(b)]
-  if (FACETS.some((patterns) => differ(facetsOf(one, patterns), facetsOf(other, patterns), (x, y) => x === y))) return true
-  const spans = spansOf(b)
-  return spansOf(a).some((mine, index) => differ(mine, spans[index], (x, y) => x[0] <= y[1] && y[0] <= x[1]))
+  const others = readingsOf(b)
+  return readingsOf(a).some((mine, index) => hasOwn(mine, others[index]) && hasOwn(others[index], mine))
 }
 
 // ---- かけられた言葉・文 ----
 
 const quotes = (text: string): string[] => [...clean(text).matchAll(/「([^」]+)」/g)].map((match) => lettersOnly(match[1])).filter((words) => words.length >= 2)
 
-/** 「」の中の、いちばん似ている言葉の組の、似ている割合と長さ。どちらかに言葉がなければ null */
-function compareWords(a: ComparableAlert, b: ComparableAlert): { likeness: number; length: number } | null {
-  const matches = quotes(a.description).flatMap((one) => quotes(b.description).map((other) => ({ likeness: one === other ? 1 : overlap(one, other).likeness, length: Math.min(one.length, other.length) })))
-  return matches.sort((x, y) => y.likeness - x.likeness || y.length - x.length)[0] ?? null
+/** 「」の中の、いちばん似ている言葉の組の、似ている割合。どちらかに言葉がなければ null */
+function likenessOfWords(a: ComparableAlert, b: ComparableAlert): number | null {
+  const found = quotes(a.description).flatMap((one) => quotes(b.description).map((other) => (one === other ? 1 : overlap(one, other).likeness)))
+  return found.length > 0 ? Math.max(...found) : null
 }
 
 /** どの事案にも出てくる言い回しや日時・場所を除いて、その事案の中身だけを残す */
@@ -209,37 +156,31 @@ const essence = (alert: ComparableAlert): string => {
 
 // ---- 判定 ----
 
-/** 時刻が同じとき、同じ事案と決めるのに要る、文の似ている割合と、重なる2文字の組の数 */
-const SAME_TIME = { minute: { likeness: 0.55, pairs: 12 }, hour: { likeness: 0.75, pairs: 24 } } as const
+/** 同じ事案と決めるのに要る、文の似ている割合と、重なる2文字の組の数。時刻が大まかなときは、高くする */
+const NEEDED = { exact: { likeness: 0.55, pairs: 12 }, rough: { likeness: 0.75, pairs: 24 } } as const
 /** かけられた言葉がこれより似ていなければ、別の事案 */
 const DIFFERENT_WORDS = 0.6
-/**
- * 時刻が違うとき。防犯情報は決まり文句が多く、別の事案でも文はよく似るので、文だけでは決めない。
- * 区まで同じ場所で、かけられためずらしい(長い)言葉がほぼ同じで、残りの文も似ているときだけ、同じ事案とみなす
- */
-const RARE_WORDS = { likeness: 0.9, length: 8, text: 0.6 } as const
 
 export function isSameIncident(a: ComparableAlert, b: ComparableAlert): boolean {
-  const time = compareTime(a, b)
-  if (time === 'different' || clean(a.prefecture) !== clean(b.prefecture) || !isSamePlace(a, b) || contradicts(a, b)) return false
-  const words = compareWords(a, b)
+  const at = timeOf(a)
+  if (at === null || at !== timeOf(b)) return false
+  if (clean(a.prefecture) !== clean(b.prefecture) || !isSamePlace(a, b) || contradicts(a, b)) return false
+  const words = likenessOfWords(a, b)
+  if (words !== null && words < DIFFERENT_WORDS) return false
   const { pairs, likeness } = overlap(essence(a), essence(b))
-  if (time === 'near') {
-    return placeOf(a).city === placeOf(b).city && likeness >= RARE_WORDS.text
-      && words !== null && words.likeness >= RARE_WORDS.likeness && words.length >= RARE_WORDS.length
-  }
-  return (words === null || words.likeness >= DIFFERENT_WORDS) && likeness >= SAME_TIME[time].likeness && pairs >= SAME_TIME[time].pairs
+  const need = isExact(at) ? NEEDED.exact : NEEDED.rough
+  return likeness >= need.likeness && pairs >= need.pairs
 }
 
 // ---- 保存の計画 ----
 
-/** 集めた事案と見比べる、保存済みの事案の範囲 */
+/** 集めた事案と見比べる、保存済みの事案の範囲。発生時刻が同じものだけをまとめるので、前後の幅は要らない */
 export function comparisonRange(incoming: readonly ComparableAlert[]): { prefectures: string[]; from: string; to: string } {
   const times = incoming.map((alert) => Date.parse(alert.occurred_at))
   return {
     prefectures: [...new Set(incoming.map((alert) => alert.prefecture))],
-    from: new Date(Math.min(...times) - COMPARE_WINDOW_MS).toISOString(),
-    to: new Date(Math.max(...times) + COMPARE_WINDOW_MS).toISOString(),
+    from: new Date(Math.min(...times)).toISOString(),
+    to: new Date(Math.max(...times)).toISOString(),
   }
 }
 
@@ -253,12 +194,8 @@ function isFuller(alert: ComparableAlert, kept: ComparableAlert): boolean {
   return after.length >= before.length * 1.5 && overlap(after, before).likeness >= 0.7
 }
 
-/**
- * 残す方に足りないものだけを書き足す。「名古屋市」で保存した事案の区が、あとから分かることが多い。
- * 時刻が違う組には書き足さない(まとめたのがまちがいだったとき、元の正しい情報まで壊さないため)
- */
+/** 残す方に足りないものだけを書き足す。「名古屋市」で保存した事案の区が、あとから分かることが多い */
 function complete<T extends ComparableAlert>(kept: T, alert: ComparableAlert): T {
-  if (Date.parse(kept.occurred_at) !== Date.parse(alert.occurred_at)) return kept
   const fuller = isFuller(alert, kept)
   const city = isWardOf(cityName(alert.city), cityName(kept.city)) ? alert.city : kept.city
   const description = fuller ? alert.description : kept.description
