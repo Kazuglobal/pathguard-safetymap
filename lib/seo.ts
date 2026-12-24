@@ -5,6 +5,7 @@
 
 import { PROTECTED_PREFIXES } from "./auth/protected-paths"
 import { BRAND } from "./brand"
+import { OFUSE_URL, SUPPORT_PATH } from "./lp-support"
 import type { Metadata } from "next"
 
 /** 公開URLの基点。本番は NEXT_PUBLIC_SITE_URL(CI で https://path-guardian.com を渡す) */
@@ -95,6 +96,8 @@ export const STATIC_SITEMAP_PAGES: readonly StaticSitemapPage[] = [
   { path: "/contact", changeFrequency: "yearly", priority: 0.3 },
   { path: "/privacy", changeFrequency: "yearly", priority: 0.2 },
   { path: "/terms", changeFrequency: "yearly", priority: 0.2 },
+  // 応援の受け付けを始めたら載せる
+  ...(OFUSE_URL ? [{ path: SUPPORT_PATH, changeFrequency: "yearly", priority: 0.3 } as const] : []),
 ]
 
 export interface FaqEntry {

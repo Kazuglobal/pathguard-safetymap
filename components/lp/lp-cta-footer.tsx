@@ -3,6 +3,7 @@ import Link from "next/link"
 import { InstagramLink, OperatorLink, SITE_FOOTER_LINKS } from "@/components/layout/site-footer"
 import { LpClosing } from "@/components/lp/six/closing"
 import { LP_OPEN_APP } from "@/lib/lp-content"
+import { LP_SUPPORT, OFUSE_URL, SUPPORT_PATH } from "@/lib/lp-support"
 
 const LP_PUBLIC_CONTENT_LINKS = [
   { href: "/school-route-news", label: "通学路の安全ニュース" },
@@ -33,6 +34,11 @@ export function LpCtaFooter() {
                 {link.label}
               </Link>
             ))}
+            {OFUSE_URL && (
+              <Link href={SUPPORT_PATH} className="inline-flex min-h-11 items-center transition-colors hover:text-white">
+                {LP_SUPPORT.link}
+              </Link>
+            )}
             <Link href={LP_OPEN_APP.href} className="inline-flex min-h-11 items-center transition-colors hover:text-white">
               {LP_OPEN_APP.label}
             </Link>

@@ -4,6 +4,7 @@
 import { BRAND } from "./brand"
 import type { EyeStep } from "./lp-eye-level"
 import { GRADES, type Grade, type Sight } from "./lp-kid"
+import { LP_SUPPORT } from "./lp-support"
 import { TOWN_YEARS } from "./lp-town"
 
 export interface EyeScene {
@@ -286,6 +287,7 @@ export const LP_MINCHO_TEXTS: readonly string[] = [
   ...LP_CARD.promises,
   ...LP_AWARD_TITLE,
   ...LP_CLOSING.title,
+  ...LP_SUPPORT.title,
   "準備は2つ。あとは毎朝3分。",
   "子どもが使うものだから、慎重に作っています。",
   "よくあるご質問",
