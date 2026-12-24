@@ -51,7 +51,7 @@ export function explorerPath({ area, filters, placeId }: ExplorerState): string 
   return search ? `/accidents?${search}` : '/accidents'
 }
 
-/** 1つの場所を人に送るときの URL(その場所の市区町村で開く) */
-export function placeSharePath(place: AccidentPlace): string {
-  return explorerPath({ area: { prefecture: place.area.code.slice(0, 2), municipality: place.area.code }, filters: DEFAULT_FILTERS, placeId: place.id })
+/** 1つの場所を人に送るときの URL。「死亡事故だけ」のときにだけ出る場所は、その条件も付けて、受けた人の画面でも開くようにする */
+export function placeSharePath({ id, listedIn, fatalOnly }: AccidentPlace): string {
+  return explorerPath({ area: { prefecture: listedIn.slice(0, 2), municipality: listedIn }, filters: { ...DEFAULT_FILTERS, fatalOnly }, placeId: id })
 }

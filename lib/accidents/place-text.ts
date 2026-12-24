@@ -113,12 +113,14 @@ export function placeStats(records: readonly AccidentRecord[], years: readonly n
 /**
  * 歩くときのヒント(多くても2つ)。事故の原因を決めつけず、件数から言えることと、いつでも役に立つ動作だけを書く。
  * stats は、画面の条件で絞る前の、その場所のすべての事故。件数が少ない場所では、偶然の偏りを「多い」と言わない。
+ * filtered なら、カードの内訳(絞ったあとの件数)と数が違うので、何の件数かを書く。
  */
-export function walkingTips(place: AccidentPlace, stats: PlaceStats): string[] {
+export function walkingTips(place: AccidentPlace, stats: PlaceStats, filtered = false): string[] {
+  const whole = filtered ? 'この場所のすべての事故では、' : ''
   const tips: string[] = []
   const enough = stats.total >= 5
-  if (enough && stats.dark * 5 >= stats.total * 2) tips.push(`暗い時間の事故が${stats.dark}件あります。明るい色の服や反射材をつけましょう。`)
-  if (enough && stats.rain >= 3 && stats.rain * 4 >= stats.total) tips.push(`雨の日の事故が${stats.rain}件あります。かさで前が見えにくいので、いつもよりゆっくり歩きましょう。`)
+  if (enough && stats.dark * 5 >= stats.total * 2) tips.push(`${whole}暗い時間の事故が${stats.dark}件あります。明るい色の服や反射材をつけましょう。`)
+  if (enough && stats.rain >= 3 && stats.rain * 4 >= stats.total) tips.push(`${whole}雨の日の事故が${stats.rain}件あります。かさで前が見えにくいので、いつもよりゆっくり歩きましょう。`)
   if (stats.bicycle >= 3 && stats.bicycle * 3 >= stats.total) tips.push('自転車は、かどの手前で止まり、左右を見てから進みましょう。')
   // 信号のある事故が1件も記録されていない交差点に、「青信号」と言わない
   if (place.kind === 'intersection') tips.push(stats.signal > 0 ? '青信号でも、曲がってくる車が止まったのを見てからわたりましょう。' : '車が止まったのを見て、運転する人と目が合ってからわたりましょう。')

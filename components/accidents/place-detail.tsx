@@ -20,8 +20,9 @@ export function PlaceDetail({ place, filters }: { place: AccidentPlace; filters:
   const [shared, setShared] = useState<'idle' | 'copied' | 'failed'>('idle')
   const stats = useMemo(() => placeStats(matchingRecords(place, filters), range(filters.period === 'recent' ? recentFrom : firstYear, lastYear)), [place, filters])
   // ヒントは、条件で絞る前のすべての事故から言う(絞ったあとの件数を、その場所の事実のように書かない)
-  const tips = useMemo(() => walkingTips(place, placeStats(matchingRecords(place, DEFAULT_FILTERS), [])), [place])
   const conditions = conditionLabels(filters)
+  const isFiltered = conditions.length > 0
+  const tips = useMemo(() => walkingTips(place, placeStats(matchingRecords(place, DEFAULT_FILTERS), []), isFiltered), [place, isFiltered])
   const facts: readonly [string, number][] = [
     // 時間で絞っているときは、登下校の時間の件数に意味がない
     ...(filters.time === 'all' ? [['登下校(平日)', stats.school] as [string, number]] : []), ['平日', stats.weekday], ['暗い時間', stats.dark], ['雨の日', stats.rain],
@@ -42,7 +43,7 @@ export function PlaceDetail({ place, filters }: { place: AccidentPlace; filters:
 
   return (
     <div className="space-y-5 pt-4">
-      {conditions.length > 0 && (
+      {isFiltered && (
         <p className="rounded-xl bg-paper-deep px-3 py-2 text-sm leading-6">いまの条件({conditions.join('・')})に合う<b>{countText(stats.total)}</b>の内訳です。この場所の事故は、ぜんぶで{countText(place.records.length)}あります。</p>
       )}
       <HourChart byHour={stats.byHour} />

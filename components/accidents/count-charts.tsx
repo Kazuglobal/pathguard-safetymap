@@ -36,8 +36,8 @@ export function HourChart({ byHour }: { byHour: readonly number[] }) {
   const most = Math.max(1, ...byHour)
   return (
     <figure>
-      <figcaption className="flex items-baseline justify-between gap-2">
-        <span className="font-bold">時間ごとの件数</span>
+      <figcaption className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <span><span className="font-bold">時間ごとの件数</span><span className="ml-1 text-xs text-ink-soft">土日祝もふくむ</span></span>
         <span className="text-sm tabular-nums text-ink-soft" aria-hidden="true">{pointed === null ? busiest(byHour) : `${pointed}時台 ${countText(byHour[pointed])}`}</span>
       </figcaption>
       <div aria-hidden="true" onPointerLeave={() => setPointed(null)}>

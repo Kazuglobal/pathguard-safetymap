@@ -87,6 +87,8 @@ export default function AccidentExplorer() {
   const [nearbyId, setNearbyId] = useState('')
   const placeId = origin ? nearbyId : state.placeId
   const turns = useRef(0)
+  // いまの履歴が、「まわり」に入るときに足したものか。「やめる」のあとにまた入っても、同じ町の履歴を増やさない
+  const steppedIn = useRef(false)
   // 「現在地」の答えを待っているか。待つ間に町や学校を選んだら、あとから届いた現在地で上書きしない
   const waiting = useRef(false)
   const [located, setLocated] = useState(false)
@@ -113,7 +115,8 @@ export default function AccidentExplorer() {
 
   const lookAround = useEventCallback((next: Omit<Origin, 'meters' | 'turn'>) => {
     // 「戻る」で、まわりを見る前の町へ帰れるようにする。URL には位置を書かない
-    if (!origin) goTo({ ...currentState(), placeId: '' }, 'push')
+    if (!steppedIn.current) goTo({ ...currentState(), placeId: '' }, 'push')
+    steppedIn.current = true
     turns.current += 1
     setNearbyId('')
     setOrigin({ ...next, meters: 1000, turn: turns.current })
@@ -129,7 +132,7 @@ export default function AccidentExplorer() {
 
   // 「戻る」「進む」を押したら、「まわり」をやめて、その URL の町を出す
   useEffect(() => {
-    const leave = () => { waiting.current = false; setOrigin(null) }
+    const leave = () => { steppedIn.current = false; waiting.current = false; setLocated(false); setOrigin(null) }
     window.addEventListener('popstate', leave)
     return () => window.removeEventListener('popstate', leave)
   }, [])
@@ -164,6 +167,7 @@ export default function AccidentExplorer() {
   const chooseArea = (next: AreaSelection) => {
     trackEvent('accidents_area') // どこを選んだかは、計測の項目には入れない
     stopLocating()
+    steppedIn.current = false
     setOrigin(null)
     setStoredAccidentsArea({ prefecture: next.prefecture, town: next.municipality })
     goTo({ area: next, filters: currentState().filters, placeId: '' }, 'push')
@@ -195,9 +199,19 @@ export default function AccidentExplorer() {
 
   const isFiltered = filterKey !== JSON.stringify(DEFAULT_FILTERS)
   const topOnly = data.status === 'ready' && data.file?.topOnly === true
-  const hasSingles = filters.fatalOnly || ranked.some(({ place }) => place.records.length === 1)
+  // 1件だけの場所も出しているか。いま並んでいる件数ではなく、もとの一覧に入れているかで決める
+  const showsSingles = filters.fatalOnly || (data.status === 'ready' && (data.file?.includesSingles === true || data.places.some(({ records, fatalOnly }) => records.length === 1 && !fatalOnly)))
+  const years = lastYear - firstYear + 1
   const spots = countText(ranked.length).replace('件', 'か所')
-  const spotText = topOnly ? `件数の多い${spots}` : hasSingles ? spots : isFiltered ? `${minimum}件以上起きた場所のうち${spots}` : `${minimum}件以上起きた場所 ${spots}`
+  const spotText = topOnly ? `件数の多い${spots}` : showsSingles ? spots : isFiltered ? `${years}年で${minimum}件以上起きた場所のうち、条件に合うのは${spots}` : `${minimum}件以上起きた場所 ${spots}`
+  // ふだんは出していない、1件だけの死亡事故の場所。あることは伝えて、すぐ見られるようにする
+  const hiddenFatal = useMemo(() => (data.status !== 'ready' || filters.fatalOnly || data.file?.topOnly ? 0 : rankPlaces(data.places.filter((place) => place.fatalOnly), { ...filters, fatalOnly: true }).length), [data, filters])
+  const fatalNote = hiddenFatal > 0 && (
+    <p className="flex flex-wrap items-center justify-between gap-x-3 rounded-xl bg-paper-deep px-3 text-sm leading-6">
+      <span className="py-2">{ranked.length > 0 && 'このほか、'}1件だけの死亡事故の場所が{hiddenFatal}か所あります。</span>
+      <button type="button" className="min-h-11 font-bold text-forest-strong underline underline-offset-4" onClick={() => changeFilters({ fatalOnly: true })}>死亡事故だけを見る</button>
+    </p>
+  )
 
   return (
     <div className="mx-auto max-w-6xl px-4 lg:grid lg:grid-cols-[25rem_minmax(0,1fr)] lg:gap-x-5">
@@ -212,7 +226,7 @@ export default function AccidentExplorer() {
             {RADII.map(({ meters, label }) => (
               <button key={meters} type="button" aria-pressed={origin.meters === meters} onClick={() => setOrigin({ ...origin, meters })} className={`min-h-11 rounded-full border px-3 text-sm ${origin.meters === meters ? 'border-forest-strong bg-forest-strong font-bold text-white' : 'border-border bg-card'}`}>{label}</button>
             ))}
-            <button type="button" onClick={() => setOrigin(null)} className="ml-auto inline-flex min-h-11 items-center gap-1 text-sm font-bold text-forest-strong"><X aria-hidden="true" className="size-4" />まわりを見るのをやめる</button>
+            <button type="button" onClick={() => { stopLocating(); setOrigin(null) }} className="ml-auto inline-flex min-h-11 items-center gap-1 text-sm font-bold text-forest-strong"><X aria-hidden="true" className="size-4" />まわりを見るのをやめる</button>
           </div>
         )}
         <FilterBar filters={filters} onChange={changeFilters} />
@@ -243,19 +257,22 @@ export default function AccidentExplorer() {
         {data.status === 'ready' && (
           <>
             {data.file?.includesSingles && ranked.length > 0 && !filters.fatalOnly && <p className="rounded-xl bg-forest-soft px-3 py-2 text-sm leading-6">事故が少ない町なので、1件だけの場所も出しています。</p>}
+            {/* 「まわり」には町ぜんたいの件数が出ないので、死亡事故があることを一覧より先に伝える */}
+            {origin && ranked.length > 0 && fatalNote}
             {ranked.length > 0 && <PlaceList ranked={ranked} shown={shown} chosen={chosen} onMore={() => setShown((count) => count + MORE)} filters={filters} homeCode={homeCode} around={origin} onToggle={toggle} />}
             {ranked.length === 0 && (
               <Notice>
                 {isFiltered
                   ? <><p>この条件に合う事故は、一覧の場所の中にはありませんでした。</p><button type="button" className={pill} onClick={() => goTo({ ...state, filters: DEFAULT_FILTERS }, 'replace')}>条件をもどす</button></>
-                  : <p>{title}には、同じ場所(半径{radiusMeters}m以内)で{minimum}件以上の事故が起きたところはありません。</p>}
+                  : <p>{title}には、同じ場所(半径{radiusMeters}m以内)で{years}年に{minimum}件以上の事故が起きたところはありません。</p>}
               </Notice>
             )}
+            {!(origin && ranked.length > 0) && fatalNote}
             {origin && nearestTown && <button type="button" className={`${pill} w-full`} onClick={() => chooseArea({ prefecture: nearestTown.code.slice(0, 2), municipality: nearestTown.code })}>{nearestTown.name}ぜんたいを見る</button>}
             {ranked.length > 0 && (
               <p className="text-sm leading-6 text-ink-soft">
                 {topOnly && <>{title}は、件数の多い{regionTop}か所までを出しています(同じ件数なら、条件をつけない件数が多い方を先にしています)。市区町村を選ぶと、残りの場所も見られます。</>}
-                {!hasSingles && <>近くでほかの事故がない、1件だけの場所は出していません。</>}
+                {!showsSingles && <>{years}年で1件しか事故がない場所は出していません。</>}
                 番号は地図と合わせるためのものです。同じ件数の場所に、差はありません。
               </p>
             )}

@@ -59,6 +59,8 @@ export interface AccidentPlace {
   records: Uint32Array
   /** 1件だけの場所で、「死亡事故だけ」を選んだときにだけ出すもの(事故が少ない町では、いつも出すので false) */
   fatalOnly: boolean
+  /** この場所をのせている町のファイル。リンクを送るときは、この町で開く(となりの町のファイルにだけ、いつも出すことがある) */
+  listedIn: string
 }
 
 export interface AreaSummary extends AreaName {
@@ -172,6 +174,7 @@ export function parsePlaceFile(value: unknown): PlaceFile {
         borders: borders.map((index) => areaNames[index]),
         records,
         fatalOnly: records.length === 1 && !includesSingles,
+        listedIn: isCount(spots) ? areaNames[area].code : String(value.code),
       }
     }),
   }

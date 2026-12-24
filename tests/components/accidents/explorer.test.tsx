@@ -51,6 +51,7 @@ const open = async (path: string) => {
 beforeEach(() => {
   forgetLoadedFiles()
   files['/data/accidents/towns/08201.json'] = accidentPlaceFile()
+  files['/data/accidents/towns/01470.json'] = quiet
   broken = false
   map.props = null
   window.localStorage.clear()
@@ -134,10 +135,11 @@ describe('町の交通事故が多い場所', () => {
     files['/data/accidents/towns/08201.json'] = accidentPlaceFile({ places: [placeRow(3634082, 14048151, 1, 60, 1, 1, [{ fatal: true }])] })
     go('/accidents?prefecture=08&municipality=08201')
     render(<AccidentExplorer />)
-    expect(await screen.findByText(/2件以上の事故が起きたところはありません/)).toBeInTheDocument()
+    expect(await screen.findByText(/7年に2件以上の事故が起きたところはありません/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '条件をもどす' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /くわしい条件/ }))
-    fireEvent.click(screen.getByRole('button', { name: '死亡事故だけ' }))
+    // 隠している死亡事故があることは伝えて、すぐ見られるようにする
+    expect(screen.getByText('1件だけの死亡事故の場所が1か所あります。')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '死亡事故だけを見る' }))
     expect(screen.getByRole('heading', { name: '水戸市で死亡事故が起きた場所' })).toBeInTheDocument()
     expect(cards()).toHaveLength(1)
   })
@@ -196,6 +198,17 @@ describe('町の交通事故が多い場所', () => {
     expect(screen.getByText(/市区町村を選ぶと/)).toBeInTheDocument()
   })
 
+  it('1件だけの場所を出しているかは、いま並んでいる件数ではなく、もとの一覧で決めて書く', async () => {
+    files['/data/accidents/towns/01470.json'] = accidentPlaceFile({ code: '01470', name: '音威子府村', few: 1 })
+    await open('/accidents?prefecture=01&municipality=01470&participant=bicycle')
+    expect(screen.getByText('事故が少ない町なので、1件だけの場所も出しています。')).toBeInTheDocument()
+    expect(screen.queryByText(/1件しか事故がない場所は出していません/)).not.toBeInTheDocument()
+    cleanup()
+    await open('/accidents?prefecture=08&municipality=08201&participant=pedestrian&time=morning')
+    expect(screen.getByText(/7年で2件以上起きた場所のうち、条件に合うのは1か所/)).toBeInTheDocument()
+    expect(screen.getByText(/7年で1件しか事故がない場所は出していません/)).toBeInTheDocument()
+  })
+
   it('事故が少ない町では、1件だけの場所も出していると書く', async () => {
     await open('/accidents?prefecture=01&municipality=01470')
     expect(screen.getByText('事故が少ない町なので、1件だけの場所も出しています。')).toBeInTheDocument()
@@ -252,6 +265,17 @@ describe('町の交通事故が多い場所', () => {
     act(() => arrive({ coords: { latitude: 36.381, longitude: 140.458 } } as GeolocationPosition))
     expect(await screen.findByRole('heading', { name: '現在地のまわりで事故が多い場所' })).toBeInTheDocument()
     expect(window.history.length).toBe(before + 2)
+    // やめて、また入っても、同じ町の履歴を増やさない
+    fireEvent.click(screen.getByRole('button', { name: 'まわりを見るのをやめる' }))
+    fireEvent.click(screen.getByRole('button', { name: '現在地' }))
+    act(() => arrive({ coords: { latitude: 36.381, longitude: 140.458 } } as GeolocationPosition))
+    expect(await screen.findByRole('heading', { name: '現在地のまわりで事故が多い場所' })).toBeInTheDocument()
+    expect(window.history.length).toBe(before + 2)
+    // 待っている間に「やめる」を押したら、あとから届いた現在地で、また「まわり」に戻さない
+    fireEvent.click(screen.getByRole('button', { name: '現在地' }))
+    fireEvent.click(screen.getByRole('button', { name: 'まわりを見るのをやめる' }))
+    act(() => arrive({ coords: { latitude: 36.382, longitude: 140.459 } } as GeolocationPosition))
+    expect(screen.getByRole('heading', { name: '水戸市で事故が多い場所' })).toBeInTheDocument()
   })
 
   it('位置情報を断られた知らせは、町を選んだら消える', async () => {

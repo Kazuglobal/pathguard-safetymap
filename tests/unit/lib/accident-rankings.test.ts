@@ -120,6 +120,13 @@ describe('場所のくわしい件数', () => {
     expect(tips.join('')).not.toContain('件あります')
   })
 
+  it('絞っているときのヒントは、何の件数かを書く', () => {
+    const place = parse({ places: [placeRow(3638076, 14045809, 1, 0, 0, 0, [{ dark: true }, { dark: true }, { dark: true }, {}, {}])] }).places[0]
+    const stats = placeStats(matchingRecords(place, DEFAULT_FILTERS), [])
+    expect(walkingTips(place, stats)[0]).toMatch(/^暗い時間の事故が3件あります/)
+    expect(walkingTips(place, stats, true)[0]).toMatch(/^この場所のすべての事故では、暗い時間の事故が3件あります/)
+  })
+
   it('信号のある事故が1件もない交差点に「青信号」と言わない', () => {
     const tips = (signal: boolean) => {
       const place = parse({ places: [placeRow(3638076, 14045809, 1, 0, 0, 0, [{ signal }, { signal }])] }).places[0]
@@ -147,6 +154,20 @@ describe('URL', () => {
     expect(readExplorerState(new URL(explorerPath(state), 'https://example.test').searchParams)).toEqual(state)
     expect(explorerPath(query(''))).toBe('/accidents')
     expect(placeSharePath(parse().places[0])).toBe('/accidents?prefecture=08&municipality=08201&place=3638076-14045809')
+  })
+
+  it('送ったリンクを開くと、必ずその場所が一覧に出る', () => {
+    const single = [placeRow(3634082, 14048151, 0, 0, 1, -1, [{ fatal: true }])]
+    const quietNeighbor = { places: [placeRow(4371581, 14247446, 0, 0, 0, -1, [{}])], areas: [['01204', '旭川市']], code: '01458', name: '東川町', few: 1 }
+    const files = [parse(), parse({ places: single }), parse(quietNeighbor)]
+    for (const file of files) for (const place of file.places) {
+      const opened = readExplorerState(new URL(placeSharePath(place), 'https://example.test').searchParams)
+      expect(opened.area.municipality).toBe(file.summary.code)
+      expect(rankPlaces(file.places, opened.filters).map((ranked) => ranked.place.id)).toContain(opened.placeId)
+    }
+    expect(placeSharePath(files[1].places[0])).toContain('severity=fatal')
+    // 都道府県の一覧から送るときは、その場所の町で開く
+    expect(placeSharePath(parse({ code: '08', name: '茨城県', spots: 900 }).places[0])).toContain('municipality=08201')
   })
 })
 
