@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { RawDangerPoint, RawReviewPoint } from "@/lib/hunter/ai-schema"
-import { fixKindByScene, fromCropPoint, MAX_FOCUS_SHIFT, mergeReview, regionAround, SURE_CONF_MIN, toCropPoint, UNREVIEWED_CONF_MIN } from "@/lib/hunter/review-merge"
+import { fixKindByScene, fromCropPoint, MAX_FOCUS_SHIFT, mergeReview, regionAround, toCropPoint, UNREVIEWED_CONF_MIN } from "@/lib/hunter/review-merge"
 
 const point = (over: Partial<RawDangerPoint> = {}): RawDangerPoint => ({
   kind: "blind_corner", region: { x: 0.1, y: 0.4, w: 0.2, h: 0.2 }, focus: { x: 0.28, y: 0.5 }, severity: "high", confidence: 0.8, evidence: "1回目", ...over,
@@ -39,16 +39,6 @@ describe("mergeReview", () => {
     expect(mergeReview([sure, unsure], [])).toHaveLength(1)
     expect(mergeReview([sure, unsure], null)).toHaveLength(1)
     expect(mergeReview([point({ confidence: undefined })], null)).toHaveLength(0)
-  })
-
-  it("全部落とされたときだけ、1 回目でとても確かだった先頭の 1 つを、もとの値のまま残す", () => {
-    const dropAll = [{ id: 1, keep: false }, { id: 2, keep: false }, { id: 3, keep: false }]
-    const weak = point({ confidence: SURE_CONF_MIN - 0.01, evidence: "弱い" })
-    const sure = point({ confidence: SURE_CONF_MIN, evidence: "確か" })
-    expect(mergeReview([weak, sure, sure], dropAll).map((m) => m.point)).toEqual([sure])
-    expect(mergeReview([weak, weak], dropAll)).toEqual([])
-    // 1 つでも残ったものがあれば、落とされた候補は戻さない
-    expect(mergeReview([sure, weak], [{ id: 1, keep: false }, kept(2)]).map((m) => m.point.evidence)).toEqual(["弱い"])
   })
 
   it("拡大画像の中の点を写真全体へ直し、枠もその点が中に入るようにずらす", () => {

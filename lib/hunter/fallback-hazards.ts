@@ -106,7 +106,7 @@ function seedToItem(seed: GuideQuizSeed, seedPrefix: string): HunterQuizItem {
 export const GUIDE_COPY_BY_REASON: Readonly<Record<HunterFallbackReason, string>> = {
   // 見つけられなかっただけで、危険が少ないとは言えない(写っていない・見落とした、がありうる)
   empty:
-    "この しゃしんでは あぶない ところを 見つけられなかったよ。でも、ないとは かぎらないよ。おうちの 人と いっしょに 道を たしかめてみよう！",
+    "この しゃしんでは あぶない ところを みつけられなかったよ。でも、ないとは かぎらないよ。おうちの ひとと いっしょに みちを たしかめてみよう！",
   unusable:
     "しゃしんが うまく 見えなかったよ。あかるい つうがくろの しゃしんで もういちど ためしてね。",
   ai_error: "いま うまく しらべられなかったよ。もういちど ためしてね。",

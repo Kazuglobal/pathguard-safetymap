@@ -4,7 +4,6 @@
 //  - 見るべき点(focus)は、拡大した画像の中の位置で答えさせ、ここで写真全体の位置へ直す。
 //  - 直した点は、もとの場所の近くのときだけ使う(ほかの候補との取り違えを防ぐ)。
 //  - 見直しそのものが失敗したときは、1 回目で確かなものだけを決まった文で出す。
-//  - 見直しが全部落としたときも、1 回目でとても確かだった 1 つは残す。
 // =============================================
 
 import type { RawAiRegion, RawDangerPoint, RawReviewPoint } from "@/lib/hunter/ai-schema"
@@ -12,11 +11,6 @@ import type { HunterDangerKind, HunterPoint, HunterRegion, HunterScene } from "@
 
 /** 見直しを通っていない候補を残してよい、1 回目の確からしさの下限(通ったものより厳しくする)。 */
 export const UNREVIEWED_CONF_MIN = 0.65
-/**
- * 見直しで全部落とされても 1 つだけ残してよい、1 回目の確からしさの下限。
- * 計測ではこの帯の候補の 9 割が正しく、全部落とされた 2 回はどちらも、正しい危険まで消えていた。
- */
-export const SURE_CONF_MIN = 0.85
 /** focus の直しを受け入れる、もとの枠のふちからの距離(写真の辺に対する割合)。 */
 export const MAX_FOCUS_SHIFT = 0.12
 /** 枠をずらすとき、focus と枠のふちの間に残す余白(枠の辺に対する割合)。 */
@@ -89,7 +83,7 @@ export function mergeReview(
   cropAreas: readonly (HunterRegion | null)[] = [],
 ): MergedPoint[] {
   const byId = new Map((reviews ?? []).map((r) => [r.id, r]))
-  const merged = candidates.flatMap((original, i): MergedPoint[] => {
+  return candidates.flatMap((original, i): MergedPoint[] => {
     const review = byId.get(i + 1)
     if (!review) return isSureEnough(original) ? [{ point: original }] : []
     if (!review.keep) return []
@@ -109,8 +103,4 @@ export function mergeReview(
       },
     ]
   })
-  if (merged.length > 0) return merged
-  // 候補は優先度の高い順に並んでいる
-  const sure = candidates.find((c) => (c.confidence ?? 0) >= SURE_CONF_MIN)
-  return sure ? [{ point: sure }] : []
 }

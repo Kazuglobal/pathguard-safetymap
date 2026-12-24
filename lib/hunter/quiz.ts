@@ -69,7 +69,7 @@ function themeFor(hazard: HunterHazard): string | null {
  * - 高信頼&適度な大きさの点だけ place(写真タップ)へ昇格(誤審を抑止)。
  *   同じ名前の危険がほかにもある写真では聞かない(正しいほうを押しても、もう片方だと不正解になる)。
  * - それ以外は同じ点の choice(4択)へ。
- * - 変化をつけるため place は最大 ceil(max/2) 件。
+ * - 変化をつけるため place は最大 ceil(max/2) 件。同じ問題文は 2 回出さない(同じ種類が 3 つある写真)。
  */
 export function buildPhotoQuiz(
   hazards: readonly HunterHazard[],
@@ -82,13 +82,13 @@ export function buildPhotoQuiz(
   const items: HunterQuizItem[] = []
   let placeCount = 0
 
-  const count = Math.min(hazards.length, quizzes.length, limit)
-  for (let i = 0; i < count; i += 1) {
+  const count = Math.min(hazards.length, quizzes.length)
+  for (let i = 0; i < count && items.length < limit; i += 1) {
     const hazard = hazards[i]
     const quiz = quizzes[i]
     const theme = themeFor(hazard)
     // 事故の一言は 1 問目にだけ添える(3 問連続で同じ文が並ぶと解説の情報量が下がる)。
-    const reality = i === 0 && accident ? realityLine(accident) : ""
+    const reality = items.length === 0 && accident ? realityLine(accident) : ""
 
     const isOnlyOne = hazards.filter((h) => h.type === hazard.type).length === 1
     if (isOnlyOne && isPlaceEligible(hazard) && placeCount < placeBudget) {
@@ -105,6 +105,8 @@ export function buildPhotoQuiz(
       })
       continue
     }
+
+    if (items.some((item) => item.question === quiz.question)) continue
 
     // seed は hazard.id(= `${sessionId}-${i}` を含む)を使い、正解の表示位置が
     // 写真・セッションをまたいで固定化されない(記憶で解けない)ようにする。

@@ -76,6 +76,13 @@ describe("buildPhotoQuiz", () => {
     expect(items[2].question).toContain("歩道のない道")
   })
 
+  it("skips a question that was already asked and moves on to the next danger", () => {
+    const three = [0, 1, 2].map((i) => hazard({ id: `s1-${i}` }))
+    const last = hazard({ id: "s1-3", type: "歩道のない道", confidence: 0.5 })
+    const materials = [material({ question: "A" }), material({ question: "B" }), material({ question: "A" }), material({ question: "C" })]
+    expect(buildPhotoQuiz([...three, last], materials, accidentNoData).map((i) => i.question)).toEqual(["A", "B", "C"])
+  })
+
   it("keeps a low-confidence hazard as a choice question using its quiz", () => {
     const items = buildPhotoQuiz(
       [hazard({ confidence: 0.5 })],
@@ -146,7 +153,7 @@ describe("buildPhotoQuiz", () => {
   it("adds the accident reality line to the first question only", () => {
     const items = buildPhotoQuiz(
       [hazard({ confidence: 0.5 }), hazard({ id: "s-1", confidence: 0.5 }), hazard({ id: "s-2", confidence: 0.5 })],
-      [material(), material(), material()],
+      [material({ question: "A" }), material({ question: "B" }), material({ question: "C" })],
       accidentWithData,
       3,
     )

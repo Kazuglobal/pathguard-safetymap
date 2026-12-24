@@ -251,6 +251,16 @@ describe("同じ場所の重複を 1 つにまとめる", () => {
   })
 })
 
+describe("同じ種類の危険が 2 つある写真の問題", () => {
+  it("あいだに別の種類がはさまっても、同じ問題を 2 回出さない", () => {
+    const corner = (x: number, confidence: number) => point({ kind: "blind_corner", region: { x, y: 0.3, w: 0.15, h: 0.2 }, focus: { x: x + 0.07, y: 0.4 }, confidence })
+    const between = point({ kind: "crossing_no_signal", region: { x: 0.4, y: 0.7, w: 0.2, h: 0.15 }, focus: { x: 0.5, y: 0.77 }, confidence: 0.85 })
+    const { hazards, quizzes } = sanitizeDangerPoints([corner(0.05, 0.9), between, corner(0.8, 0.8)], opt)
+    expect(hazards.map((h) => h.kind)).toEqual(["blind_corner", "crossing_no_signal", "blind_corner"])
+    expect(quizzes[0].question).not.toBe(quizzes[2].question)
+  })
+})
+
 describe("selectCandidates (見直しに回す候補)", () => {
   it("優先度の高い順に上限まで選び、必ず focus を入れ、入力は書き換えない", () => {
     const raw = [

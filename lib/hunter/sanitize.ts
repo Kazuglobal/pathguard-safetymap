@@ -321,7 +321,10 @@ export function sanitizeDangerPoints(
     confidence: cand.confidence,
     accidentLink: cand.accidentLink,
   }))
-  const quizzes = kept.map((cand, i) => pickQuiz(cand.kind, options.sessionId, i))
+  // 同じ種類が 2 つあるときは、その種類の別の問題にする(並びの番号で選ぶと、1 番目と 3 番目が同じ問題になる)
+  const quizzes = kept.map((cand, i) =>
+    pickQuiz(cand.kind, options.sessionId, kept.slice(0, i).filter((k) => k.kind === cand.kind).length),
+  )
   const notes = kept.map((cand, i) => ({ hazardId: hazards[i].id, evidence: cand.evidence }))
 
   return { hazards, quizzes, notes, sources: kept.map((cand) => cand.source) }

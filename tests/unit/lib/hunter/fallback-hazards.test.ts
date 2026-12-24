@@ -75,7 +75,7 @@ describe("buildGuideMode", () => {
   })
 
   it("says that nothing was found but that dangers may still exist (0-detection)", () => {
-    expect(buildGuideMode(noData, "empty").noHazardFollow).toContain("見つけられなかった")
+    expect(buildGuideMode(noData, "empty").noHazardFollow).toContain("みつけられなかった")
     expect(buildGuideMode(noData, "empty").noHazardFollow).toContain("ないとは かぎらない")
   })
 

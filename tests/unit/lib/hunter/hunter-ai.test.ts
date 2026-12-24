@@ -209,12 +209,20 @@ describe("analyzeHunterImage — うまくいかないとき(遊びを止めな�
     expect((await analyzeHunterImage(PNG, opts)).fallbackReason).toBe("ai_error")
   })
 
-  it("見直しが全部落としても、1 回目でとても確かだった候補は 1 つ残す", async () => {
+  it("見直しが全部落としたら、1 回目でどれだけ確かでも危険を出さない(危険の無い道の写真で、作り話をしない)", async () => {
     mockGemini({
-      hidden: survey([{ ...corner, confidence: 0.7 }]), path: survey([{ ...crossing, confidence: 0.9 }]),
+      hidden: survey([{ ...corner, confidence: 0.99 }]), path: survey([{ ...crossing, confidence: 0.95 }]),
       review: review([{ id: 1, keep: false }, { id: 2, keep: false }]),
     })
-    expect(kinds(await analyzeHunterImage(PNG, opts))).toEqual(["crossing_no_signal"])
+    expect((await analyzeHunterImage(PNG, opts)).fallbackReason).toBe("empty")
+  })
+
+  it("片方の担当が失敗・判別できないときは、もう片方の候補が見直しで消えても、その理由を伝える", async () => {
+    const dropped = review([{ id: 1, keep: false }])
+    mockGemini({ hidden: new Error("Gemini request failed: 400 Bad Request"), review: dropped })
+    expect((await analyzeHunterImage(PNG, opts)).fallbackReason).toBe("ai_error")
+    mockGemini({ hidden: JSON.stringify({ imageUsable: false, dangerPoints: [] }), review: dropped })
+    expect((await analyzeHunterImage(PNG, opts)).fallbackReason).toBe("unusable")
   })
 
   it("近くの事故データが無ければ、AI が書いた事故との関係は出さない", async () => {
@@ -241,7 +249,7 @@ describe("analyzeHunterImage — うまくいかないとき(遊びを止めな�
     expect(none.quiz.length).toBeGreaterThan(0)
     expect(geminiCalls("review")).toHaveLength(0)
 
-    mockGemini({ hidden: survey([{ ...corner, confidence: 0.8 }]), review: review([{ id: 1, keep: false }, { id: 2, keep: false }]) })
+    mockGemini({ review: review([{ id: 1, keep: false }, { id: 2, keep: false }]) })
     expect((await analyzeHunterImage(PNG, opts)).fallbackReason).toBe("empty")
   })
 

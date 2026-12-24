@@ -173,6 +173,10 @@ describe("fitHitZones", () => {
         const tap = h.focusPoint!
         if (hazards.filter((o) => contains(o.hitRegion!, tap)).length > 1) overlapping += 1
         expect(judgeTap(tap, hazards, new Set()).hazardId).toBe(h.id)
+        // ほかを全部見つけたあとでも、自分の点を押せば必ず見つかる
+        expect(judgeTap(tap, hazards, new Set(hazards.filter((o) => o !== h).map((o) => o.id)))).toMatchObject({ result: "hit", hazardId: h.id })
+        // 見つけた点をもう一度押しても、重なった別の危険は当たらない
+        expect(judgeTap(tap, hazards, new Set([h.id]))).toMatchObject({ alreadyFound: true })
       }
     }
     // 重なりが実際に起きている(空回りのテストではない)

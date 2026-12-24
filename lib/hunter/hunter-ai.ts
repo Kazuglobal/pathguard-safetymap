@@ -129,7 +129,7 @@ interface SurveyOutcome {
   readonly safePoints: readonly RawSafePoint[]
   readonly scene: HunterScene | null
   /**
-   * 候補が 1 つも無かったときに伝える理由。失敗した担当や「判別できない」と言った担当がいれば、
+   * 危険が 1 つも残らなかったときに伝える理由。失敗した担当や「判別できない」と言った担当がいれば、
    * 「見つからなかった」ではなくそちらを伝える(半分しか調べていないため)。
    */
   readonly emptyReason: HunterFallbackReason
@@ -219,8 +219,8 @@ export async function analyzeHunterImage(imageBase64: string, options: AnalyzeHu
     })),
     { sessionId },
   )
-  // 何も残らないとき: 見直しまで終わっていれば「見つからなかった」、終わっていなければ「調べられなかった」
-  if (hazards.length === 0) return guide(review ? "empty" : "ai_error")
+  // 何も残らないとき: 見直しまで終わっていれば 1 回目の理由(ふつうは「見つからなかった」)、終わっていなければ「調べられなかった」
+  if (hazards.length === 0) return guide(review ? survey.emptyReason : "ai_error")
 
   return {
     mode: "explore",

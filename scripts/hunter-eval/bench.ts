@@ -56,11 +56,13 @@ function arg(name: string): string | null {
 }
 const flag = (name: string) => process.argv.includes(`--${name}`)
 
-const OPTIONS = ["photos", "truth", "label", "compare", "only", "repeat", "concurrency", "thinking", "review-thinking", "offline", "no-crop"]
-/** 打ちまちがいや --help で、お金のかかる計測を始めない。 */
+const FLAGS = ["--offline", "--no-crop"]
+const VALUE_OPTIONS = ["--photos", "--truth", "--label", "--compare", "--only", "--repeat", "--concurrency", "--thinking", "--review-thinking"]
+/** 打ちまちがい(-offline など)や help で、お金のかかる計測を始めない。 */
 function rejectUnknownOptions(): void {
-  const unknown = process.argv.slice(2).filter((a) => a.startsWith("--") && !OPTIONS.includes(a.slice(2)))
-  if (unknown.length > 0) throw new Error(`知らないオプションです: ${unknown.join(" ")}(使えるもの: ${OPTIONS.map((o) => `--${o}`).join(" ")})`)
+  const args = process.argv.slice(2)
+  const unknown = args.filter((a, i) => !FLAGS.includes(a) && !VALUE_OPTIONS.includes(a) && !VALUE_OPTIONS.includes(args[i - 1]))
+  if (unknown.length > 0) throw new Error(`知らない引数です: ${unknown.join(" ")}(使えるもの: ${[...VALUE_OPTIONS, ...FLAGS].join(" ")})`)
 }
 
 /** 写真の場所。正解に file があればそれ、無ければ --photos のフォルダの同じ名前。見つからなければ null。 */
