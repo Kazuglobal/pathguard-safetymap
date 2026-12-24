@@ -103,8 +103,6 @@ const FACETS: readonly (readonly RegExp[])[] = [
   [/登校|登下校|登園/, /下校|帰宅|下園/],
   // 相手の性別
   [/男(?!児|子|の子)/, /女(?!児|子|の子)/],
-  // 相手の年代
-  [/[12]0(?:歳?代|歳)|若い/, /[34]0(?:歳?代|歳)/, /[56]0(?:歳?代|歳)/, /[789]0(?:歳?代|歳)|高齢|年配/],
   // 乗り物
   [/自転車/, /(?<!自転|電|列|駐|停|乗|下)車|ワゴン|ワンボックス|ミニバン|トラック/, /バイク|スクーター|原付/],
   // 車や服の色
@@ -117,11 +115,37 @@ const FACETS: readonly (readonly RegExp[])[] = [
 /** 同じように見る、数の単位 */
 const UNITS = ['人', '丁目']
 
+// 相手の年代は、数字を読んで4つに分ける(20代まで・30〜40代・50〜60代・70代から)。
+// 「25歳」「65歳位」のような0で終わらない年齢も読まないと、年代の食い違う別の事案をまとめてしまう
+/** 年代の区切り。この歳から、次の年代 */
+const AGE_BANDS = [30, 50, 70]
+/** これより若い「〇歳」は、被害にあった子の年齢とみなして読まない(「8歳の女児」「11歳の児童」)。「10代」は読む */
+const CHILD_AGE = 16
+/** 「40〜50代」「40から50歳くらい」。どちらの年代も読む */
+const AGE_RANGE = /(\d{1,3})(?:歳|才)?(?:~|〜|から)(\d{1,3})(?=歳|才|代)(?:歳|才)?(代)?/g
+/** 「25歳」「60歳位」「20歳代」「20代」 */
+const AGE = /(\d{1,3})(?:歳|才)?(代)|(\d{1,3})(?:歳|才)/g
+const AGE_WORDS: readonly [RegExp, number][] = [[/若い/, 0], [/高齢|年配/, AGE_BANDS.length]]
+
+function ageBandsOf(text: string): string[] {
+  const bands = new Set<number>()
+  const add = (age: number, decade: boolean) => { if (decade ? age >= 10 : age >= CHILD_AGE) bands.add(AGE_BANDS.filter((from) => age >= from).length) }
+  const rest = text.replace(AGE_RANGE, (_whole, from: string, to: string, decade?: string) => {
+    add(Number(from), Boolean(decade))
+    add(Number(to), Boolean(decade))
+    return '、'
+  })
+  for (const [, decadeAge, decade, age] of rest.matchAll(AGE)) add(Number(decade ? decadeAge : age), Boolean(decade))
+  for (const [pattern, band] of AGE_WORDS) if (pattern.test(text)) bands.add(band)
+  return [...bands].map(String)
+}
+
 /** 項目ごとに、文から読み取れた内容。相手の言葉(「何年生？」)と、場所としての学校(「小学校付近の路上で」)は、事案の中身ではないので除く */
 function readingsOf({ description }: ComparableAlert): string[][] {
   const text = clean(description).replace(/「[^」]*」/g, '').replace(/(?:小学校|中学校|高等学校|高校)(?!生)/g, '')
   return [
     ...FACETS.map((patterns) => patterns.flatMap((pattern, index) => (pattern.test(text) ? [String(index)] : []))),
+    ageBandsOf(text),
     ...UNITS.map((unit): string[] => text.match(new RegExp(`\\d+(?=${unit})`, 'g')) ?? []),
   ]
 }

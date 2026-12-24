@@ -94,6 +94,9 @@ describe('isSameIncident: 別の事案(まとめると、新しい事案が誰�
     ['登校と下校', '下校中', '登校中'],
     ['相手の年代', '20代', '60代'],
     ['相手の年代(数字と言葉)', '20代くらいの', '高齢の'],
+    ['相手の年代(0で終わらない年齢)', '20代くらいの', '65歳くらいの'],
+    ['相手の年代(0で終わらない年齢どうし)', '65歳くらいの', '25歳くらいの', TOUCHED.replace('20代くらいの', '65歳くらいの')],
+    ['相手の年代(「才」という書き方)', '20代くらいの', '45才くらいの'],
     ['乗り物', '自転車', '白い乗用車'],
     ['乗り物(「駐車場」「乗車」は車と読まない)', 'バイク', '軽トラック', TOUCHED.replace('自転車に乗った', '駐車場でバイクに乗車した')],
     ['車の色', '白い', '黒い', TOUCHED.replace('自転車', '白い車')],
@@ -114,6 +117,35 @@ describe('isSameIncident: 別の事案(まとめると、新しい事案が誰�
     const [city, ward] = [alert('名古屋市', '12-10T07:20', TOUCHED), alert('名古屋市西区', '12-10T07:20', TOUCHED)]
     expect(isSameIncident(city, { ...ward, description: TOUCHED.replace('20代くらいの', '').replace('自転車に乗った', '') })).toBe(true)
     expect(isSameIncident(city, { ...ward, description: TOUCHED.replace('女子中学生', '女子生徒') })).toBe(true)
+  })
+
+  it('Codexの指摘: 25歳と65歳の事案を、同じ時刻・同じ市でもまとめず、どちらも知らせる', () => {
+    const text = (age: string) => `下校中の女子中学生が、${age}くらいの見知らぬ男に体を触られる事案が発生した。`
+    const [young, old] = [alert('名古屋市', '12-10T07:20', text('25歳')), alert('名古屋市西区', '12-10T07:20', text('65歳'))]
+    expect(isSameIncident(young, old)).toBe(false)
+    expect(planAlerts([old], [stored('a1', young)]).fresh).toEqual([old])
+  })
+
+  it('年代が重なる書き方は、食い違いとはみなさない', () => {
+    const text = (age: string) => `下校中の女子中学生が、${age}くらいの見知らぬ男に体を触られる事案が発生した。`
+    const same = (one: string, other: string) => isSameIncident(alert('名古屋市', '12-10T07:20', text(one)), alert('名古屋市西区', '12-10T07:20', text(other)))
+    expect(same('25歳', '20代')).toBe(true)
+    expect(same('63歳', '60歳')).toBe(true)
+    expect(same('40〜50代', '50代')).toBe(true)
+    expect(same('40から50歳', '45歳')).toBe(true)
+  })
+
+  it('被害にあった子の年齢(16歳より下)は、相手の年代として読まない', () => {
+    const text = (child: string, age: string) => `下校中の${child}女児が、${age}くらいの見知らぬ男に体を触られる事案が発生した。`
+    const differ = (child: string) => isSameIncident(alert('名古屋市', '12-10T07:20', text(child, '20代')), alert('名古屋市西区', '12-10T07:20', text(child, '40代')))
+    expect(differ('8歳の')).toBe(false)
+    expect(differ('11歳の')).toBe(false)
+    expect(isSameIncident(alert('名古屋市', '12-10T07:20', text('8歳の', '20代')), alert('名古屋市西区', '12-10T07:20', text('', '20代')))).toBe(true)
+  })
+
+  it('人数の範囲(「20から30人」)は、年齢として読まない', () => {
+    const text = (crowd: string, age: string) => `${crowd}下校中の女子中学生が、${age}くらいの見知らぬ男に体を触られる事案が発生した。`
+    expect(isSameIncident(alert('名古屋市', '12-10T07:20', text('20から30人が見守る中、', '60代')), alert('名古屋市西区', '12-10T07:20', text('', '60代')))).toBe(true)
   })
 
   it('被害にあった子を、場所としての学校の名前や、相手の言葉から読まない', () => {
