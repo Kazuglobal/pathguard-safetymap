@@ -72,6 +72,7 @@ describe('町の交通事故が多い場所', () => {
     expect(await screen.findByRole('heading', { name: '水戸市で事故が多い場所' })).toBeInTheDocument()
     expect(window.location.search).toBe('?prefecture=08&municipality=08201')
     expect(screen.queryByLabelText('町の名前・学校の名前でさがす')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /見ている場所/ })).toHaveFocus()
     expect(cards()[0]).toHaveTextContent('大工町交差点')
     expect(cards()[0]).toHaveTextContent('4件')
   })
@@ -174,6 +175,10 @@ describe('町の交通事故が多い場所', () => {
     expect(cards()).toHaveLength(1)
     expect(cards()[0]).toHaveTextContent('ここから約30m')
     expect(map.props?.around?.label).toBe('現在地')
+    // まわりで開いた場所も、家の近くだと分かるので URL に書かない
+    fireEvent.click(cards()[0])
+    expect(cards()[0]).toHaveAttribute('aria-expanded', 'true')
+    expect(map.props?.chosen?.place.id).toBe('3638076-14045809')
     expect(window.location.search).toBe('')
     expect(JSON.stringify({ ...window.localStorage })).not.toContain('36.381')
     fireEvent.click(screen.getByRole('button', { name: '水戸市ぜんたいを見る' }))
@@ -192,5 +197,8 @@ describe('町の交通事故が多い場所', () => {
     fireEvent.click(within(found).getByRole('button'))
     expect(await screen.findByRole('heading', { name: '五軒小学校のまわりで事故が多い場所' })).toBeInTheDocument()
     expect(window.location.search).toBe('')
+    // 「戻る」を押したら、まわりをやめて URL の範囲を出す
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')) })
+    expect(await screen.findByRole('heading', { name: '全国で事故が多い場所' })).toBeInTheDocument()
   })
 })

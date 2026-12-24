@@ -33,6 +33,7 @@ export function AreaPicker({ index, area, title, chosen, open, onOpenChange, onC
   const [text, setText] = useState('')
   const [schools, setSchools] = useState<SchoolSearch>({ status: 'idle' })
   const request = useRef<AbortController | null>(null)
+  const opener = useRef<HTMLButtonElement>(null)
   const query = text.trim()
   const options = useMemo(() => (index ? searchAreas(index, query, 6) : []), [index, query])
   const towns = useMemo(() => {
@@ -51,6 +52,8 @@ export function AreaPicker({ index, area, title, chosen, open, onOpenChange, onC
   const finish = () => {
     change('')
     onOpenChange(false)
+    // 押したボタンは消えるので、キーボードや読み上げの人が迷わないように、町の名前のボタンへ移す
+    opener.current?.focus({ preventScroll: true })
   }
   const chooseArea = (selection: AreaSelection) => { finish(); onChooseArea(selection) }
 
@@ -78,7 +81,7 @@ export function AreaPicker({ index, area, title, chosen, open, onOpenChange, onC
   return (
     <section aria-label="調べる町" className="rounded-2xl border border-border bg-card shadow-tanken-soft">
       <div className="flex items-stretch">
-        <button type="button" aria-expanded={open} aria-controls={`${id}-panel`} onClick={() => onOpenChange(!open)} className="flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-l-2xl px-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-forest-strong">
+        <button ref={opener} type="button" aria-expanded={open} aria-controls={`${id}-panel`} onClick={() => onOpenChange(!open)} className="flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-l-2xl px-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-forest-strong">
           <MapPin aria-hidden="true" className="size-5 shrink-0 text-forest-strong" />
           <span className="min-w-0 flex-1">
             <span className="block text-xs text-ink-soft">{chosen ? '見ている場所' : '町を選んでください'}</span>

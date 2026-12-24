@@ -61,18 +61,21 @@ function Notice({ children }: { children: ReactNode }) {
 export default function AccidentExplorer() {
   const params = useSearchParams()
   const state = useMemo(() => readExplorerState(params), [params])
-  const { area, placeId } = state
+  const { area } = state
   // 場所を開くと URL が変わるが、条件は同じなので、同じものとして扱う(一覧を最初の10か所へ戻さない・順位を数え直さない)
   const filterKey = JSON.stringify(state.filters)
   const filters = useMemo<PlaceFilters>(() => JSON.parse(filterKey), [filterKey])
   const [indexAttempt, setIndexAttempt] = useState(0)
   const { index, failed: indexFailed } = useAreaIndex(indexAttempt)
   const [origin, setOrigin] = useState<Origin | null>(null)
+  // 現在地・学校のまわりで開いた場所は、URL に書かない。URL は計測にも送られ、家や学校の近くだと分かってしまう
+  const [nearbyId, setNearbyId] = useState('')
+  const placeId = origin ? nearbyId : state.placeId
   const [pickerOpen, setPickerOpen] = useState(false)
   const [shown, setShown] = useState(FIRST_SHOWN)
   const { location, isLoading: locating, error: locationError, requestLocation } = useCurrentLocation({ showErrorToast: false })
   const data = useAccidentPlaces(area, origin, index)
-  const reveal = useRef(placeId)
+  const reveal = useRef(state.placeId)
 
   // はじめて開いたとき: URL に町がなければ、前に選んだ「うちの町」を開く。それもなければ、町を選ぶところを開いておく
   useEffect(() => {
@@ -89,12 +92,23 @@ export default function AccidentExplorer() {
     if (index && area.municipality && !areaName(index, area)) goTo({ ...state, area: { ...area, municipality: '' }, placeId: '' }, 'replace')
   }, [index, area, state])
 
+  const lookAround = useCallback((next: Omit<Origin, 'meters'>) => {
+    setNearbyId('')
+    setOrigin({ ...next, meters: 1000 })
+  }, [])
   useEffect(() => {
     if (!location) return
     const [longitude, latitude] = location
-    setOrigin({ label: '現在地', latitude, longitude, meters: 1000 })
+    lookAround({ label: '現在地', latitude, longitude })
     setPickerOpen(false)
-  }, [location])
+  }, [location, lookAround])
+
+  // 「戻る」「進む」を押したら、「まわり」をやめて、その URL の町を出す
+  useEffect(() => {
+    const leave = () => setOrigin(null)
+    window.addEventListener('popstate', leave)
+    return () => window.removeEventListener('popstate', leave)
+  }, [])
 
   const ranked = useMemo(() => {
     if (data.status !== 'ready') return NONE
@@ -132,7 +146,7 @@ export default function AccidentExplorer() {
   }
   const chooseSchool = ({ name, latitude, longitude }: SchoolSearchResult) => {
     trackEvent('accidents_school')
-    setOrigin({ label: name, latitude, longitude, meters: 1000 })
+    lookAround({ label: name, latitude, longitude })
   }
   const locate = () => { trackEvent('accidents_locate'); requestLocation() }
   const changeFilters = (patch: Partial<PlaceFilters>) => {
@@ -140,16 +154,13 @@ export default function AccidentExplorer() {
     trackEvent('accidents_filter', { participant: next.participant, time: next.time, period: next.period })
     goTo({ ...state, filters: next }, 'replace')
   }
-  const open = useCallback((id: string) => {
+  const showPlace = (id: string) => { if (origin) setNearbyId(id); else goTo({ ...state, placeId: id }, 'replace') }
+  const open = (id: string) => {
     trackEvent('accidents_place')
     reveal.current = id
-    goTo({ ...readExplorerState(new URLSearchParams(window.location.search)), placeId: id }, 'replace')
-  }, [])
-  const toggle = useCallback((id: string) => {
-    const current = readExplorerState(new URLSearchParams(window.location.search))
-    if (current.placeId === id) goTo({ ...current, placeId: '' }, 'replace')
-    else open(id)
-  }, [open])
+    showPlace(id)
+  }
+  const toggle = (id: string) => { if (placeId === id) showPlace(''); else open(id) }
 
   return (
     <div className="mx-auto max-w-6xl px-4 lg:grid lg:grid-cols-[25rem_minmax(0,1fr)] lg:gap-x-5">
