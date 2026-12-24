@@ -11,6 +11,7 @@ import {
   CalendarDays,
   Camera,
   Check,
+  ChevronRight,
   Eye,
   Home,
   Images,
@@ -220,6 +221,9 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const selected = event.target.files?.[0]
     if (!selected) return
+    // 保存の同意は写真ごと。前の1枚の選択を引き継がない。
+    setSaveConsent(false)
+    setError(null)
     setPhotoSource(event.target.id === "hunter-photo-camera" ? "camera" : "album")
     setFile(selected)
     navigate("mask")
@@ -233,6 +237,7 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
 
   const runAnalyze = useCallback(
     async (confirmedPin: Pin, image: string, save: boolean) => {
+      if (analyzeAbortRef.current) return
       setBusy(true)
       setError(null)
       setSaveNotice(null)
@@ -260,7 +265,9 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
           }),
         })
         const body = await response.json().catch(() => null)
-        if (!response.ok) {
+        // 応答本文を読み込んでいる間に中断した場合も、遅れて来た結果で画面を進めない。
+        if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError")
+        if (!response.ok || !body) {
           setError(body?.error ?? "写真の解析にしっぱいしました。")
           setDirection(-1)
           setScreen("consent")
@@ -287,7 +294,7 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
         setScreen("consent")
         // 自分で「やめる」を押したときはエラー扱いにしない。時間切れは理由を伝える。
         if (timedOut) {
-          setError("AIが ねぼうしているみたい。すこし まってから もういちど ためしてね。")
+          setError("じかんが かかって、こたえを うけとれなかったよ。すこし まってから もういちど ためしてね。")
         } else if ((err as Error)?.name !== "AbortError") {
           setError("つうしんエラーが おきました。もう一度ためしてね。")
         }
@@ -478,7 +485,7 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
       </div>
     )
   } else if (screen === "consent") {
-    title = "AIに そうだんする まえに"
+    title = "おくる まえに"
     onBack = () => navigate("pin")
     content = (
       <ConsentScreen
@@ -494,7 +501,7 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
       />
     )
   } else if (screen === "analyzing") {
-    title = "AIと いっしょに かくにん中"
+    title = "AIと かくにん中"
     content = <AnalyzingScreen imageUrl={maskedUrl} onCancel={cancelAnalyze} />
   } else if (screen === "mode") {
     title = "あそびかたを えらぶ"
@@ -786,7 +793,7 @@ function HomeScreen({
         <button
           type="button"
           onClick={onExit}
-          className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border-2 bg-white px-3.5 text-[13px] font-black active:translate-y-[2px] transition-transform ${tokens.cls.focus}`}
+          className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border-2 bg-white px-3.5 text-[13px] font-black active:translate-y-[2px] transition-transform ${tokens.cls.focus}`}
           style={{
             color: C.inkSoft,
             borderColor: "rgba(67,57,43,.12)",
@@ -799,7 +806,7 @@ function HomeScreen({
         <button
           type="button"
           onClick={onReplayGuide}
-          className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border-2 bg-white px-3.5 text-[13px] font-black active:translate-y-[2px] transition-transform ${tokens.cls.focus}`}
+          className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border-2 bg-white px-3.5 text-[13px] font-black active:translate-y-[2px] transition-transform ${tokens.cls.focus}`}
           style={{
             color: C.inkSoft,
             borderColor: "rgba(67,57,43,.12)",
@@ -811,109 +818,60 @@ function HomeScreen({
         </button>
       </div>
 
-      {/* 中央ブロック: 表紙〜CTAを光学中央に寄せる(縦の間のびを防ぐ) */}
-      <div className="flex flex-1 flex-col justify-center">
-      {/* 表紙イラスト(貼った写真) */}
-      <motion.div {...rise(0.02)} className="mx-auto mt-4 w-full max-w-[400px]">
-        <PhotoFrame tilt={-1.2}>
-          <div className="relative aspect-[16/10] w-full">
-            <Image
-              src="/images/hunter/onboarding-1.png"
-              alt="親子とルペが まちへ たんけんに でかける絵"
-              fill
-              sizes="(max-width: 480px) 92vw, 400px"
-              priority
-              className="object-cover"
-              draggable={false}
-            />
-          </div>
-        </PhotoFrame>
-      </motion.div>
+      <div className="mx-auto flex w-full max-w-[380px] flex-1 flex-col justify-center gap-5 py-5">
+        <motion.div {...rise(0.02)}>
+          <PhotoFrame tilt={-1.2}>
+            <div className="relative aspect-[16/10] max-h-[29dvh] w-full overflow-hidden">
+              <Image
+                src="/images/hunter/onboarding-3.png"
+                alt="親子とルペが、通学路の写真を指さしている絵"
+                fill
+                sizes="(max-width: 420px) 90vw, 380px"
+                priority
+                className="object-cover object-[50%_58%]"
+                draggable={false}
+              />
+            </div>
+          </PhotoFrame>
+        </motion.div>
 
-      {/* タイトル */}
-      <motion.div {...rise(0.08)} className="mt-5 text-center">
-        <div className="relative inline-block">
-          {/* 黄色いマーカーの下塗り */}
-          <span
-            aria-hidden="true"
-            className="absolute inset-x-[-6px] bottom-[2px] h-[38%] -rotate-[0.5deg] rounded-[6px]"
-            style={{ background: C.sun, opacity: 0.55 }}
-          />
+        <motion.div {...rise(0.06)} className="text-center">
           <h1
-            className="relative text-[34px] font-black leading-none tracking-wide"
-            style={{ color: C.ink }}
+            className="inline-block text-[clamp(28px,8.5vw,36px)] font-black leading-tight tracking-wide"
+            style={{
+              color: C.ink,
+              background: `linear-gradient(transparent 65%, ${C.sun}88 65% 94%, transparent 94%)`,
+            }}
           >
             きけんハンター
           </h1>
-        </div>
-        <p
-          className="mx-auto mt-3 max-w-[300px] text-[14.5px] font-bold leading-relaxed"
-          style={{ color: C.inkSoft, wordBreak: "keep-all", overflowWrap: "anywhere" }}
-        >
-          <R k="通学路" y="つうがくろ" />の しゃしんから、あぶないところを{" "}
-          <R k="自分" y="じぶん" />の <R k="目" y="め" />で 見つける ぼうけんだ！
-        </p>
-      </motion.div>
+          <p className="mt-3 text-[15px] font-bold leading-relaxed" style={{ color: C.ink }}>
+            <R k="通学路" y="つうがくろ" />の しゃしんを よく <R k="見" y="み" />て、<br />
+            「あぶないかも？」を タッチしよう！
+          </p>
+        </motion.div>
 
-      {/* CTA */}
-      <motion.div {...rise(0.14)} className="mx-auto mt-6 flex w-full max-w-[360px] flex-col gap-3">
-        <a href="/safety-quest/adventure" className="flex min-h-12 items-center justify-center rounded-full bg-amber-300 px-4 font-black text-amber-950">しゃしんなしで ルペと ぼうけん</a>
-        <PrimaryCTA onClick={onStart}>
-          <Sparkles className="h-5 w-5" aria-hidden="true" />
-          ぼうけんスタート
-        </PrimaryCTA>
-        <PrimaryCTA variant="paper" size="md" onClick={onOpenRecords}>
-          <MapIcon className="h-5 w-5" aria-hidden="true" />
-          きろく・きけんマップ
-        </PrimaryCTA>
-      </motion.div>
+        <motion.div {...rise(0.1)} className="flex flex-col items-center gap-3">
+          <PrimaryCTA onClick={onStart} className="px-3">
+            <Images className="h-5 w-5 shrink-0" aria-hidden="true" />
+            しゃしんで ぼうけんスタート
+          </PrimaryCTA>
+          <p className="text-center text-[13px] font-bold leading-relaxed" style={{ color: C.inkSoft }}>
+            おうちの 人と、あんぜんな ばしょで あそぼう。
+          </p>
+          <PrimaryCTA variant="paper" size="md" onClick={onOpenRecords}>
+            <MapIcon className="h-5 w-5" aria-hidden="true" />
+            きろく・きけんマップ
+          </PrimaryCTA>
+          <a
+            href="/safety-quest/adventure"
+            className={`inline-flex min-h-[44px] items-center gap-1 text-center text-[14px] font-black underline decoration-2 underline-offset-4 ${tokens.cls.focus}`}
+            style={{ color: C.primaryStrong }}
+          >
+            しゃしんなしで ルペと ぼうけん
+          </a>
+        </motion.div>
       </div>
-
-      {/* あそびかた 3ステップ(常時表示・コンパクト) */}
-      <motion.div
-        {...rise(0.2)}
-        className="mx-auto mt-auto w-full max-w-[400px] pt-8"
-        style={{ paddingBottom: "max(env(safe-area-inset-bottom), 14px)" }}
-      >
-        <div className="flex items-start justify-center gap-0.5">
-          {[
-            { icon: <Camera className="h-5 w-5" aria-hidden="true" />, label: "しゃしんを とる" },
-            { icon: <Search className="h-5 w-5" aria-hidden="true" />, label: "きけんを さがす" },
-            { icon: <Lightbulb className="h-5 w-5" aria-hidden="true" />, label: "きをつけて あるく" },
-          ].map((step, i) => (
-            <div key={i} className="flex items-start">
-              {i > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="mx-0.5 mt-3 block h-[2px] w-5 rounded-full sm:w-7"
-                  style={{
-                    backgroundImage:
-                      "repeating-linear-gradient(90deg, rgba(67,57,43,.3) 0 3px, transparent 3px 8px)",
-                  }}
-                />
-              )}
-              <div className="flex w-[104px] flex-col items-center gap-1.5 text-center">
-                <span
-                  className="grid h-11 w-11 place-items-center rounded-full border-2 bg-white"
-                  style={{
-                    color: C.primary,
-                    borderColor: "rgba(67,57,43,.1)",
-                    boxShadow: tokens.shadow.soft,
-                  }}
-                >
-                  {step.icon}
-                </span>
-                <span
-                  className="whitespace-nowrap text-[12px] font-black leading-tight"
-                  style={{ color: C.inkSoft }}
-                >
-                  {step.label}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </motion.div>
     </div>
   )
 }
@@ -940,42 +898,47 @@ function PhotoChoice({
   tone: "green" | "sun"
 }) {
   return (
-    <>
+    <div>
       <input
         id={htmlFor}
         type="file"
         accept="image/*"
         capture={capture}
-        className="sr-only"
+        className="peer sr-only"
         aria-label={label}
+        aria-describedby={`${htmlFor}-note`}
         onChange={onChange}
       />
       <label
         htmlFor={htmlFor}
-        className={`flex min-h-[128px] flex-1 cursor-pointer flex-col items-center justify-center gap-2 rounded-[20px] border-2 bg-white px-3 py-4 text-center transition-transform active:translate-y-[3px] ${tokens.cls.focus}`}
+        className="flex min-h-[100px] cursor-pointer items-center gap-3 rounded-[20px] border-2 px-4 py-3 transition-transform active:translate-y-[3px] peer-focus-visible:outline peer-focus-visible:outline-4 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-emerald-700"
         style={{
-          borderColor: "rgba(67,57,43,.12)",
-          boxShadow: tone === "green" ? tokens.shadow.pressGreen : tokens.shadow.pressSun,
+          background: tone === "sun" ? C.sunSoft : C.card,
+          borderColor: tone === "sun" ? C.sun : "rgba(67,57,43,.12)",
+          boxShadow: tone === "sun" ? tokens.shadow.pressSun : tokens.shadow.pressPaper,
         }}
       >
         <span
           aria-hidden="true"
-          className="grid h-14 w-14 place-items-center rounded-full"
+          className="grid h-12 w-12 shrink-0 place-items-center rounded-full"
           style={{
-            background: tone === "green" ? C.primarySoft : C.sunSoft,
-            color: tone === "green" ? C.primaryStrong : C.sunDeep,
+            background: tone === "green" ? C.primarySoft : C.sun,
+            color: tone === "green" ? C.primaryStrong : C.ink,
           }}
         >
           {icon}
         </span>
-        <span className="text-[15px] font-black leading-tight" style={{ color: C.ink }}>
-          {label}
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="text-[17px] font-black leading-tight" style={{ color: C.ink }}>
+            {label}
+          </span>
+          <span id={`${htmlFor}-note`} className="text-[13px] font-bold leading-snug" style={{ color: C.inkSoft }}>
+            {sub}
+          </span>
         </span>
-        <span className="text-[12px] font-bold leading-tight" style={{ color: C.inkSoft }}>
-          {sub}
-        </span>
+        <ChevronRight className="h-5 w-5 shrink-0" aria-hidden="true" style={{ color: C.ink }} />
       </label>
-    </>
+    </div>
   )
 }
 
@@ -987,51 +950,51 @@ function SelectScreen({
   thumbnail: File | null
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 px-5 pb-10 pt-2">
+    <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-5 px-5 pb-8 pt-3">
       <SpeechBubble mood="happy">
-        どこを しらべる？ <R k="通学路" y="つうがくろ" />や こうえんの みちが おすすめだよ！
+        いつもの みちで、きになる ところは あるかな？ しゃしんを 1まい えらんでね。
       </SpeechBubble>
 
-      <div className="flex gap-3">
-        <PhotoChoice
-          htmlFor="hunter-photo-camera"
-          icon={<Camera className="h-7 w-7" />}
-          label="カメラで とる"
-          sub="いま この ばしょを"
-          onChange={onPick}
-          capture="environment"
-          tone="green"
-        />
+      <div className="flex flex-col gap-4">
         <PhotoChoice
           htmlFor="hunter-photo-album"
           icon={<Images className="h-7 w-7" />}
           label="アルバムから"
-          sub="とっておいた 1まいを"
+          sub="おうちの 人と えらぼう"
           onChange={onPick}
           tone="sun"
+        />
+        <PhotoChoice
+          htmlFor="hunter-photo-camera"
+          icon={<Camera className="h-6 w-6" />}
+          label="カメラで とる"
+          sub="おとなが あんぜんな ばしょで とまって とってね"
+          onChange={onPick}
+          capture="environment"
+          tone="green"
         />
       </div>
 
       {thumbnail && (
-        <p className="text-[12.5px] font-bold" style={{ color: C.inkSoft }}>
+        <p className="break-all text-[13px] font-bold" style={{ color: C.inkSoft }}>
           えらんだ しゃしん: {thumbnail.name}
         </p>
       )}
 
-      <PaperPanel tone="sun" className="px-4 py-3.5">
-        <p className="flex items-start gap-2.5 text-[13.5px] font-bold leading-relaxed" style={{ color: C.ink }}>
-          <span
-            aria-hidden="true"
-            className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full"
-            style={{ background: C.sun, color: C.ink }}
-          >
-            <Eye className="h-4 w-4" strokeWidth={2.6} />
-          </span>
-          <span>
-            かお・なまえ・<R k="学校名" y="がっこうめい" />・おうちの
-            <R k="入口" y="いりぐち" />・くるまの ナンバーが うつっていない しゃしんだと あんしんだよ。
-          </span>
-        </p>
+      <PaperPanel className="px-4 py-3.5">
+        <div className="flex items-start gap-2.5 text-[14px] font-bold leading-relaxed" style={{ color: C.ink }}>
+          <Eye className="mt-1 h-5 w-5 shrink-0" aria-hidden="true" style={{ color: C.primaryStrong }} />
+          <div>
+            <p className="font-black">うつって いないかな？</p>
+            <p className="mt-1">
+              かお・なまえ・<R k="学校名" y="がっこうめい" />・おうちの
+              <R k="入口" y="いりぐち" />・くるまの ナンバー
+            </p>
+            <p className="mt-1 text-[13px]" style={{ color: C.inkSoft }}>
+              つぎの がめんで ぼかせるよ。まだ しゃしんは おくらないよ。
+            </p>
+          </div>
+        </div>
       </PaperPanel>
     </div>
   )
@@ -1077,7 +1040,7 @@ function ConsentScreen({
             </PhotoFrame>
             <p className="mt-2 text-center text-[12px] font-bold" style={{ color: C.inkSoft }}>
               {maskedCount > 0
-                ? `↑ この「ぼかした しゃしん」だけを おくるよ（ぼかし ${maskedCount}こ）`
+                ? `↑ この「ぼかした しゃしん」を おくるよ（ぼかし ${maskedCount}こ）`
                 : "↑ この しゃしんを おくるよ（ぼかしは していないよ）"}
             </p>
           </div>
@@ -1093,7 +1056,7 @@ function ConsentScreen({
               <Lock className="h-5 w-5" />
             </span>
             <p className="text-[14.5px] font-bold leading-relaxed" style={{ color: C.ink }}>
-              AIと いっしょに、あぶないところを さがすよ。おうちの
+              この しゃしんと、えらんだ ばしょを おくるよ。AIと いっしょに きけんを さがすよ。おうちの
               <R k="人" y="ひと" />と かくにんしてから すすんでね。
             </p>
           </div>
@@ -1153,7 +1116,8 @@ function ConsentScreen({
         )}
       </div>
 
-      <BottomBar className="-mx-5 px-5">
+      {/* 小さい画面でも保存の説明とスイッチを読む前に送信ボタンが重ならないようにする。 */}
+      <BottomBar className="static -mx-5 px-5">
         <PrimaryCTA variant="green" disabled={disabled} onClick={onConfirm}>
           <Sparkles className="h-5 w-5" aria-hidden="true" />
           OK！はじめる
@@ -1164,26 +1128,14 @@ function ConsentScreen({
 }
 
 /* ------------------------------------------------------------------ *
- * analyzing — まちのようすを AIと よみとく(長い待ちを物語に)
+ * analyzing — 待ち時間は写真で予想。AIの進行度や検出内容は推測しない。
  * ------------------------------------------------------------------ */
 
-/** 経過時間 → ルペのひとこと(20〜120秒の待ちを不安にさせない)。 */
-const ANALYZE_STAGES: ReadonlyArray<{ until: number; text: string; mood: "think" | "happy" | "cheer" }> = [
-  { until: 8, text: "しゃしんを ノートに ひろげたよ…", mood: "think" },
-  { until: 20, text: "みちの かたちを 見ているよ…", mood: "think" },
-  { until: 38, text: "くるまや じてんしゃの うごきを そうぞうちゅう…", mood: "think" },
-  { until: 60, text: "だいじな ポイントを まとめているよ！", mood: "happy" },
-  { until: 90, text: "もう すこしだよ！ じっくり かんがえちゅう…", mood: "cheer" },
-  { until: Infinity, text: "むずかしい しゃしんみたい。がんばって よんでいるよ…", mood: "think" },
-]
-
-const ANALYZE_TIPS: readonly string[] = [
-  "みちを わたるときは「みぎ・ひだり・もういちど みぎ」だよ",
-  "くるまの かげからは きゅうに 人が 見えないんだって",
-  "カーブミラーは「見えない ところ」を うつして くれるよ",
-  "よるは はんしゃざいが あると ピカッと ひかって あんしん",
-  "こうじの ちかくは、みちの はんたいがわを あるこう",
-]
+const OBSERVATION_CARDS = [
+  { label: "みつける", question: "みちの さきが 見えない ところは あるかな？" },
+  { label: "よそうする", question: "もし じてんしゃが くるなら、どこから くるかな？" },
+  { label: "かんがえる", question: "きみなら どこで とまって、なにを たしかめる？" },
+] as const
 
 function AnalyzingScreen({
   imageUrl,
@@ -1193,145 +1145,74 @@ function AnalyzingScreen({
   onCancel?: () => void
 }) {
   const reduce = useReducedMotion()
-  const [elapsed, setElapsed] = useState(0)
-  const [tipIndex, setTipIndex] = useState(0)
+  const [waitingLonger, setWaitingLonger] = useState(false)
+  const [index, setIndex] = useState(0)
+  const card = OBSERVATION_CARDS[index]
 
   useEffect(() => {
-    const timer = setInterval(() => setElapsed((s) => s + 1), 1000)
-    return () => clearInterval(timer)
+    const timer = setTimeout(() => setWaitingLonger(true), 30_000)
+    return () => clearTimeout(timer)
   }, [])
-
-  useEffect(() => {
-    const timer = setInterval(() => setTipIndex((i) => (i + 1) % ANALYZE_TIPS.length), 7000)
-    return () => clearInterval(timer)
-  }, [])
-
-  const stage = ANALYZE_STAGES.find((s) => elapsed < s.until) ?? ANALYZE_STAGES[0]
 
   return (
-    <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-5 pb-8 pt-3">
-      {/* しゃしん + 虫めがねスイープ */}
-      <div className="relative w-full max-w-[360px]">
-        <PhotoFrame>
-          <div className="relative aspect-[4/3] w-full overflow-hidden">
-            {imageUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={imageUrl}
-                alt="しらべている しゃしん"
-                className="absolute inset-0 h-full w-full object-contain"
-                draggable={false}
-              />
-            ) : null}
-
-            {/* あたたかい光のスポットが 8の字に めぐる */}
-            {!reduce && (
-              <motion.div
-                aria-hidden="true"
-                className="absolute h-28 w-28 rounded-full"
-                style={{
-                  background:
-                    "radial-gradient(circle, rgba(255,201,62,.4) 0%, rgba(255,201,62,.12) 55%, transparent 72%)",
-                  filter: "blur(2px)",
-                }}
-                animate={{
-                  left: ["8%", "55%", "30%", "60%", "8%"],
-                  top: ["12%", "8%", "45%", "50%", "12%"],
-                }}
-                transition={{ duration: 7, repeat: Infinity, ease: "easeInOut" }}
-              />
-            )}
-
-            {/* 走査ライン */}
-            {!reduce && (
-              <motion.div
-                aria-hidden="true"
-                className="absolute inset-x-0 h-10"
-                style={{
-                  background:
-                    "linear-gradient(180deg, rgba(21,158,114,0) 0%, rgba(21,158,114,.30) 50%, rgba(21,158,114,0) 100%)",
-                }}
-                initial={{ top: "-12%" }}
-                animate={{ top: ["-12%", "104%"] }}
-                transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
-              />
-            )}
-          </div>
-        </PhotoFrame>
-
-        {/* 虫めがねルペが写真のふちで見ている */}
-        <motion.div
+    <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-4 px-4 pb-6 pt-1">
+      <div className="flex items-center justify-center gap-2 text-[14px] font-bold" style={{ color: C.inkSoft }}>
+        <motion.span
           aria-hidden="true"
-          className="absolute -right-3 -bottom-4"
-          animate={reduce ? undefined : { rotate: [0, -6, 4, 0], y: [0, -3, 0] }}
-          transition={reduce ? undefined : { duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
-        >
-          <Mascot size="md" mood={stage.mood} />
-        </motion.div>
+          className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+          style={{ background: C.primary }}
+          animate={reduce ? undefined : { opacity: [1, 0.35, 1] }}
+          transition={{ duration: 1.5, repeat: Infinity }}
+        />
+        <p role="status">
+          {waitingLonger ? "まだ へんじを まっているよ。もどっても いいよ。" : "AIの へんじを まっているよ"}
+        </p>
       </div>
 
-      {/* ルペのひとこと(段階つき) */}
-      <div className="mt-6 min-h-[54px] w-full max-w-[360px] text-center" aria-live="polite">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.p
-            key={stage.text}
-            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -8 }}
-            transition={{ duration: 0.26 }}
-            className="text-[16.5px] font-black leading-relaxed"
-            style={{ color: C.ink }}
-          >
-            {stage.text}
-          </motion.p>
-        </AnimatePresence>
-        {/* 進行ドット */}
-        {!reduce && (
-          <div className="mt-1.5 flex items-center justify-center gap-1.5" aria-hidden="true">
-            {[0, 1, 2].map((i) => (
-              <motion.span
-                key={i}
-                className="h-1.5 w-1.5 rounded-full"
-                style={{ background: C.primary }}
-                animate={{ opacity: [0.25, 1, 0.25], scale: [1, 1.25, 1] }}
-                transition={{ duration: 1.2, repeat: Infinity, delay: i * 0.22 }}
-              />
-            ))}
+      {imageUrl && (
+        <div className="w-full">
+          <PhotoFrame>
+            {/* 予想の手がかりを隠さないよう、写真上に走査線も目印も描かない。 */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={imageUrl}
+              alt="しらべている しゃしん"
+              className="mx-auto block max-h-[36dvh] w-full object-contain"
+              draggable={false}
+            />
+          </PhotoFrame>
+        </div>
+      )}
+
+      <PaperPanel tone="sun" className="w-full px-4 py-3.5">
+        <div aria-live="polite" aria-atomic="true">
+          <div className="flex items-center justify-between gap-2 text-[13px] font-black" style={{ color: C.ink }}>
+            <span className="inline-flex items-center gap-1.5">
+              <Lightbulb className="h-4 w-4" aria-hidden="true" />
+              よそうメモ
+            </span>
+            <span>{index + 1} / {OBSERVATION_CARDS.length} ・ {card.label}</span>
           </div>
-        )}
-      </div>
-
-      {/* 豆ちしきカルーセル */}
-      <div className="mt-8 w-full max-w-[360px]">
-        <PaperPanel tone="sun" className="px-4 py-3.5">
-          <p className="mb-1 flex items-center gap-1.5 text-[12px] font-black" style={{ color: C.sunDeep }}>
-            <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
-            まちの豆ちしき
+          <p className="mt-2 min-h-[3.25em] text-[17px] font-black leading-relaxed" style={{ color: C.ink }}>
+            {card.question}
           </p>
-          <div className="min-h-[42px]">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.p
-                key={tipIndex}
-                initial={reduce ? { opacity: 0 } : { opacity: 0, x: 14 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={reduce ? { opacity: 0 } : { opacity: 0, x: -14 }}
-                transition={{ duration: 0.28 }}
-                className="text-[13.5px] font-bold leading-relaxed"
-                style={{ color: C.ink }}
-              >
-                {ANALYZE_TIPS[tipIndex]}
-              </motion.p>
-            </AnimatePresence>
-          </div>
-        </PaperPanel>
-      </div>
+        </div>
+        <button
+          type="button"
+          className={`mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-1 rounded-full border-2 bg-white px-3 text-[14px] font-black active:translate-y-[2px] ${tokens.cls.focus}`}
+          style={{ color: C.ink, borderColor: "rgba(67,57,43,.14)", boxShadow: tokens.shadow.pressPaper }}
+          onClick={() => setIndex((i) => (i + 1) % OBSERVATION_CARDS.length)}
+        >
+          {index === OBSERVATION_CARDS.length - 1 ? "さいしょの メモへ" : "つぎの メモへ"}
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </PaperPanel>
 
-      {/* 長い待ちでも逃げ道を用意する(中断) */}
       {onCancel && (
         <button
           type="button"
           onClick={onCancel}
-          className={`mt-4 inline-flex min-h-[44px] items-center justify-center rounded-full border-2 bg-white/70 px-6 text-[13px] font-black active:translate-y-[2px] transition-transform ${tokens.cls.focus}`}
+          className={`inline-flex min-h-[44px] items-center justify-center rounded-full border-2 bg-white/70 px-6 text-[14px] font-black active:translate-y-[2px] ${tokens.cls.focus}`}
           style={{ color: C.inkSoft, borderColor: "rgba(67,57,43,.14)" }}
         >
           やめて もどる
@@ -1529,4 +1410,3 @@ function ModeSelectScreen({
     </div>
   )
 }
-
