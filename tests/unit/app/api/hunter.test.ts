@@ -163,6 +163,14 @@ describe("/api/hunter/analyze", () => {
     expect(res.headers.get("Retry-After")).toBeTruthy()
   })
 
+  it("reserves the shared AI budget for all three calls of one analysis (two surveys + one review)", async () => {
+    vi.mocked(analyzeHunterImage).mockResolvedValue(exploreResult([detectedHazard]) as any)
+    const { POST } = await import("@/app/api/hunter/analyze/route")
+    await POST(makeJsonRequest("http://localhost/api/hunter/analyze", validBody))
+    expect(checkGeminiRateLimit).toHaveBeenCalledTimes(1)
+    expect(checkGeminiRateLimit).toHaveBeenCalledWith("hunter-analyze:user-1", 3)
+  })
+
   it("rejects when third-party AI consent is missing", async () => {
     const { POST } = await import("@/app/api/hunter/analyze/route")
     const res = await POST(

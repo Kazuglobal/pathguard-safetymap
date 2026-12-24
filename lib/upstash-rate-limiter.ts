@@ -214,12 +214,15 @@ export async function checkContactRateLimit(identifier: string): Promise<RateLim
   return checkLimit('contact', identifier, 5, 600)
 }
 
-/** Gemini API: 10リクエスト/分 */
-export async function checkGeminiRateLimit(identifier: string): Promise<RateLimitResult> {
-  const blocked = localBudgetRejection('ai')
+/**
+ * AI の解析: 1 人 10 リクエスト/分。
+ * cost は 1 回の受付で AI を呼ぶ回数。1 人ごとの回数には影響せず、アプリ全体の上限(GLOBAL_AI_*)から差し引く。
+ */
+export async function checkGeminiRateLimit(identifier: string, cost = 1): Promise<RateLimitResult> {
+  const blocked = localBudgetRejection('ai', cost)
   if (blocked) return blocked
   const result = await checkLimit('gemini', identifier, 10, 60, { requireBackend: true })
-  return result.success ? checkSharedBudget('ai') : result
+  return result.success ? checkSharedBudget('ai', cost) : result
 }
 
 /** 両方の写真解析ルートで共有する、ボディ読込前の20リクエスト/分。 */
@@ -264,6 +267,12 @@ return {1, 0, warning}
 
 type Window = { key: string; limit: number; reset: number; label: string }
 
+/**
+ * 設定が無くても効かせる上限。きけんハンターの写真の切り出しは Cloudflare Images の変換を使う。
+ * 無料プランの変換は月 5,000 回までで、使い切ると投稿写真の加工まで失敗する(エラー 9422)ので、取り分を決めておく。
+ */
+const DEFAULT_SHARED_UNITS: Readonly<Record<string, string>> = { GLOBAL_HUNTER_CROP_MONTH_UNITS: '2000' }
+
 function sharedWindows(kind: string, now: number): Window[] {
   const { date, reset } = jstDailyWindow(now)
   const local = new Date(now + JST_OFFSET_MS)
@@ -274,7 +283,8 @@ function sharedWindows(kind: string, now: number): Window[] {
     ['DAY', date, reset],
     ['MONTH', date.slice(0, 7), monthReset],
   ] as const) {
-    const raw = process.env[`GLOBAL_${kind.toUpperCase().replaceAll('-', '_')}_${label}_UNITS`]
+    const name = `GLOBAL_${kind.toUpperCase().replaceAll('-', '_')}_${label}_UNITS`
+    const raw = process.env[name] ?? DEFAULT_SHARED_UNITS[name]
     if (raw === undefined) continue
     // Zero is an emergency stop. Invalid configured values also fail closed.
     const limit = /^\d+$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : 0
@@ -293,6 +303,14 @@ function localBudgetRejection(kind: string, cost = 1): RateLimitResult | undefin
 export function reserveModerationBudget(cost: number) {
   if (!Number.isSafeInteger(cost) || cost <= 0) throw new RangeError('Invalid moderation cost')
   return checkSharedBudget('ai', cost)
+}
+
+/**
+ * きけんハンターの写真の切り出しを count 枚ぶん取り置く。投稿写真の加工(image-processing)の枠は減らさない。
+ * 使い切ったら切り出しだけをやめる(解析は写真全体で続ける)。
+ */
+export async function reserveHunterCrops(count: number): Promise<RateLimitResult> {
+  return localBudgetRejection('image-processing') ?? checkSharedBudget('hunter-crop', count)
 }
 
 async function checkSharedBudget(kind: string, cost = 1, personal?: Window): Promise<RateLimitResult> {

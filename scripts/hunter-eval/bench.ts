@@ -9,7 +9,7 @@
 //   保存済みの結果を採点し直すだけ(API 代 0): --offline を付ける
 //   前の計測と並べて見る: --compare before(report.html に 2 つ並ぶ)
 // どの AI で測るか: アプリと同じ順(ANTHROPIC_API_KEY があれば Claude → だめなら Gemini)。片方だけを測るときは、もう片方の鍵を空にして実行する。
-// 主なオプション: --only P1,S(名前の先頭一致) / --concurrency 4 / --repeat 2(同じ写真の揺れを見る)
+// 主なオプション: --only P1,S(名前の先頭一致) / --concurrency 4 / --repeat 2(同じ写真の揺れを見る) / --no-crop(切り出しなし)
 // 同時に多く送ると、回線の上りが詰まって時間切れが増える。まず 4〜6 で測る。
 // 出力: .tmp/hunter-bench/<label>/<写真>.<回>.json(結果と、AI の生の応答・時間・トークン数)と report.html(写真に重ねた一覧)
 // 写真は、顔やナンバーが写っていないもの(アプリと同じく、ぼかし済み)を使うこと。
@@ -149,7 +149,8 @@ async function measure(photos: readonly { name: string; file: string }[], outDir
   const store = new AsyncLocalStorage<RecordedCall[]>()
   recordResponses(() => store.getStore())
   const repeat = Math.max(1, Number(arg("repeat") ?? "1"))
-  const cropper = sharpCropper()
+  // --no-crop: 切り出しができなかったとき(本番の枠切れ・失敗)と同じ条件で測る
+  const cropper: PhotoCropper = flag("no-crop") ? async (_image, regions) => regions.map(() => null) : sharpCropper()
   const jobs = photos.flatMap((photo) => Array.from({ length: repeat }, (_, run) => ({ ...photo, run })))
   await mapLimit(jobs, Number(arg("concurrency") ?? "4"), async ({ name, file, run }) => {
     const dataUrl = `data:${MIME[path.extname(file).toLowerCase()]};base64,${fs.readFileSync(file).toString("base64")}`

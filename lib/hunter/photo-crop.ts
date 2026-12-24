@@ -1,13 +1,14 @@
 // =============================================
 // きけんハンター 写真の一部を切り出す(2 回目の「見直す」で、候補のまわりを拡大して見せる)
 // 細かい所は、切り出して見せるほうが正確に見える(公式「Coordinates and bounding boxes」)。
-// 本番は Cloudflare Images のバインディングで切り出す。使えない環境・失敗・時間切れは null を返し、
-// 呼び出し側は写真全体だけで見直す(遊びは止めない)。切り出した画像は保存しない。
+// 本番は Cloudflare Images のバインディングで切り出す。使えない環境・失敗・時間切れ・月の取り分の使い切りは
+// null を返し、呼び出し側は写真全体だけで見直す(遊びは止めない)。切り出した画像は保存しない。
 // =============================================
 
 import { getCloudflareContext } from "@opennextjs/cloudflare"
 
 import type { HunterRegion } from "@/lib/hunter/types"
+import { reserveHunterCrops } from "@/lib/upstash-rate-limiter"
 import { parseImageDataUrl, readImageHeader, readImageSize, type ImageSize } from "@/lib/vision/image-size"
 
 /** 切り出した 1 枚。 */
@@ -63,7 +64,7 @@ export function cropArea(rect: PixelRect, size: ImageSize): HunterRegion {
 }
 
 interface CropTransformer {
-  transform(options: { trim?: PixelRect; width?: number; height?: number; fit?: "scale-down" }): CropTransformer
+  transform(options: { trim?: PixelRect & { mode: "area" }; width?: number; height?: number; fit?: "scale-down" }): CropTransformer
   output(options: { format: "image/webp"; quality: number }): Promise<{ image(): ReadableStream<Uint8Array> }>
 }
 interface CropBinding {
@@ -107,7 +108,7 @@ export const cropWithImagesBinding: PhotoCropper = async (image, regions) => {
       if (!source) return null
       const result = await binding
         .input(source)
-        .transform({ trim: rect })
+        .transform({ trim: { mode: "area", ...rect } })
         .transform({ width: CROP_MAX_EDGE, height: CROP_MAX_EDGE, fit: "scale-down" })
         .output({ format: "image/webp", quality: CROP_QUALITY })
       const base64 = Buffer.from(await new Response(result.image()).arrayBuffer()).toString("base64")
@@ -119,5 +120,13 @@ export const cropWithImagesBinding: PhotoCropper = async (image, regions) => {
       return null
     }
   }
-  return withTimeout(Promise.all(regions.map(cropOne)), CROP_TIMEOUT_MS, none)
+  const cropAll = async () => {
+    const budget = await reserveHunterCrops(regions.length)
+    if (!budget.success) {
+      console.warn("[hunter] photo crop skipped (budget)")
+      return none
+    }
+    return Promise.all(regions.map(cropOne))
+  }
+  return withTimeout(cropAll(), CROP_TIMEOUT_MS, none)
 }

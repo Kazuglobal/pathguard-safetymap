@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const mocks = vi.hoisted(() => ({ env: {} as Record<string, unknown>, hasContext: true }))
+const mocks = vi.hoisted(() => ({
+  env: {} as Record<string, unknown>,
+  hasContext: true,
+  reserve: vi.fn(async (_count: number) => ({ success: true })),
+}))
+vi.mock("@/lib/upstash-rate-limiter", () => ({ reserveHunterCrops: mocks.reserve }))
 vi.mock("@opennextjs/cloudflare", () => ({
   getCloudflareContext: () => {
     if (!mocks.hasContext) throw new Error("no context")
@@ -37,6 +42,7 @@ function fakeImages(size?: { w: number; h: number }) {
 beforeEach(() => {
   mocks.env = {}
   mocks.hasContext = true
+  mocks.reserve.mockReset().mockResolvedValue({ success: true })
   vi.spyOn(console, "warn").mockImplementation(() => undefined)
 })
 
@@ -63,7 +69,7 @@ describe("cropWithImagesBinding", () => {
     mocks.env = { IMAGES: images }
     const [crop] = await cropWithImagesBinding(PHOTO, [REGION])
     const rect = cropRectFor(REGION, { width: 1600, height: 1200 })
-    expect(images.asked).toEqual([{ trim: rect }, { width: CROP_MAX_EDGE, height: CROP_MAX_EDGE, fit: "scale-down" }])
+    expect(images.asked).toEqual([{ trim: { mode: "area", ...rect } }, { width: CROP_MAX_EDGE, height: CROP_MAX_EDGE, fit: "scale-down" }])
     expect(crop!.area).toEqual(cropArea(rect, { width: 1600, height: 1200 }))
     expect(crop!.size).toEqual({ width: rect.width, height: rect.height })
     expect(crop!.dataUrl.startsWith("data:image/webp;base64,")).toBe(true)
@@ -72,6 +78,20 @@ describe("cropWithImagesBinding", () => {
   it("切り出しに対応しない環境(写真全体がそのまま返る)は、拡大なしとして扱う", async () => {
     mocks.env = { IMAGES: fakeImages({ w: 1024, h: 300 }) }
     expect(await cropWithImagesBinding(PHOTO, [REGION])).toEqual([null])
+  })
+
+  it("月の取り分を使い切ったら切り出さない(投稿写真の加工まで止めないため)", async () => {
+    const images = fakeImages()
+    mocks.env = { IMAGES: images }
+    mocks.reserve.mockResolvedValue({ success: false })
+    expect(await cropWithImagesBinding(PHOTO, [REGION, REGION])).toEqual([null, null])
+    expect(mocks.reserve).toHaveBeenCalledWith(2)
+    expect(images.input).not.toHaveBeenCalled()
+  })
+
+  it("切り出せない環境では、取り分を減らさない", async () => {
+    await cropWithImagesBinding(PHOTO, [REGION])
+    expect(mocks.reserve).not.toHaveBeenCalled()
   })
 
   it("バインディングが無い・Worker の外・失敗・読めない写真は null(投げない)", async () => {

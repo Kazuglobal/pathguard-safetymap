@@ -152,18 +152,18 @@ export function buildReviewResponseSchema() {
 }
 
 /**
- * 専用ハンターAI呼び出しの generationConfig。
- * - temperature は送らない(Gemini 3.6 Flash から指定できない。公式の案内どおり外す)。
- * - responseMimeType+responseSchema で構造化出力を強制し、JSON崩れ(parse_error)を構造的に減らす。
- * - 万一 API がこの設定を拒否しても、呼び出し側(hunter-ai.ts)は例外を guide モードへ吸収するため安全側に倒れる。
- */
-/**
- * 1 コールの時間上限。初回 35 秒 + 再試行/再出力 20 秒 = 最悪 75 秒で必ず guide へ落ち、
- * 上流ハング時に子どもを無期限に待たせない(クライアント側の上限 95 秒より短い)。
+ * Gemini を 1 回呼ぶ時間の上限(初回 / 再試行・再出力)。
+ * 全体は解析の持ち時間(deadline.ts)がさらに抑えるので、上流が止まっても子どもを待たせ続けない。
  */
 export const HUNTER_VISION_TIMEOUT_MS = 35_000
 export const HUNTER_VISION_RETRY_TIMEOUT_MS = 20_000
 
+/**
+ * 専用ハンターAI呼び出しの generationConfig。
+ * - temperature は送らない(Gemini 3.6 Flash から指定できない。公式の案内どおり外す)。
+ * - responseMimeType+responseSchema で構造化出力を強制し、JSON崩れ(parse_error)を構造的に減らす。
+ * - 万一 API がこの設定を拒否しても、呼び出し側(vision-request.ts)が失敗として受け止め、guide モードへ落ちる。
+ */
 export function buildHunterGenerationConfig(
   responseSchema: Record<string, unknown>,
   timeoutMs: number = HUNTER_VISION_TIMEOUT_MS,

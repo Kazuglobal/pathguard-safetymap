@@ -5,6 +5,7 @@ import { saveHunterPhoto } from "@/lib/db/repos/hunter.repo"
 import { fetchNearbyAccidentStats } from "@/lib/traffic-accident/server"
 import { buildAccidentSummary } from "@/lib/hunter/accident-context"
 import { analyzeHunterImage, type HunterAiUsage } from "@/lib/hunter/hunter-ai"
+import { AI_CALLS_PER_ANALYSIS } from "@/lib/hunter/survey-prompt"
 import { logApiUsage } from "@/lib/api-usage-logger"
 import { calculateCost } from "@/lib/api-cost-calculator"
 import { buildGuideMode } from "@/lib/hunter/fallback-hazards"
@@ -136,7 +137,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "認証が必要です" }, { status: 401 })
   }
 
-  const rate = await checkGeminiRateLimit(`hunter-analyze:${actor.id}`)
+  const rate = await checkGeminiRateLimit(`hunter-analyze:${actor.id}`, AI_CALLS_PER_ANALYSIS)
   if (!rate.success) {
     return rateLimitedResponse(rate.reset)
   }

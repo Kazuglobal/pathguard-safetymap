@@ -15,6 +15,8 @@ import type { HunterAccidentSummary } from "@/lib/hunter/types"
 
 export const SURVEY_THEMES = ["hidden", "path"] as const
 export type SurveyTheme = (typeof SURVEY_THEMES)[number]
+/** 解析 1 回で AI を呼ぶ回数(さがす担当の数 + 見直す 1 回)。再試行と切り替えの分は含まない。 */
+export const AI_CALLS_PER_ANALYSIS = SURVEY_THEMES.length + 1
 
 /** 担当ごとの種類。other 以外は、どちらか片方だけが受け持つ。 */
 export const SURVEY_KINDS: Readonly<Record<SurveyTheme, readonly HunterDangerKind[]>> = {
