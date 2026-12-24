@@ -21,8 +21,8 @@ export function PlaceDetail({ place, filters }: { place: AccidentPlace; filters:
   const stats = useMemo(() => placeStats(matchingRecords(place, filters), range(filters.period === 'recent' ? recentFrom : firstYear, lastYear)), [place, filters])
   const tips = useMemo(() => walkingTips(place, stats), [place, stats])
   const facts: readonly [string, number][] = [
-    ['登校・下校の時間', stats.school], ['平日', stats.weekday], ['暗い時間', stats.dark], ['雨の日', stats.rain],
-    ['信号のあるところ', stats.signal], ['死亡事故', stats.fatal],
+    ['登下校の時間', stats.school], ['平日', stats.weekday], ['暗い時間', stats.dark], ['雨の日', stats.rain],
+    ['信号のある所', stats.signal], ['死亡事故', stats.fatal],
   ]
 
   const share = async () => {
@@ -40,7 +40,7 @@ export function PlaceDetail({ place, filters }: { place: AccidentPlace; filters:
   return (
     <div className="space-y-5 pt-4">
       <HourChart byHour={stats.byHour} />
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[15px] sm:grid-cols-3">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[15px] sm:grid-cols-3 lg:grid-cols-2">
         {facts.map(([label, count]) => (
           <div key={label} className="flex items-baseline justify-between gap-2 border-b border-dotted border-border pb-1">
             <dt>{label}</dt><dd className="font-bold tabular-nums">{countText(count)}</dd>

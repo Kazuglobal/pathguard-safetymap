@@ -7,13 +7,14 @@ import 'mapbox-gl/dist/mapbox-gl.css'
 import type { Around } from '@/hooks/use-accident-places'
 import { useEventCallback } from '@/hooks/use-event-callback'
 import { countedCircle, NUMBERED_PLACES, placePoints, startingBounds } from '@/lib/accidents/place-map-data'
+import { countText, placeTitle } from '@/lib/accidents/place-text'
 import type { RankedPlace } from '@/lib/accidents/places'
 import { tankenTokens } from '@/lib/design/tanken'
+import { HOTSPOT_TIER_COLORS, hotspotTier } from '@/lib/traffic-accident/hotspot-presentation'
 
 const SOURCE = 'accident-places'
-const CHOSEN = 'accident-place-chosen'
 const AREA = 'accident-place-area'
-const TAP_LAYERS = ['accident-places-top', 'accident-places-rest']
+const REST = 'accident-places-rest'
 /** 指でねらいやすいように、押したところから少し離れた丸も選べるようにする(px) */
 const TAP_SLACK = 14
 const NOTHING: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -30,14 +31,12 @@ const LOCALE = {
 
 function addLayers(map: mapboxgl.Map) {
   const { ink, card, accentStrong } = tankenTokens.color
-  const top: mapboxgl.FilterSpecification = ['<=', ['get', 'number'], NUMBERED_PLACES]
   map.addSource(SOURCE, { type: 'geojson', data: NOTHING })
-  map.addSource(CHOSEN, { type: 'geojson', data: NOTHING })
   map.addSource(AREA, { type: 'geojson', data: NOTHING })
   map.addLayer({ id: 'accident-place-area-fill', type: 'fill', source: AREA, paint: { 'fill-color': accentStrong, 'fill-opacity': 0.14 } })
   map.addLayer({ id: 'accident-place-area-line', type: 'line', source: AREA, paint: { 'line-color': accentStrong, 'line-width': 2, 'line-dasharray': [2, 1.5] } })
   map.addLayer({
-    id: 'accident-places-rest', type: 'circle', source: SOURCE, minzoom: 12, filter: ['!', top],
+    id: REST, type: 'circle', source: SOURCE, minzoom: 12,
     layout: { 'circle-sort-key': ['-', 0, ['get', 'number']] },
     paint: {
       'circle-color': ['get', 'color'], 'circle-opacity': 0.8, 'circle-stroke-color': card, 'circle-stroke-width': 1.5,
@@ -45,27 +44,27 @@ function addLayers(map: mapboxgl.Map) {
     },
   })
   map.addLayer({
-    id: 'accident-places-rest-count', type: 'symbol', source: SOURCE, minzoom: 14.5, filter: ['!', top],
+    id: `${REST}-count`, type: 'symbol', source: SOURCE, minzoom: 14.5,
     layout: { 'text-field': ['concat', ['to-string', ['get', 'count']], '件'], 'text-font': FONT, 'text-size': 11, 'text-offset': [0, 1.5], 'symbol-sort-key': ['get', 'number'] },
     paint: { 'text-color': ink, 'text-halo-color': card, 'text-halo-width': 1.5 },
   })
-  // 白い丸に濃い数字。色のふちは件数の段階(アプリの地図のしるしと同じ組み立て)
-  map.addLayer({
-    id: 'accident-places-top', type: 'circle', source: SOURCE, filter: top,
-    layout: { 'circle-sort-key': ['-', 0, ['get', 'number']] },
-    paint: { 'circle-color': card, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 10, 13, 13, 16, 16], 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 3.5 },
-  })
-  map.addLayer({
-    id: 'accident-places-top-number', type: 'symbol', source: SOURCE, filter: top,
-    layout: { 'text-field': ['to-string', ['get', 'number']], 'text-font': FONT, 'text-size': 13, 'symbol-sort-key': ['get', 'number'], 'text-padding': 0 },
-    paint: { 'text-color': ink },
-  })
-  map.addLayer({ id: 'accident-place-chosen-circle', type: 'circle', source: CHOSEN, paint: { 'circle-color': ['get', 'color'], 'circle-radius': 18, 'circle-stroke-color': card, 'circle-stroke-width': 4 } })
-  map.addLayer({
-    id: 'accident-place-chosen-number', type: 'symbol', source: CHOSEN,
-    layout: { 'text-field': ['to-string', ['get', 'number']], 'text-font': FONT, 'text-size': 15, 'text-allow-overlap': true, 'text-ignore-placement': true },
-    paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(67,57,43,.55)', 'text-halo-width': 1 },
-  })
+}
+
+/**
+ * 番号つきのしるし。白い丸に濃い数字、色のふちは件数の段階(アプリの地図のしるしと同じ組み立て)。
+ * 地図の絵ではなくボタンにして、重なっても番号が消えず、読み上げでも名前が分かるようにする。
+ * 同じ場所は下の一覧からも選べるので、Tab キーでは止まらない(一覧へ行くのに20回押させない)。
+ */
+function createPin({ place, count, number }: RankedPlace, onChoose: (id: string) => void): HTMLButtonElement {
+  const pin = document.createElement('button')
+  pin.type = 'button'
+  pin.tabIndex = -1
+  pin.className = 'pg-accident-pin'
+  pin.style.setProperty('--pin', HOTSPOT_TIER_COLORS[hotspotTier(count)])
+  pin.textContent = String(number)
+  pin.setAttribute('aria-label', `${number}番目 ${placeTitle(place)} ${countText(count)}`)
+  pin.addEventListener('click', (event) => { event.stopPropagation(); onChoose(place.id) })
+  return pin
 }
 
 /** 番号つきの場所(と、現在地・学校)がすべて入る範囲 */
@@ -102,7 +101,7 @@ export default function PlaceMap({ ranked, chosen, around, viewKey, onChoose }: 
   const tap = useEventCallback((event: mapboxgl.MapMouseEvent) => {
     const { x, y } = event.point
     const box: [mapboxgl.PointLike, mapboxgl.PointLike] = [[x - TAP_SLACK, y - TAP_SLACK], [x + TAP_SLACK, y + TAP_SLACK]]
-    const near = event.target.queryRenderedFeatures(box, { layers: TAP_LAYERS.filter((id) => event.target.getLayer(id)) })
+    const near = event.target.queryRenderedFeatures(box, { layers: event.target.getLayer(REST) ? [REST] : [] })
     const best = near.reduce<{ id: string; gap: number } | null>((found, { geometry, properties }) => {
       if (geometry.type !== 'Point' || !properties) return found
       const at = event.target.project(geometry.coordinates as [number, number])
@@ -129,22 +128,41 @@ export default function PlaceMap({ ranked, chosen, around, viewKey, onChoose }: 
     // 地図の一部の画像が読めないだけなら、そのまま使えるようにしておく
     instance.on('error', () => { if (!ready) setFailed(true) })
     instance.on('click', tap)
-    for (const layer of TAP_LAYERS) {
-      instance.on('mouseenter', layer, () => { instance.getCanvas().style.cursor = 'pointer' })
-      instance.on('mouseleave', layer, () => { instance.getCanvas().style.cursor = '' })
-    }
+    instance.on('mouseenter', REST, () => { instance.getCanvas().style.cursor = 'pointer' })
+    instance.on('mouseleave', REST, () => { instance.getCanvas().style.cursor = '' })
     const observer = new ResizeObserver(() => instance.resize())
     observer.observe(container.current)
     return () => { observer.disconnect(); setMap(null); instance.remove() }
   }, [begun, attempt, tap, start])
 
-  useEffect(() => { if (map) setData(map, SOURCE, placePoints(ranked)) }, [map, ranked])
-
+  const choose = useEventCallback(onChoose)
+  const pins = useRef(new Map<string, HTMLButtonElement>())
   useEffect(() => {
     if (!map) return
-    setData(map, CHOSEN, chosen ? placePoints([chosen]) : NOTHING)
+    setData(map, SOURCE, placePoints(ranked.slice(NUMBERED_PLACES)))
+    const placed = ranked.slice(0, NUMBERED_PLACES).map((item) => {
+      const element = createPin(item, choose)
+      // 番号の小さい(件数の多い)場所を上に重ねる
+      element.style.zIndex = String(NUMBERED_PLACES - item.number + 1)
+      pins.current.set(item.place.id, element)
+      return new mapboxgl.Marker({ element }).setLngLat([item.place.longitude, item.place.latitude]).addTo(map)
+    })
+    return () => { placed.forEach((marker) => marker.remove()); pins.current.clear() }
+  }, [map, ranked, choose])
+
+  // 選んだ場所を大きく塗り、数えた範囲の円を出す。番号つきの20か所の外なら、その場所のしるしを足す
+  useEffect(() => {
+    if (!map) return
     setData(map, AREA, chosen ? countedCircle(chosen.place) : NOTHING)
-  }, [map, chosen])
+    if (!chosen) return
+    const known = pins.current.get(chosen.place.id)
+    const element = known ?? createPin(chosen, choose)
+    const order = element.style.zIndex
+    const extra = known ? null : new mapboxgl.Marker({ element }).setLngLat([chosen.place.longitude, chosen.place.latitude]).addTo(map)
+    element.setAttribute('aria-pressed', 'true')
+    element.style.zIndex = String(NUMBERED_PLACES + 1)
+    return () => { element.removeAttribute('aria-pressed'); element.style.zIndex = order; extra?.remove() }
+  }, [map, ranked, chosen, choose])
 
   // 見る範囲が変わったら、番号つきの場所がすべて入るように動かす。条件を変えただけのときと、場所を選んでいるときは動かさない
   useEffect(() => {
@@ -167,6 +185,7 @@ export default function PlaceMap({ ranked, chosen, around, viewKey, onChoose }: 
     const element = document.createElement('div')
     element.className = 'pg-accident-origin'
     element.textContent = around.label
+    element.style.zIndex = String(NUMBERED_PLACES + 2)
     const marker = new mapboxgl.Marker({ element, anchor: 'bottom' }).setLngLat([around.longitude, around.latitude]).addTo(map)
     return () => { marker.remove() }
   }, [map, around])

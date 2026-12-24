@@ -21,7 +21,7 @@ export default function Page() {
           <Link href="/map" className="flex min-h-11 items-center text-sm font-bold text-forest-strong underline-offset-4 hover:underline">通学路の地図へ</Link>
         </div>
         <h1 className="text-[1.375rem] font-bold leading-snug sm:text-3xl">あなたの町の交通事故が多い場所</h1>
-        <p className="mt-1 text-[15px] leading-6 text-ink-soft">警察庁の記録から、{lastYear - firstYear + 1}年ぶんの事故を場所ごとに数えました。</p>
+        <p className="mt-1 text-[15px] leading-6 text-ink-soft">警察庁の{lastYear - firstYear + 1}年ぶんの記録から数えました。</p>
       </header>
       <Suspense fallback={<p role="status" className="mx-auto max-w-6xl px-4 py-10">読み込み中…</p>}>
         <AccidentExplorer />

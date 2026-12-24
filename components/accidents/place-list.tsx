@@ -30,7 +30,7 @@ function PlaceCard({ ranked: { place, count, number }, filters, open, homeCode, 
     !filters.fatalOnly && fatal > 0 && `死亡事故 ${fatal}`,
   ].filter((tag): tag is string => Boolean(tag))
   const subtitle = placeSubtitle(place, homeCode)
-  const border = borderLabel(place, homeCode)
+  const border = borderLabel(place)
   const panel = `${cardId(place.id)}-detail`
   return (
     <li id={cardId(place.id)} className={`scroll-mt-[calc(max(14.5rem,37svh)+0.6rem)] rounded-2xl border bg-card lg:scroll-mt-4 ${open ? 'border-safety shadow-tanken-card' : 'border-border'}`}>

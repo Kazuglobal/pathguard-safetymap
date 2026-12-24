@@ -63,7 +63,8 @@ export function AreaPicker({ index, area, title, chosen, open, onOpenChange, onC
     setSchools({ status: 'searching' })
     try {
       const found = await searchSchools(query, { signal: controller.signal })
-      setSchools({ status: 'done', schools: found })
+      // 同じ学校が2つの登録で返ることがある
+      setSchools({ status: 'done', schools: found.filter((school, at) => found.findIndex(({ name, address }) => name === school.name && address === school.address) === at) })
     } catch {
       if (!controller.signal.aborted) setSchools({ status: 'failed' })
     }

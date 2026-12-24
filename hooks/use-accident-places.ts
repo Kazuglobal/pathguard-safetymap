@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { loadAreaIndex, loadPlaceFile, placeFilePath, townsAround, type AreaIndex, type AreaSelection, type Point } from '@/lib/accidents/areas'
 import { metersBetween, type AccidentPlace, type PlaceFile } from '@/lib/accidents/places'
@@ -64,6 +64,9 @@ export function useAccidentPlaces(area: AreaSelection, around: Around | null, in
   }, [key, attempt, index, latitude, longitude, meters, prefecture, municipality])
 
   const retry = useCallback(() => { setFailedKey(''); setAttempt((count) => count + 1) }, [])
-  if (loaded?.key === key) return { status: 'ready', file: loaded.file, places: loaded.places, retry }
-  return { status: failedKey === key ? 'error' : 'loading', retry }
+  // 内容が同じあいだは同じものを返す(順位の計算や地図の描き直しを、描画のたびにしない)
+  return useMemo(() => {
+    if (loaded?.key === key) return { status: 'ready', file: loaded.file, places: loaded.places, retry }
+    return { status: failedKey === key ? 'error' : 'loading', retry }
+  }, [loaded, failedKey, key, retry])
 }

@@ -862,6 +862,40 @@
   padding: 6px 14px 6px 48px;
 }
 
+/* 事故が多い場所の番号。白い丸に濃い数字、ふちの色が件数の段階。選んだ場所は大きく塗る */
+.pg-accident-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 3.5px solid var(--pin);
+  border-radius: 9999px;
+  background: #fffdf7;
+  padding: 0;
+  color: #43392b;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 4px rgba(67, 57, 43, 0.35);
+  cursor: pointer;
+}
+
+.pg-accident-pin[aria-pressed="true"] {
+  width: 44px;
+  height: 44px;
+  border-color: #fffdf7;
+  background: #a8480a;
+  color: #ffffff;
+  font-size: 17px;
+}
+
+.pg-accident-pin:focus-visible {
+  outline: 3px solid #0c7a55;
+  outline-offset: 2px;
+}
+
 /* 現在地・学校のしるし(事故の場所の丸と見分けられるように、みどりのふきだしにする) */
 .pg-accident-origin {
   position: relative;

@@ -54,10 +54,9 @@ export function placeSubtitle(place: AccidentPlace, homeCode: string | null = nu
   return [where, routeLabel(place.route), hint].filter(Boolean).join('・')
 }
 
-/** 「杉並区との境」。見ている市区町村の名前は出さない */
-export function borderLabel(place: AccidentPlace, homeCode: string | null = null): string {
-  const others = (place.area.code === homeCode || homeCode === null ? place.borders : [place.area, ...place.borders]).filter(({ code }) => code !== homeCode)
-  return others.length > 0 ? `${others.map(({ name }) => name).join('・')}との境` : ''
+/** 「杉並区との境」。どの町の一覧で見ても、場所のある側から見たとなりの市区町村を書く */
+export function borderLabel({ borders }: AccidentPlace): string {
+  return borders.length > 0 ? `${borders.map(({ name }) => name).join('・')}との境` : ''
 }
 
 export const countText = (count: number): string => `${count.toLocaleString('ja-JP')}件`

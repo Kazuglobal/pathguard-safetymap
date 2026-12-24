@@ -7,7 +7,7 @@ import { X } from 'lucide-react'
 
 import { useAccidentPlaces, useAreaIndex, type Around } from '@/hooks/use-accident-places'
 import { useCurrentLocation } from '@/hooks/use-current-location'
-import { areaName, placeFilePath, type AreaSelection } from '@/lib/accidents/areas'
+import { areaName, isWholeCity, placeFilePath, type AreaSelection } from '@/lib/accidents/areas'
 import { explorerPath, readExplorerState, type ExplorerState } from '@/lib/accidents/explorer-url'
 import { countText } from '@/lib/accidents/place-text'
 import { ACCIDENT_PLACES_META, DEFAULT_FILTERS, metersBetween, rankPlaces, TIME_SLOTS, type AreaSummary, type PlaceFilters, type RankedPlace } from '@/lib/accidents/places'
@@ -61,7 +61,10 @@ function Notice({ children }: { children: ReactNode }) {
 export default function AccidentExplorer() {
   const params = useSearchParams()
   const state = useMemo(() => readExplorerState(params), [params])
-  const { area, filters, placeId } = state
+  const { area, placeId } = state
+  // 場所を開くと URL が変わるが、条件は同じなので、同じものとして扱う(一覧を最初の10か所へ戻さない・順位を数え直さない)
+  const filterKey = JSON.stringify(state.filters)
+  const filters = useMemo<PlaceFilters>(() => JSON.parse(filterKey), [filterKey])
   const [indexAttempt, setIndexAttempt] = useState(0)
   const { index, failed: indexFailed } = useAreaIndex(indexAttempt)
   const [origin, setOrigin] = useState<Origin | null>(null)
@@ -81,6 +84,11 @@ export default function AccidentExplorer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // 一覧にない町の番号(前の区の番号など)なら、その都道府県を開く
+  useEffect(() => {
+    if (index && area.municipality && !areaName(index, area)) goTo({ ...state, area: { ...area, municipality: '' }, placeId: '' }, 'replace')
+  }, [index, area, state])
+
   useEffect(() => {
     if (!location) return
     const [longitude, latitude] = location
@@ -96,7 +104,8 @@ export default function AccidentExplorer() {
   const chosen = ranked.find(({ place }) => place.id === placeId) ?? null
   const summary = data.status === 'ready' ? data.file?.summary ?? null : null
   const title = origin ? `${origin.label}のまわり` : summary?.name ?? areaName(index, area)
-  const homeCode = !origin && area.municipality ? area.municipality : null
+  // 1つの市区町村を見ているときだけ、その名前を場所の説明から省く
+  const homeCode = !origin && summary && area.municipality && !isWholeCity(area.municipality) ? area.municipality : null
   const viewKey = data.status === 'ready' ? (origin ? `${origin.latitude},${origin.longitude},${origin.meters}` : placeFilePath(area)) : ''
   // 「まわり」を見ているときの、もよりの場所の町
   const nearestTown = useMemo(() => {
@@ -106,14 +115,14 @@ export default function AccidentExplorer() {
 
   useEffect(() => setShown(FIRST_SHOWN), [viewKey, filters])
 
-  // 選んだ場所のカードを、地図のすぐ下(パソコンでは画面の上)に出す
+  // 選んだ場所のカードを、地図のすぐ下(パソコンでは画面の上)に出す。条件を変えて描き直しただけのときは動かさない
+  const chosenId = chosen?.place.id ?? ''
   useEffect(() => {
-    if (!chosen || reveal.current !== chosen.place.id) return
+    if (!chosenId || reveal.current !== chosenId) return
     reveal.current = ''
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    const frame = requestAnimationFrame(() => document.getElementById(cardId(chosen.place.id))?.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' }))
-    return () => cancelAnimationFrame(frame)
-  }, [chosen])
+    document.getElementById(cardId(chosenId))?.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' })
+  }, [chosenId])
 
   const chooseArea = (next: AreaSelection) => {
     trackEvent('accidents_area') // どこを選んだかは送らない(紹介ページの「うちの町」と同じ)
@@ -161,7 +170,7 @@ export default function AccidentExplorer() {
         <FilterBar filters={filters} onChange={changeFilters} />
       </div>
 
-      <section aria-label="地図" className="sticky top-0 z-20 -mx-4 h-[37svh] max-h-[24rem] min-h-[14.5rem] shadow-tanken-card lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:h-[calc(100dvh-2rem)] lg:max-h-[60rem] lg:self-start lg:overflow-hidden lg:rounded-2xl lg:border lg:border-border">
+      <section aria-label="地図" hidden={data.status === 'error'} className="sticky top-0 z-20 -mx-4 h-[37svh] max-h-[24rem] min-h-[14.5rem] shadow-tanken-card lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:h-[calc(100dvh-2rem)] lg:max-h-[60rem] lg:self-start lg:overflow-hidden lg:rounded-2xl lg:border lg:border-border">
         <PlaceMap ranked={ranked} chosen={chosen} around={origin} viewKey={viewKey} onChoose={open} />
       </section>
 

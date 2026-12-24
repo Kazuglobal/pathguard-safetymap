@@ -14,6 +14,8 @@ describe('事故の記録の読み取り', () => {
   it('build.py と同じ並びで、1件ごとの条件を読む', () => {
     // 2025年17時台・歩行者・死亡・人対車両・暗い・雨・信号あり・交差点・0〜24歳・平日
     const bits = (6 << 18) | (17 << 13) | (1 << 12) | (1 << 10) | (1 << 7) | (1 << 5) | (1 << 4) | (1 << 3) | (1 << 2)
+    // 同じ事故を Python で書き出した文字列(tests/scripts/test_accident_places.py)
+    expect(Array.from(decodeRecords('GjS8AAEB'))).toEqual([bits, (1 << 8) | 1])
     expect(accidentOf(bits)).toEqual({ year: 2025, hour: 17, pedestrian: true, bicycle: false, fatal: true, type: 'person', dark: true, weather: 'rain', signal: true, dayOff: false })
     expect(Array.from(decodeRecords(encodeAccident({ year: 2025, hour: 17, pedestrian: true, fatal: true, dark: true, rain: true, signal: true }))).map(accidentOf)[0]).toMatchObject({ year: 2025, hour: 17, pedestrian: true, fatal: true, dark: true, weather: 'rain', signal: true })
   })
@@ -71,10 +73,9 @@ describe('場所の名前', () => {
   it('町名・国道・目じるし・となりの市区町村を添える', () => {
     const named = place({ junction: '大原', town: '大原2丁目', route: 200, area: { code: '13112', name: '世田谷区' }, borders: [{ code: '13115', name: '杉並区' }] })
     expect(placeSubtitle(named, '13112')).toBe('大原2丁目・国道20号')
-    expect(borderLabel(named, '13112')).toBe('杉並区との境')
     expect(placeSubtitle(named, '13115')).toBe('世田谷区大原2丁目・国道20号')
-    expect(borderLabel(named, '13115')).toBe('世田谷区との境')
     expect(borderLabel(named)).toBe('杉並区との境')
+    expect(borderLabel(place({}))).toBe('')
     expect(routeLabel(501)).toBe('国道50号バイパス')
     expect([roughMeters(4), roughMeters(36), roughMeters(187), roughMeters(1040)]).toEqual(['約10m', '約40m', '約200m', '約1.0km'])
   })
