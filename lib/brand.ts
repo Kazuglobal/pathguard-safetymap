@@ -28,7 +28,7 @@ export const BRAND = {
   /** 外部の Google フォーム(項目4)。今はアプリ内の /contact フォームを使うので null。外部フォームに切り替えるときだけ URL を入れる */
   contactFormUrl: null as string | null,
   /** OFUSE の自分のページ(例: https://ofuse.me/xxxx)。入れると /lp/support のボタンと、紹介HPからの案内が出る */
-  ofuseUrl: null as string | null,
+  ofuseUrl: 'https://ofuse.me/b3a40992' as string | null,
   /**
    * 運営者。フッターにはサービス名だけ(「運営: PathGuardian」)を出し、押すとプライバシーポリシーの
    * 運営者の節(detailsHref)で代表者の名前を見られるようにする。代表者の名前はフッターに直接書かない。
