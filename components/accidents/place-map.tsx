@@ -36,11 +36,11 @@ function addLayers(map: mapboxgl.Map) {
   map.addLayer({ id: 'accident-place-area-fill', type: 'fill', source: AREA, paint: { 'fill-color': accentStrong, 'fill-opacity': 0.14 } })
   map.addLayer({ id: 'accident-place-area-line', type: 'line', source: AREA, paint: { 'line-color': accentStrong, 'line-width': 2, 'line-dasharray': [2, 1.5] } })
   map.addLayer({
-    id: REST, type: 'circle', source: SOURCE, minzoom: 12,
+    id: REST, type: 'circle', source: SOURCE, minzoom: 13,
     layout: { 'circle-sort-key': ['-', 0, ['get', 'number']] },
     paint: {
       'circle-color': ['get', 'color'], 'circle-opacity': 0.8, 'circle-stroke-color': card, 'circle-stroke-width': 1.5,
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 4, 15, 9, 18, 14],
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 5, 15, 9, 18, 14],
     },
   })
   map.addLayer({

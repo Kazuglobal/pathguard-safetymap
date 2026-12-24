@@ -7,6 +7,7 @@
   2. どの場所も、円の中で実際に起きた件数より多く数えていない
   3. まわり60mにほかの場所がない場所は、件数も、年・時刻・歩行者・自転車・死亡の内訳も、CSV とぴったり同じ
   4. 全国の場所の件数を足すと、「まとめた事故」の件数になる(1件を二重に数えていない)
+  5. 全国・都道府県・政令指定都市のファイルから出す上位30が、すべての場所から出す上位30と、画面のどの条件でも同じ
 """
 import argparse
 import csv
@@ -60,6 +61,59 @@ def decode(text: str) -> list[tuple[int, int, bool, bool, bool]]:
             bits = bits * 64 + LETTERS.index(letter)
         result.append((2019 + (bits >> 18), bits >> 13 & 31, bool(bits >> 12 & 1), bool(bits >> 11 & 1), bool(bits >> 10 & 1)))
     return result
+
+
+def screen_top(rows: list[list], ward_of: list[str], inside, scope: str, matches, top: int) -> list[tuple[int, int, int]]:
+    """画面(lib/accidents/places.ts の rankPlaces)と同じ順で、上位の [緯度, 経度, 件数] を出す"""
+    ranked = []
+    for order, (row, ward) in enumerate(zip(rows, ward_of)):
+        if not inside(ward) or (scope != 'all' and (row[2] == 1) != (scope == 'intersection')):
+            continue
+        count = sum(1 for record in row[-1] if matches(record))
+        if count:
+            ranked.append((-count, -len(row[-1]), order, row[0], row[1]))
+    return [(latitude, longitude, -count) for count, _, _, latitude, longitude in sorted(ranked)[:top]]
+
+
+def check_regions(files: dict[str, dict], problems: list[str]) -> int:
+    meta = json.loads((ROOT / 'lib/data/accident-places.json').read_text(encoding='utf-8'))
+    # 町のファイルにある場所を、重なりを除いて、作ったときと同じ順(件数・緯度・経度)に並べる
+    every = {}
+    for file in files.values():
+        for row in file['places']:
+            if len(row[9]) >= 8:
+                every.setdefault((row[0], row[1]), ([*row[:3], decode(row[9])], file['areas'][row[4]][0]))
+    ordered = sorted(every.values(), key=lambda item: (-len(item[0][-1]), item[0][0], item[0][1]))
+    rows, wards = [row for row, _ in ordered], [ward for _, ward in ordered]
+    people = {'all': lambda r: True, 'walk': lambda r: r[2], 'bike': lambda r: r[3]}
+    times = {'all': range(24), 'go': (7, 8), 'back': (14, 15, 16), 'evening': (17, 18), 'night': (19, 20, 21, 22, 23, 0, 1, 2, 3, 4)}
+    names = {file['code']: file['name'] for file in files.values()}
+    checked = 0
+    # 180通りを全部の範囲で確かめると長いので、範囲ごとに30通りずつ、ずらして当てる(どの条件も、10以上の範囲で確かめる)
+    combos = [(who, when, recent, fatal, scope) for who in people for when in times for recent in (False, True) for fatal in (False, True) for scope in ('all', 'intersection', 'road')]
+    regions = sorted((DATA / 'regions').glob('*.json'))
+    for number, path in enumerate(regions):
+        region = json.loads(path.read_text(encoding='utf-8'))
+        code = region['code']
+        if code == 'jp':
+            inside = lambda ward: True
+        elif len(code) == 2:
+            inside = lambda ward, code=code: ward.startswith(code)
+        else:
+            inside = lambda ward, code=code, city=region['name']: ward[:2] == code[:2] and names[ward].startswith(city)
+        chosen = [index for index, ward in enumerate(wards) if inside(ward)]
+        own_rows, own_wards = [rows[index] for index in chosen], [wards[index] for index in chosen]
+        listed = [[*row[:3], decode(row[9])] for row in region['places']]
+        # 全国は場所が多いので、件数の多い組み合わせだけを確かめる
+        for who, when, recent, fatal, scope in (combos[::12] if code == 'jp' else combos[number % 6::6]):
+            hours = set(times[when])
+            matches = lambda r, who=people[who], recent=recent, fatal=fatal: who(r) and r[1] in hours and (not recent or r[0] >= meta['recentFrom']) and (not fatal or r[4])
+            expected = screen_top(own_rows, own_wards, lambda ward: True, scope, matches, meta['regionTop'])
+            actual = screen_top(listed, [''] * len(listed), lambda ward: True, scope, matches, meta['regionTop'])
+            checked += 1
+            if expected != actual:
+                problems.append(f'{region["name"]} の上位: {who}/{when}/{"最近" if recent else "全期間"}/{"死亡" if fatal else "すべて"}/{scope} が全場所から数えた結果と違う')
+    return checked
 
 
 def main() -> None:
@@ -144,6 +198,9 @@ def main() -> None:
     if int(counts.sum()) > len(street):
         problems.append('場所の件数の合計が、道路の事故の件数より多い')
     print(f'4. 2件以上の場所の合計 {int(counts[several].sum()):,} 件 (道路の事故 {len(street):,} 件の {counts[several].sum() / len(street):.1%})')
+
+    checked = check_regions(files, problems)
+    print(f'5. 全国・都道府県・政令指定都市の上位: {checked:,} 通りの範囲と条件で比べた', flush=True)
 
     print(f'\n合わないもの: {len(problems)} 件')
     for problem in problems[:30]:
