@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, notExists, or, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 
 import { assertCan, type Actor } from '../authz'
 import { getDb, type AppDb } from '../client'
@@ -58,6 +59,8 @@ export interface LocalAlertWriteInput {
   source_url: string | null
   occurred_at: string
 }
+
+export type LocalAlertCompletion = Pick<LocalAlertWriteInput, 'description' | 'source_url'> & { city: string | null }
 
 export function createPushRepo(db: AppDb) {
   return {
@@ -332,6 +335,34 @@ export function createPushRepo(db: AppDb) {
       }))).onConflictDoNothing().returning({ id: localSafetyAlerts.id })
     },
 
+    /** 集めた事案と見比べる、保存済みの事案。同じ事案は発生時刻が近いので、前後の時間でしぼる(lib/local-alert-dedupe.ts) */
+    async listAlertsBetween(actor: Actor, input: { prefectures: readonly string[]; from: string; to: string }) {
+      if (actor.kind !== 'service') throw new Error('Service actor is required')
+      return db.select({
+        id: localSafetyAlerts.id, prefecture: localSafetyAlerts.prefecture, city: localSafetyAlerts.city,
+        category: localSafetyAlerts.category, description: localSafetyAlerts.description,
+        source_url: localSafetyAlerts.sourceUrl, occurred_at: localSafetyAlerts.occurredAt,
+      }).from(localSafetyAlerts).where(and(
+        inArray(localSafetyAlerts.prefecture, [...input.prefectures]),
+        gte(localSafetyAlerts.occurredAt, input.from), lte(localSafetyAlerts.occurredAt, input.to),
+      )).orderBy(asc(localSafetyAlerts.occurredAt))
+    },
+
+    /** 保存済みの事案に、あとから分かった市区町村・説明・出典を書き足す。知らせた印は変えないので、もう一度通知することはない */
+    async completeAlert(actor: Actor, id: string, input: LocalAlertCompletion) {
+      if (actor.kind !== 'service') throw new Error('Service actor is required')
+      assertCan(actor, 'update', 'local_safety_alerts')
+      // 県・市区町村・時刻が同じ別の行があると、表の一意の条件で失敗する。そのときは書き足さない
+      const twin = alias(localSafetyAlerts, 'twin')
+      const sameSpot = input.city === null ? undefined : notExists(db.select({ id: twin.id }).from(twin).where(and(
+        eq(twin.prefecture, localSafetyAlerts.prefecture), eq(twin.city, input.city),
+        eq(twin.occurredAt, localSafetyAlerts.occurredAt), sql`${twin.id} <> ${id}`,
+      )))
+      const updated = await db.update(localSafetyAlerts).set({ city: input.city, description: input.description, sourceUrl: input.source_url })
+        .where(and(eq(localSafetyAlerts.id, id), sameSpot)).returning({ id: localSafetyAlerts.id })
+      return updated.length > 0
+    },
+
     async listDigestAlerts(actor: Actor, since: string) {
       if (actor.kind !== 'service') throw new Error('Service actor is required')
       const rows: Array<{ prefecture: string }> = []
@@ -381,5 +412,7 @@ export function listPendingLocalAlerts(actor: Actor, since: string) { return cre
 export function claimLocalAlert(actor: Actor, alertId: string) { return createPushRepo(getDb()).claimAlert(actor, alertId) }
 export function releaseLocalAlertClaim(actor: Actor, alertId: string, claimedAt: string) { return createPushRepo(getDb()).releaseAlertClaim(actor, alertId, claimedAt) }
 export function insertLocalAlerts(actor: Actor, alerts: readonly LocalAlertWriteInput[]) { return createPushRepo(getDb()).insertAlerts(actor, alerts) }
+export function listLocalAlertsBetween(actor: Actor, input: { prefectures: readonly string[]; from: string; to: string }) { return createPushRepo(getDb()).listAlertsBetween(actor, input) }
+export function completeLocalAlert(actor: Actor, id: string, input: LocalAlertCompletion) { return createPushRepo(getDb()).completeAlert(actor, id, input) }
 export function listDigestLocalAlerts(actor: Actor, since: string) { return createPushRepo(getDb()).listDigestAlerts(actor, since) }
 export function coverPendingLocalAlerts(actor: Actor, since: string, notifiedAt: string) { return createPushRepo(getDb()).coverPendingAlerts(actor, since, notifiedAt) }

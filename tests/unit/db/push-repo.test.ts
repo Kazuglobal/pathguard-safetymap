@@ -325,4 +325,51 @@ describe('danger report push D1 repository', () => {
       await expect(push.markSubscriptionsNotified(owner, ['s1'], '2026-10-29T00:00:00.000Z')).rejects.toThrow('Service actor is required')
     })
   })
+
+  describe('集めた事案と、保存済みの事案の見比べ', () => {
+    const insertAlert = (id: string, prefecture: string, city: string | null, occurredAt: string, rest: { sourceUrl?: string; pushedAt?: string } = {}) =>
+      database.sqlite.prepare("insert into local_safety_alerts (id, prefecture, city, category, description, source_url, occurred_at, push_notified_at) values (?, ?, ?, 'voice_call', '声かけの事案です', ?, ?, ?)")
+        .run(id, prefecture, city, rest.sourceUrl ?? null, occurredAt, rest.pushedAt ?? null)
+    const read = (id: string) => database.sqlite.prepare('select city, description, source_url, push_notified_at from local_safety_alerts where id = ?').get(id)
+
+    it('指定した都道府県の、前後の時間に起きた事案だけを返す', async () => {
+      insertAlert('in', '愛知県', '名古屋市', '2026-12-21T03:15:00.000Z', { sourceUrl: 'https://example.com/a' })
+      insertAlert('edge', '岐阜県', null, '2026-12-22T00:00:00.000Z')
+      insertAlert('old', '愛知県', '半田市', '2026-12-19T23:59:59.999Z')
+      insertAlert('later', '愛知県', '半田市', '2026-12-22T00:00:00.001Z')
+      insertAlert('other', '東京都', '新宿区', '2026-12-21T03:15:00.000Z')
+      const push = createPushRepo(database.db as unknown as AppDb)
+      const range = { prefectures: ['愛知県', '岐阜県'], from: '2026-12-20T00:00:00.000Z', to: '2026-12-22T00:00:00.000Z' }
+
+      expect(await push.listAlertsBetween(service, range)).toEqual([
+        { id: 'in', prefecture: '愛知県', city: '名古屋市', category: 'voice_call', description: '声かけの事案です', source_url: 'https://example.com/a', occurred_at: '2026-12-21T03:15:00.000Z' },
+        { id: 'edge', prefecture: '岐阜県', city: null, category: 'voice_call', description: '声かけの事案です', source_url: null, occurred_at: '2026-12-22T00:00:00.000Z' },
+      ])
+      await expect(push.listAlertsBetween(owner, range)).rejects.toThrow('Service actor is required')
+    })
+
+    it('市区町村・説明・出典を書き足し、知らせた印は残す(もう一度通知しない)', async () => {
+      insertAlert('a1', '愛知県', '名古屋市', '2026-12-21T03:15:00.000Z', { pushedAt: '2026-12-21T04:00:00.000Z' })
+      const push = createPushRepo(database.db as unknown as AppDb)
+
+      expect(await push.completeAlert(service, 'a1', { city: '名古屋市千種区', description: 'くわしい説明です', source_url: 'https://example.com/a' })).toBe(true)
+
+      expect(read('a1')).toEqual({ city: '名古屋市千種区', description: 'くわしい説明です', source_url: 'https://example.com/a', push_notified_at: '2026-12-21T04:00:00.000Z' })
+      await expect(push.completeAlert(owner, 'a1', { city: '名古屋市西区', description: '別の説明です', source_url: null })).rejects.toThrow('Service actor is required')
+    })
+
+    it('同じ場所・同じ時刻の別の行があるときは書き足さず、失敗もしない', async () => {
+      insertAlert('a1', '愛知県', '名古屋市', '2026-12-21T03:15:00.000Z')
+      insertAlert('a2', '愛知県', '名古屋市千種区', '2026-12-21T03:15:00.000Z')
+      insertAlert('a3', '岐阜県', '名古屋市千種区', '2026-12-21T03:15:00.000Z')
+      const push = createPushRepo(database.db as unknown as AppDb)
+
+      expect(await push.completeAlert(service, 'a1', { city: '名古屋市千種区', description: '声かけの事案です', source_url: null })).toBe(false)
+      expect(read('a1')).toMatchObject({ city: '名古屋市' })
+      // 市区町村が分からないままでも、出典は書き足せる
+      insertAlert('a4', '愛知県', null, '2026-12-21T03:15:00.000Z')
+      expect(await push.completeAlert(service, 'a4', { city: null, description: '声かけの事案です', source_url: 'https://example.com/b' })).toBe(true)
+      expect(read('a4')).toMatchObject({ city: null, source_url: 'https://example.com/b' })
+    })
+  })
 })
