@@ -1,0 +1,164 @@
+.app header button { color: var(--green); padding-inline: 4px; border-radius: 9px; }
+.periodNote { font-size: 12px; text-align: center; margin-bottom: 6px; color: var(--muted); }
+.app .modal button.primary { color: white; background: var(--green); border-color: var(--green); }
+.app header button[aria-pressed=true], .app header button:hover { background: #e6f5ed; }
+.app button:enabled { cursor: pointer; }
+.app[data-kid=true] { font-family: "BIZ UDPGothic", "Yu Gothic UI", sans-serif; }
+.app[data-kid=true] header { background: #fff5d5; }
+.app[data-kid=true] header > button[aria-pressed=true] { background: #e0f4ed; }
+.quick, .row, .kidBar, .journey, .story, .mapTools, .scale, .fold, .reopen, .modal h3 {
+  display: flex; align-items: center; gap: 8px;
+}
+.app :is(.quick, .row, .kidBar, .journey, .mapTools, .modal) button {
+  display: inline-flex; gap: 6px; align-items: center; justify-content: center; padding: 8px 12px;
+  background: white; font-size: 14px; font-weight: 700; border-radius: 12px; border: 1px solid var(--line);
+  color: var(--green); min-height: 42px;
+}
+.quick { margin-top: 12px; }
+.app .quick button { flex: 1; padding-inline: 5px; }
+.app .quick button:first-child, .app .primary, .app .kidBar button:first-child,
+.app :is(.row,.mapTools) button[aria-pressed=true] {
+  background: var(--green); color: white; border-color: var(--green);
+}
+.app :is(.quick,.row,.kidBar,.journey,.mapTools,.modal) button:enabled:hover { box-shadow: 0 0 0 2px #18a99365; }
+.fold { justify-content: center; width: 100%; margin: 10px 0 -10px; color: var(--muted); font-size: 12px; min-height: 28px; }
+.mapTools, .reopen, .scale { position: absolute; background: white; box-shadow: var(--shadow); border-radius: 13px; }
+.reopen { z-index: 3; left: 20px; top: 20px; max-width: min(44%, 360px); font-size: 14px; font-weight: 700; min-height: 44px; padding: 0 12px; }
+.reopen span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.reopen svg { flex-shrink: 0; }
+.mapTools { top: 20px; right: 78px; padding: 3px; gap: 2px; }
+.app .mapTools button { min-height: 38px; font-size: 13px; border: 0; border-radius: 10px; }
+.scale { right: 20px; bottom: 38px; gap: 6px; padding: 8px 12px; font-size: 12px; font-weight: 600; pointer-events: none; }
+.scale i { width: 9px; height: 9px; border-radius: 50%; background: #f38b20; }
+.scale i:nth-child(2) { background: #e74724; width: 12px; height: 12px; }
+.scale i:nth-child(3) { background: #aa164e; width: 15px; height: 15px; }
+.scale em { width: 92px; height: 8px; border-radius: 9px; background: linear-gradient(90deg,#4bc4cc,#fbdf65,#fa8131,#b61249); }
+.app[data-weather=true] .scale i { background: #93d4f7; border-radius: 1px; width: 13px; height: 13px; }
+.app[data-weather=true] .scale i:nth-child(2) { background: #3583ca; }
+.app[data-weather=true] .scale i:nth-child(3) { background: #5132a4; }
+.story { justify-content: space-between; position: relative; min-height: 86px; padding: 0 14px 7px; max-width: 1050px; margin: auto; }
+.story strong, .story span, .walk span { display: block; }
+.story strong { font-size: 20px; }
+.story span, .story small, .weather p, .walk p { font-size: 13px; color: var(--muted); }
+.story small { color: var(--green); font-weight: 700; }
+.story i { position: absolute; left: 0; bottom: 0; width: 100%; height: 4px; background: var(--green); transform-origin: left; animation: reading 5s linear both; }
+@keyframes reading { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.story .row { gap: 4px; }
+.story .row button { padding-inline: 8px; }
+.modal { width: min(95vw,530px); max-height: 91dvh; margin: auto; color: inherit; padding: 26px; line-height: 1.65; border-radius: 22px; overflow-y: auto; }
+.modal::backdrop { background: #082d32a0; }
+.modal h2 { font-size: 21px; font-weight: 800; padding-right: 36px; margin-bottom: 14px; }
+.modal h3,.modal legend { font-size: 17px; font-weight: 700; }
+.modal p { font-size: 14px; margin-block: 11px; color: #3a5354; }
+.modal p[role=alert] { color: #a12a14; }
+.modal p[role=status] { min-height: 20px; }
+.modal a,.weather a { text-decoration: underline; color: var(--green); }
+.modal .close { position: absolute; right: 13px; top: 15px; }
+.modal fieldset { margin-top: 14px; min-width: 0; }
+.modal label { display: flex; gap: 10px; font-size: 14px; font-weight: bold; margin: 12px 0; align-items: center; }
+.modal input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); flex-shrink: 0; }
+.modal input[type=text],.url { height: 46px; border-radius: 10px; font-size: 16px; border: 1px solid #7e9c90; width: 100%; padding: 8px 86px 8px 10px; }
+.modal .url { padding-inline: 10px; font-size: 13px; margin-bottom: 10px; }
+.app .modal form button { border: 0; padding: 0; background: transparent; }
+.app .modal li button { justify-content: flex-start; border: none; }
+.app .modal li button:hover { background: #e9f7ed; }
+.lesson { display: block; width: 100%; border-radius: 17px; margin: 14px 0; }
+.bike { transform: translate(215px,74px); }
+.car { transform: translate(206px,74px); }
+.walker { transform: translate(260px,30px); }
+@media (prefers-reduced-motion: no-preference) {
+  .bike { animation: cycling 6s ease both; }
+  .car { animation: turning 6s ease both; }
+  .walker { animation: cross 6s ease both; }
+}
+@keyframes cycling { from { transform: translate(-10px,74px) } 40%,100% { transform: translate(215px,74px) } }
+@keyframes turning {
+  0% { transform: translate(153px,220px) rotate(-90deg) }
+  16% { transform: translate(153px,108px) rotate(-90deg) }
+  26% { transform: translate(165px,82px) rotate(-35deg) }
+  41%,100% { transform: translate(206px,74px) }
+}
+@keyframes cross {
+  0% { transform: translate(260px,-12px) }
+  15%,53% { transform: translate(260px,30px) }
+  100% { transform: translate(260px,178px) }
+}
+.kidBar { justify-content: center; gap: 12px; min-height: 72px; }
+.walk,.weather { max-width: 970px; margin: auto; text-align: center; }
+.walk .row,.weather .row,.journey { justify-content: center; }
+.walk .row button { flex-direction: column; gap: 0; }
+.walk span { font-size: 12px; font-weight: 500; }
+.journey { margin-block: 9px; font-size: 14px; }
+.journey div { flex: 1; max-width: 360px; }
+.journey progress { width: 100%; accent-color: #127764; height: 10px; display: block; }
+.weather strong { display: block; font-size: 18px; margin: 10px 0 5px; }
+.childPin { width: 40px; filter: drop-shadow(0 2px 3px #10234155); pointer-events: none; }
+.sheet { display: none; }
+@media (max-width: 1050px) {
+  .app header { padding-inline: 14px; gap: 12px; }
+  .app header > a:nth-of-type(2) { display: none; }
+}
+@media (max-width: 899px) {
+  .app header { gap: 6px; padding-inline: 10px; }
+  .app header .brand { display: none; }
+  .app header h1 { border: 0; padding: 0; font-size: 15px; }
+  .app header button { white-space: nowrap; width: auto; justify-content: center; gap: 3px; font-size: 13px; min-width: 34px; }
+  .fold { position: absolute; top: 7px; right: 7px; margin: 0; width: 36px; height: 46px; font-size: 0; gap: 0; }
+  .app section[aria-label="調べる場所"] > div:first-child { margin-right: 32px; }
+  .quick { margin-top: 7px; }
+  .app .quick button { min-height: 36px; padding-block: 4px; font-size: 13px; }
+  .mapTools { left: 8px; right: auto; top: 8px; padding: 2px; }
+  .app[data-folded=true] .mapTools { left: auto; right: 58px; }
+  .app[data-folded=true] .mapTools span { display: none; }
+  .app .mapTools button { font-size: 12px; padding: 5px 9px; min-height: 34px; }
+  .reopen { top: 8px; left: 8px; min-height: 38px; padding-inline: 9px; font-size: 13px; max-width: calc(100% - 167px); }
+  .scale { left: 8px; right: auto; bottom: 31px; padding: 6px 10px; font-size: 11px; gap: 5px; }
+  .story { flex-direction: column; text-align: center; gap: 5px; padding: 0 0 9px; }
+  .story strong { font-size: 17px; }
+  .story span, .story small, .weather p, .walk p { font-size: 12px; }
+  .app .story button { min-height: 38px; padding-block: 6px; }
+  .app .walk button, .app .kidBar button, .app .weather button { font-size: 12px; padding: 6px; }
+  .walk .row { gap: 4px; }
+  .walk .row button { max-width: 30%; font-size: 12px; }
+  .walk span { font-size: 11px; }
+  .journey { font-size: 12px; gap: 5px; }
+  .modal { padding: 20px; }
+  .kidBar { gap: 5px; }
+}
+@media (max-width: 370px) {
+  .app header { gap: 2px; padding-inline: 6px; }
+  .app header button { min-width: 29px; font-size: 12px; }
+  .app header h1 { font-size: 13px; }
+  .app header svg { width: 16px; }
+}
+@media (max-width: 619px) and (max-height: 700px) {
+  .app { min-height: 660px; }
+  .app[data-folded=true] { min-height: 540px; }
+  .app .scale { left: auto; right: 40px; bottom: 4px; font-size: 10px; gap: 3px; }
+}
+@media (min-width: 620px) and (max-height: 560px) {
+  .app header { gap: 2px; padding-inline: 4px; }
+  .app header h1 { font-size: 12px; }
+  .app header button { font-size: 11px; min-width: 26px; gap: 2px; }
+  .app header svg { width: 16px; }
+  .app header .brand { display: none; }
+  .app .quick button { min-height: 30px; font-size: 12px; }
+  .app[data-folded=true] { grid-template-rows: 40px 1fr auto; }
+  .app[data-folded=true] > div:first-of-type > div:last-child { grid-column: 1 / -1; grid-row: 2; }
+  .app[data-folded=true] .reopen { top: 45px; }
+  .story { flex-direction: row; min-height: 65px; text-align: left; }
+  .story strong { font-size: 14px; }
+  .story small, .story span { font-size: 11px; }
+  .app[data-folded=true] .periodNote { margin-bottom: 0; font-size: 11px; }
+  .app[data-folded=true] .mapTools { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .story i { animation: none; } }
+@media print {
+  .app { display: block !important; height: auto !important; min-height: 0 !important; }
+  .app > :not(.sheet) { display: none !important; }
+  .sheet { display: block; color: #101b1a; font-size: 11pt; line-height: 1.6; }
+  .sheet h1,.sheet h2,.sheet h3 { font-weight: 800; }
+  .sheet h1 { font-size: 19pt; border-bottom: 3px solid #213833; padding-bottom: 8pt; }
+  .sheet h2,.sheet h3 { font-size: 14pt; margin: 16pt 0 6pt; }
+  .sheet p { margin: 10pt 0; }
+}

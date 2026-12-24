@@ -2,7 +2,7 @@
 
 import React from "react"
 import { useState, useRef, useEffect } from "react"
-import { Search, Loader2, MapPin, School } from "lucide-react"
+import { Search, Loader2, MapPin, School, X } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -13,8 +13,12 @@ import { getMapboxToken } from "@/lib/mapbox-config"
 interface MapSearchProps {
   map: mapboxgl.Map | null
   onSelectLocation?: (coordinates: [number, number]) => void
+  /** 検索先で表示範囲を決める画面では、地図を直接移動せずに候補を渡す。 */
+  onPickPlace?: (center: [number, number], label: string) => void
   className?: string
   inputClassName?: string
+  inputLabel?: string
+  onEdit?: () => void
   dismissResultsSignal?: number
 }
 
@@ -91,9 +95,14 @@ function getMapView(map: mapboxgl.Map | null): LngLatBox | null {
 }
 
 /** 表示範囲の中の学校を先に並べ、その学校に「地図の中」の印を付ける(UIUX改装 項目49) */
-function rankForView(results: SearchResult[], map: mapboxgl.Map | null): RankedResult[] {
+function rankForView(results: SearchResult[], map: mapboxgl.Map | null, query: string): RankedResult[] {
   const view = getMapView(map)
-  return schoolsInViewFirst(results, view, isSchoolLike).map((result) => ({
+  const ranked = schoolsInViewFirst(results, view, isSchoolLike)
+  // 地図の表示範囲がない検索で「柏市柏一丁目」などが別の町の施設名に負けないようにする。
+  if (!map && !looksLikeSchoolName(query) && /(?:丁目|番地|番|号|[0-9０-９])$/.test(query)) {
+    ranked.sort((a, b) => Number(a.feature_type === "poi") - Number(b.feature_type === "poi"))
+  }
+  return ranked.map((result) => ({
     ...result,
     isSchoolInView: view !== null && isSchoolLike(result) && isInsideBox(result.center, view),
   }))
@@ -124,9 +133,11 @@ function toSearchResult(feature: SearchBoxFeature): SearchResult | null {
     return null
   }
 
+  const address = properties.full_address || properties.name || ""
+  const name = properties.feature_type === "poi" ? properties.name : undefined
   return {
     id: String(feature?.id ?? properties?.mapbox_id ?? properties?.name ?? `${coordinates[0]},${coordinates[1]}`),
-    place_name: properties.full_address ?? properties.name ?? "",
+    place_name: name && !address.includes(name) ? `${name}　${address}` : address,
     center: [coordinates[0], coordinates[1]],
     feature_type: typeof properties.feature_type === "string" ? properties.feature_type : undefined,
     poi_category: toStringArray(properties.poi_category),
@@ -305,6 +316,9 @@ async function executeSearch(query: string, map: mapboxgl.Map | null): Promise<{
 export default function MapSearch({
   map,
   onSelectLocation,
+  onPickPlace,
+  inputLabel,
+  onEdit,
   className,
   inputClassName,
   dismissResultsSignal,
@@ -364,7 +378,7 @@ export default function MapSearch({
       setIsSearching(true)
       try {
         const { results: found, failed } = await executeSearch(trimmed, map)
-        const nextResults = rankForView(found, map)
+        const nextResults = rankForView(found, map, trimmed)
         if (requestId !== searchRequestIdRef.current) return
         setResults(nextResults)
         setSearchFailed(failed)
@@ -410,7 +424,7 @@ export default function MapSearch({
 
     try {
       const { results: found, failed } = await executeSearch(trimmed, map)
-      const nextResults = rankForView(found, map)
+      const nextResults = rankForView(found, map, trimmed)
       if (requestId !== searchRequestIdRef.current) return
 
       setResults(nextResults)
@@ -419,7 +433,9 @@ export default function MapSearch({
       setShowResults(true)
 
       // 検索実行時に候補があれば先頭地点へ移動する
-      if (nextResults.length > 0 && map) {
+      if (nextResults.length > 0 && onPickPlace) {
+        handleResultClick(nextResults[0])
+      } else if (nextResults.length > 0 && map) {
         map.flyTo({
           center: nextResults[0].center,
           zoom: 15,
@@ -439,10 +455,17 @@ export default function MapSearch({
   }
 
   const handleResultClick = (result: SearchResult) => {
-    skipNextSearchRef.current = true
+    searchRequestIdRef.current++
+    setIsSearching(false)
+    skipNextSearchRef.current = query !== result.place_name
     setQuery(result.place_name)
     setShowResults(false)
 
+    if (onPickPlace) {
+      searchRef.current?.querySelector("input")?.blur()
+      onPickPlace(result.center, result.place_name)
+      return
+    }
     if (!map) return
 
     // 地図を選択した場所に移動
@@ -467,11 +490,40 @@ export default function MapSearch({
       <form onSubmit={handleSearch} className="relative">
         <Input
           type="text"
-          placeholder="学校・施設・住所を検索..."
+          aria-label={inputLabel ?? "住所や学校名を検索"}
+          placeholder={inputLabel ?? (onPickPlace ? "住所や学校名を入力" : "学校・施設・住所を検索...")}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            onEdit?.()
+            searchRequestIdRef.current++
+            setResults([])
+            setShowResults(false)
+            setIsSearching(false)
+            setQuery(e.target.value)
+          }}
+          onKeyDown={e => {
+            if (e.key === "Escape" && showResults) {
+              e.stopPropagation()
+              setShowResults(false)
+            }
+          }}
           className={`pr-10 bg-white ${inputClassName ?? ""}`.trim()}
         />
+        {onPickPlace && query && (
+          <button type="button" aria-label="検索文字を消す"
+            className="absolute right-12 top-0 flex h-full w-10 items-center justify-center text-slate-600"
+            onClick={() => {
+              searchRequestIdRef.current++
+              setIsSearching(false)
+              setQuery("")
+              onEdit?.()
+              setResults([])
+              setShowResults(false)
+              searchRef.current?.querySelector("input")?.focus()
+            }}>
+            <X size={18} />
+          </button>
+        )}
         <Button
           type="submit"
           size="icon"
@@ -488,22 +540,24 @@ export default function MapSearch({
         <Card className="absolute z-10 w-full mt-1 max-h-60 overflow-auto">
           <ul className="py-1">
             {results.map((result) => (
-              <li
-                key={result.id}
-                className="px-3 py-2 hover:bg-muted cursor-pointer flex items-start"
-                onClick={() => handleResultClick(result)}
-              >
-                {isSchoolLike(result) ? (
-                  <School className="h-4 w-4 mr-2 mt-0.5 shrink-0 text-blue-600" />
-                ) : (
-                  <MapPin className="h-4 w-4 mr-2 mt-0.5 shrink-0" />
-                )}
-                <span className="text-sm">
-                  {result.place_name}
-                  {result.isSchoolInView && (
-                    <span className="ml-1.5 inline-block rounded-full bg-blue-50 px-1.5 py-0.5 text-xs font-semibold text-blue-700">地図の中</span>
+              <li key={result.id}>
+                <button
+                  type="button"
+                  className="flex min-h-11 w-full items-start px-3 py-2 text-left hover:bg-muted"
+                  onClick={() => handleResultClick(result)}
+                >
+                  {isSchoolLike(result) ? (
+                    <School className="h-4 w-4 mr-2 mt-0.5 shrink-0 text-blue-600" />
+                  ) : (
+                    <MapPin className="h-4 w-4 mr-2 mt-0.5 shrink-0" />
                   )}
-                </span>
+                  <span className="text-sm">
+                    {result.place_name}
+                    {result.isSchoolInView && (
+                      <span className="ml-1.5 inline-block rounded-full bg-blue-50 px-1.5 py-0.5 text-xs font-semibold text-blue-700">地図の中</span>
+                    )}
+                  </span>
+                </button>
               </li>
             ))}
           </ul>
