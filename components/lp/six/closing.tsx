@@ -8,6 +8,7 @@ import { trackEvent } from "@/lib/analytics"
 import { BRAND } from "@/lib/brand"
 import { LP_CTA, LP_OPEN_APP } from "@/lib/lp-content"
 import { LP_CLOSING } from "@/lib/lp-experience"
+import { LP_SUPPORT, OFUSE_URL, SUPPORT_PATH } from "@/lib/lp-support"
 import { Phrases } from "./title"
 import { useInView } from "./use-in-view"
 import s from "./closing.module.css"
@@ -68,6 +69,7 @@ export function LpClosing() {
           <a href="#try">{LP_CLOSING.tryFirst}</a>
         </div>
         <ShareRow />
+        {OFUSE_URL && <Link href={SUPPORT_PATH} className={s.support}>{LP_SUPPORT.link}</Link>}
       </div>
     </section>
   )
