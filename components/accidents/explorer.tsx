@@ -1,109 +1,204 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
-import Link from 'next/link'
+
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
-import { Map, List, MapPin, SlidersHorizontal, ChevronRight, ChevronDown, Bike, PersonStanding, FileText } from 'lucide-react'
-import type { RankedLocation, RankingsResponse } from '@/lib/accidents/query'
-import SourceNotices from './source-notices'
-import DataCredit from './data-credit'
-import { BrandLogo } from '@/components/brand/brand-logo'
-import { AccidentExplorerIntro } from './explorer-intro'
-const AccidentMap = dynamic(() => import('./map'), { ssr: false })
-const control = 'min-h-11 rounded-xl border border-border bg-card px-3 text-base focus-visible:outline focus-visible:outline-2 focus-visible:outline-forest-strong'
-interface Area { code: string; name: string }
+import { useSearchParams } from 'next/navigation'
+import { X } from 'lucide-react'
+
+import { useAccidentPlaces, useAreaIndex, type Around } from '@/hooks/use-accident-places'
+import { useCurrentLocation } from '@/hooks/use-current-location'
+import { areaName, placeFilePath, type AreaSelection } from '@/lib/accidents/areas'
+import { explorerPath, readExplorerState, type ExplorerState } from '@/lib/accidents/explorer-url'
+import { countText } from '@/lib/accidents/place-text'
+import { ACCIDENT_PLACES_META, DEFAULT_FILTERS, metersBetween, rankPlaces, TIME_SLOTS, type AreaSummary, type PlaceFilters, type RankedPlace } from '@/lib/accidents/places'
+import { trackEvent } from '@/lib/analytics'
+import type { SchoolSearchResult } from '@/lib/school-search'
+import { getStoredLpTown, setStoredLpTown } from '@/lib/user-region'
+import { AreaPicker } from './area-picker'
+import { FilterBar } from './filter-bar'
+import { cardId, PlaceList } from './place-list'
+
+const PlaceMap = dynamic(() => import('./place-map'), { ssr: false, loading: () => <div className="h-full bg-paper-deep" /> })
+
+const { firstYear, lastYear, recentFrom, regionTop, minimum, radiusMeters } = ACCIDENT_PLACES_META
+const FIRST_SHOWN = 10
+const MORE = 20
+const RADII = [{ meters: 500, label: '500m' }, { meters: 1000, label: '1km' }, { meters: 2000, label: '2km' }] as const
+const NONE: readonly RankedPlace[] = []
+const pill = 'inline-flex min-h-11 items-center justify-center rounded-full border border-border bg-card px-4 font-bold text-forest-strong hover:bg-forest-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest-strong'
+
+type Origin = Around & { label: string }
+
+const goTo = (state: ExplorerState, how: 'push' | 'replace') => window.history[how === 'push' ? 'pushState' : 'replaceState'](null, '', explorerPath(state))
+
+function headline(title: string, { participant, fatalOnly }: PlaceFilters): string {
+  const who = participant === 'pedestrian' ? '歩行者の' : participant === 'bicycle' ? '自転車の' : ''
+  return `${title}で${who}${fatalOnly ? '死亡事故' : '事故'}が多い場所`
+}
+
+function conditions({ time, period, scope }: PlaceFilters): string {
+  const slot = time === 'all' ? '' : TIME_SLOTS.find(({ key }) => key === time)?.hours
+  const where = scope === 'intersection' ? '交差点だけ' : scope === 'road' ? '交差点のほか' : ''
+  return [`${period === 'recent' ? recentFrom : firstYear}〜${lastYear}年`, slot, where].filter(Boolean).join('・')
+}
+
+/** その範囲の事故ぜんぶの件数(場所にまとめる前の、警察庁の記録の件数) */
+function Summary({ summary }: { summary: AreaSummary }) {
+  const parts = [['歩行者', summary.pedestrian], ['自転車', summary.bicycle], ['死亡事故', summary.fatal]] as const
+  return (
+    <p className="text-sm leading-6 tabular-nums">
+      {summary.name}の事故ぜんぶ <b className="text-base">{countText(summary.total)}</b>
+      <span className="text-ink-soft">(うち {parts.map(([label, count]) => `${label} ${countText(count)}`).join('・')})</span>
+    </p>
+  )
+}
+
+function Notice({ children }: { children: ReactNode }) {
+  return <div className="space-y-3 rounded-2xl border border-border bg-card p-4 leading-7">{children}</div>
+}
+
+/** 町の交通事故が多い場所を、地図と一覧を並べて調べる */
 export default function AccidentExplorer() {
-  const params = useSearchParams(), pathname = usePathname()
-  const [response, setResponse] = useState<RankingsResponse | null>(null)
-  const [error, setError] = useState(false), [loading, setLoading] = useState(true), [reload,setReload]=useState(0)
-  const [prefectures,setPrefectures]=useState<Area[]>([]), [cities,setCities]=useState<Area[]>([])
-  const [selected,setSelected]=useState<RankedLocation|null>(null), [more,setMore]=useState(false)
-  const moreController=useRef<AbortController|null>(null)
-  const key = params.toString(), prefecture=params.get('prefecture')??'', municipality=params.get('municipality')??''
-  const fetchParams=new URLSearchParams(key);fetchParams.delete('view');const fetchKey=fetchParams.toString()
-  const view=params.get('view')??'list', participant=params.get('participant')??'all'
-  const change=(patch: Record<string,string>)=>{
-    // Read the synchronous browser URL so consecutive controls retain the last selection.
-    const next=new URLSearchParams(window.location.search)
-    if (Object.keys(patch).some(k=>k!=='view')) { next.delete('offset');next.delete('version') }
-    for(const [k,v] of Object.entries(patch)) v ? next.set(k,v) : next.delete(k)
-    window.history.pushState(null,'',`${pathname}?${next}`)
+  const params = useSearchParams()
+  const state = useMemo(() => readExplorerState(params), [params])
+  const { area, filters, placeId } = state
+  const [indexAttempt, setIndexAttempt] = useState(0)
+  const { index, failed: indexFailed } = useAreaIndex(indexAttempt)
+  const [origin, setOrigin] = useState<Origin | null>(null)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [shown, setShown] = useState(FIRST_SHOWN)
+  const { location, isLoading: locating, error: locationError, requestLocation } = useCurrentLocation({ showErrorToast: false })
+  const data = useAccidentPlaces(area, origin, index)
+  const reveal = useRef(placeId)
+
+  // はじめて開いたとき: URL に町がなければ、前に選んだ「うちの町」を開く。それもなければ、町を選ぶところを開いておく
+  useEffect(() => {
+    if (area.prefecture) return
+    const { prefecture, town } = getStoredLpTown()
+    if (prefecture) goTo({ ...state, area: { prefecture, municipality: town } }, 'replace')
+    else setPickerOpen(true)
+    // 開いた直後の1回だけ。あとで「全国」を選んだときに、前の町へ戻さない
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (!location) return
+    const [longitude, latitude] = location
+    setOrigin({ label: '現在地', latitude, longitude, meters: 1000 })
+    setPickerOpen(false)
+  }, [location])
+
+  const ranked = useMemo(() => {
+    if (data.status !== 'ready') return NONE
+    const all = rankPlaces(data.places, filters)
+    return data.file?.topOnly ? all.slice(0, regionTop) : all
+  }, [data, filters])
+  const chosen = ranked.find(({ place }) => place.id === placeId) ?? null
+  const summary = data.status === 'ready' ? data.file?.summary ?? null : null
+  const title = origin ? `${origin.label}のまわり` : summary?.name ?? areaName(index, area)
+  const homeCode = !origin && area.municipality ? area.municipality : null
+  const viewKey = data.status === 'ready' ? (origin ? `${origin.latitude},${origin.longitude},${origin.meters}` : placeFilePath(area)) : ''
+  // 「まわり」を見ているときの、もよりの場所の町
+  const nearestTown = useMemo(() => {
+    if (!origin || data.status !== 'ready' || data.places.length === 0) return null
+    return data.places.reduce((best, place) => (metersBetween(place, origin) < metersBetween(best, origin) ? place : best)).area
+  }, [origin, data])
+
+  useEffect(() => setShown(FIRST_SHOWN), [viewKey, filters])
+
+  // 選んだ場所のカードを、地図のすぐ下(パソコンでは画面の上)に出す
+  useEffect(() => {
+    if (!chosen || reveal.current !== chosen.place.id) return
+    reveal.current = ''
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const frame = requestAnimationFrame(() => document.getElementById(cardId(chosen.place.id))?.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' }))
+    return () => cancelAnimationFrame(frame)
+  }, [chosen])
+
+  const chooseArea = (next: AreaSelection) => {
+    trackEvent('accidents_area') // どこを選んだかは送らない(紹介ページの「うちの町」と同じ)
+    setOrigin(null)
+    setStoredLpTown({ prefecture: next.prefecture, town: next.municipality })
+    goTo({ area: next, filters, placeId: '' }, 'push')
   }
-  useEffect(()=>{
-    const abort=new AbortController();moreController.current?.abort();setMore(false)
-    setLoading(true);setError(false);setSelected(null);setResponse(null)
-    fetch(`/api/accidents/rankings?${fetchKey}`,{signal:abort.signal}).then(async r=>{
-      if(!r.ok) throw new Error('fetch');return r.json() as Promise<RankingsResponse>
-    }).then(setResponse).catch(e=>{if(e.name!=='AbortError')setError(true)}).finally(()=>{if(!abort.signal.aborted)setLoading(false)})
-    return()=>{abort.abort();moreController.current?.abort()}
-  },[fetchKey,reload])
-  useEffect(()=>{
-    const abort=new AbortController()
-    const suffix=response?.metadata ? `&version=${response.metadata.version}` : ''
-    Promise.all([fetch(`/api/accidents/areas?${suffix}`,{signal:abort.signal}),prefecture ? fetch(`/api/accidents/areas?prefecture=${prefecture}${suffix}`,{signal:abort.signal}) : null]).then(async ([a,b])=>{
-      if(!a.ok || (b&&!b.ok))throw new Error('areas')
-      setPrefectures((await a.json()).items);setCities(b ? (await b.json()).items : [])
-    }).catch(e=>{if(e.name!=='AbortError')setError(true)})
-    return()=>abort.abort()
-  },[prefecture,response?.metadata?.version,reload])
-  const loadMore=async()=>{
-    if(!response?.metadata||response.nextOffset===null||more)return
-    const abort=new AbortController();moreController.current=abort;setMore(true)
-    setError(false)
-    const next=new URLSearchParams(key);next.set('offset',String(response.nextOffset));next.set('limit','20');next.set('version',response.metadata.version)
-    try { const r=await fetch(`/api/accidents/rankings?${next}`,{signal:abort.signal});if(!r.ok)throw new Error('fetch');const page:RankingsResponse=await r.json()
-      if(page.status!=='ready'||page.metadata?.version!==response.metadata.version)throw new Error('version')
-      setResponse({...page,items:[...response.items,...page.items]})
-    }catch(e){if(!abort.signal.aborted)setError(true)}finally{if(!abort.signal.aborted)setMore(false)}
+  const chooseSchool = ({ name, latitude, longitude }: SchoolSearchResult) => {
+    trackEvent('accidents_school')
+    setOrigin({ label: name, latitude, longitude, meters: 1000 })
   }
-  const select=(item:RankedLocation)=>{setSelected(item);document.getElementById(`location-${item.id}`)?.scrollIntoView({block:'nearest',behavior:'smooth'})}
-  const years=response?.metadata?.years??[]
-  const regionLabel=prefecture ? [prefectures.find(a=>a.code===prefecture)?.name??'選択した都道府県',municipality ? cities.find(a=>a.code===municipality)?.name??'選択した市区町村' : 'すべての市区町村'].join(' / ') : '全国'
-  return <main className="min-h-screen bg-paper text-ink px-4 py-6 sm:px-8">
-    <div className="mx-auto max-w-6xl">
-      <header className="mb-2 flex items-center justify-between"><Link href="/landing" aria-label="PathGuardian のホーム" className="flex min-h-11 items-center gap-2"><BrandLogo size="md" /></Link><button className="min-h-11 px-3 text-forest-strong" aria-label="地図へ切り替え" onClick={()=>change({view:'map'})}><Map/></button></header>
-      <AccidentExplorerIntro />
-      <section aria-label="検索条件" className="max-w-xl space-y-3">
-        <details className="rounded-xl border border-border bg-card"><summary className="flex min-h-16 cursor-pointer items-center gap-3 px-4 py-2"><MapPin className="shrink-0"/><span className="flex-1"><span className="block text-sm">地域を選ぶ</span><span className="block font-semibold">{regionLabel}</span></span><ChevronDown className="shrink-0"/></summary><div className="flex gap-2 border-t border-border p-3">
-          <label className="flex-1"><span className="sr-only">都道府県</span><select value={prefecture} className={`${control} w-full`} onChange={e=>change({prefecture:e.target.value,municipality:''})}><option value="">全国</option>{prefectures.map(a=><option key={a.code} value={a.code}>{a.name}</option>)}</select></label>
-          <label className="flex-1"><span className="sr-only">市区町村</span><select disabled={!prefecture} value={municipality} className={`${control} w-full disabled:opacity-50`} onChange={e=>change({municipality:e.target.value})}><option value="">すべての市区町村</option>{cities.map(a=><option key={a.code} value={a.code}>{a.name}</option>)}</select></label>
-        </div></details>
-        <div className="grid grid-cols-3 rounded-xl border border-border bg-card p-1" aria-label="事故の種類">{[['all','すべて'],['bicycle','自転車'],['pedestrian','歩行者']].map(([v,label])=><button key={v} aria-pressed={participant===v} className={`flex min-h-11 items-center justify-center gap-2 rounded-xl ${participant===v?'bg-forest-strong text-white':'text-ink'}`} onClick={()=>change({participant:v})}>{v==='bicycle'?<Bike size={20}/>:v==='pedestrian'?<PersonStanding size={20}/>:null}{label}</button>)}</div>
-        <details className="border-y border-border py-2"><summary className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold text-forest-strong"><SlidersHorizontal size={20}/>条件を変える</summary>
-          <div className="grid grid-cols-2 gap-3 py-3">
-            {['from','to'].map(k=><label key={k}>{k==='from'?'開始年':'終了年'}<select className={`${control} mt-1 w-full`} value={params.get(k)??''} onChange={e=>change({[k]:e.target.value})}><option value="">{k==='from'?'最初の年':'最新の年'}</option>{years.map(y=><option value={y} key={y}>{y}年</option>)}</select></label>)}
-            <label>時間帯<select className={`${control} mt-1 w-full`} value={params.get('time')??'all'} onChange={e=>change({time:e.target.value})}>{[['all','すべて'],['morning','朝7〜9時'],['afternoon','午後2〜5時'],['evening','夕方5〜7時']].map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label>
-            <label>場所<select className={`${control} mt-1 w-full`} value={params.get('kind')??'all'} onChange={e=>change({kind:e.target.value})}>{[['all','すべて'],['intersection','交差点'],['road','道路']].map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label>
-            <label className="col-span-2 flex min-h-11 items-center gap-2"><input type="checkbox" checked={params.get('severity')==='fatal'} onChange={e=>change({severity:e.target.checked?'fatal':'all'})}/>死亡事故に絞る</label>
+  const locate = () => { trackEvent('accidents_locate'); requestLocation() }
+  const changeFilters = (patch: Partial<PlaceFilters>) => {
+    const next = { ...filters, ...patch }
+    trackEvent('accidents_filter', { participant: next.participant, time: next.time, period: next.period })
+    goTo({ ...state, filters: next }, 'replace')
+  }
+  const open = useCallback((id: string) => {
+    trackEvent('accidents_place')
+    reveal.current = id
+    goTo({ ...readExplorerState(new URLSearchParams(window.location.search)), placeId: id }, 'replace')
+  }, [])
+  const toggle = useCallback((id: string) => {
+    const current = readExplorerState(new URLSearchParams(window.location.search))
+    if (current.placeId === id) goTo({ ...current, placeId: '' }, 'replace')
+    else open(id)
+  }, [open])
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 lg:grid lg:grid-cols-[25rem_minmax(0,1fr)] lg:gap-x-5">
+      <div className="space-y-3 pb-3 lg:col-start-1 lg:row-start-1">
+        <AreaPicker
+          index={index} area={area} title={title} chosen={Boolean(origin || area.prefecture)} open={pickerOpen} onOpenChange={setPickerOpen}
+          onChooseArea={chooseArea} onChooseSchool={chooseSchool} onLocate={locate} locating={locating} locationError={locationError?.message ?? null}
+        />
+        {indexFailed && <p role="alert" className="text-sm">市区町村の一覧を読み込めませんでした。<button type="button" className="ml-1 min-h-11 font-bold text-forest-strong underline" onClick={() => setIndexAttempt((count) => count + 1)}>もう一度読み込む</button></p>}
+        {origin && (
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="まわりの広さ">
+            {RADII.map(({ meters, label }) => (
+              <button key={meters} type="button" aria-pressed={origin.meters === meters} onClick={() => setOrigin({ ...origin, meters })} className={`min-h-11 rounded-full border px-3 text-sm ${origin.meters === meters ? 'border-forest-strong bg-forest-strong font-bold text-white' : 'border-border bg-card'}`}>{label}</button>
+            ))}
+            <button type="button" onClick={() => setOrigin(null)} className="ml-auto inline-flex min-h-11 items-center gap-1 text-sm font-bold text-forest-strong"><X aria-hidden="true" className="size-4" />まわりを見るのをやめる</button>
           </div>
-        </details>
-        <div className="grid grid-cols-2 rounded-full border border-border p-1 lg:hidden">{[['list','一覧'],['map','地図']].map(([v,t])=><button key={v} className={`flex min-h-11 items-center justify-center gap-2 rounded-full ${view===v?'bg-forest-strong text-white':''}`} aria-pressed={view===v} onClick={()=>change({view:v})}>{v==='list'?<List size={20}/>:<Map size={20}/>} {t}</button>)}</div>
-      </section>
-      {response?.coverage&&<p role="status" className="mt-6 rounded-xl border border-border bg-card p-4 leading-7">この地域との対応を確認中の記録があり、順位や件数が変わることがあります。この地域に関係する可能性がある未確定記録は{response.coverage.possibleUncertain.toLocaleString()}件、対象外は{response.coverage.possibleExcluded.toLocaleString()}件です。</p>}
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <section className={`${view==='map'?'hidden lg:block':''}`} aria-label="事故件数ランキング">
-          <h2 className="text-2xl font-bold">事故が多い場所</h2>
-          <p className="mt-3 leading-7">場所を確認できた事故件数の多い順です。場所を決められない事故は含みません。<br/>事故に遭う確率を示すものではありません。</p>
-          {response?.status==='ready'&&<DataCredit/>}
-          {response?.metadata&&<p className="mt-2">{params.get('from')??Math.min(...years)}〜{params.get('to')??Math.max(...years)}年</p>}
-          {loading&&<p role="status" className="py-8">読み込み中…</p>}
-          {error&&<div role="alert" className="py-6"><p>読み込めませんでした</p><button className={`${control} mt-2`} onClick={()=>setReload(n=>n+1)}>もう一度読み込む</button></div>}
-          {!loading&&!error&&response?.status==='preparing'&&<div className="py-8"><h3 className="text-lg font-semibold">集計準備中です</h3><p className="mt-2 leading-7">{response.preparingReason==='regional_correspondence'?'この期間の記録と、現在の市区町村との対応を確認しています。':'事故データと道路の情報を確認しています。'}<br/>確認が終わり次第、表示します。</p></div>}
-          {!loading&&!error&&response?.status==='unavailable'&&<p className="py-8">この地域または集計の版は未収録です。条件を選び直してください。</p>}
-          {!loading&&!error&&response?.status==='ready'&&!response.items.length&&<p className="py-8">この条件で集計できた事故は0件です。未確定の事故は下の「数え方とデータについて」で確認できます。</p>}
-          <ol className="mt-5 divide-y divide-border bg-card">{response?.items.map(item=><li id={`location-${item.id}`} key={item.id} className={`p-4 ${selected?.id===item.id?'bg-forest-soft':''}`}>
-            <div className="flex items-center gap-4"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-forest-soft font-bold text-forest-strong">{item.rank}</span><div className="flex-1"><Link className="text-lg font-semibold underline-offset-4 hover:underline" href={`/accidents/locations/${item.id}?${new URLSearchParams({...Object.fromEntries(params),version:response.metadata!.version})}`}>{item.name}</Link><p className="text-2xl font-bold text-forest-strong">{item.count.toLocaleString()}<span className="ml-1 text-base">件</span></p></div><button className="flex min-h-11 items-center gap-1 text-forest-strong" onClick={()=>{select(item);change({view:'map'});setSelected(item)}} aria-label={`${item.name}を地図で見る`}><Map size={20}/><span className="hidden sm:inline">地図で見る</span><ChevronRight size={16}/></button></div>
-          </li>)}</ol>
-          {response?.nextOffset!==null&&response?.status==='ready'&&<button disabled={more} className="mt-4 min-h-11 w-full rounded-full bg-forest-soft font-bold text-forest-strong" onClick={loadMore}>{more?'読み込み中…':'もっと見る'}</button>}
-        </section>
-        <section aria-label="ランキング地点の地図" className={`${view==='list'?'hidden lg:block':''} min-h-96 lg:sticky lg:top-6 lg:self-start`}><AccidentMap items={response?.items??[]} selected={selected} onSelect={select}/></section>
+        )}
+        <FilterBar filters={filters} onChange={changeFilters} />
       </div>
-      <details className="mt-6 border-t border-border py-4"><summary className="flex min-h-11 cursor-pointer items-center gap-2"><FileText size={20}/>数え方とデータについて</summary><div className="mt-3 space-y-3 leading-7">
-        <p>同じ交差点・道路に割り当てられた事故を1件ずつ数えています。場所を決められない事故は順位に含めません。地図を動かしても順位は変わりません。</p>
-        {response?.metadata?.reconciliation&&<p>原本全体の照合：{response.metadata.reconciliation.uniqueRecords.toLocaleString()}件＝場所を確認できた {response.metadata.reconciliation.assigned.toLocaleString()}件＋場所が未確定 {response.metadata.reconciliation.uncertain.toLocaleString()}件＋対象外 {response.metadata.reconciliation.excluded.toLocaleString()}件。対象外には、確認した期間の外 {response.metadata.reconciliation.outsidePeriod.toLocaleString()}件、発生日不明 {response.metadata.reconciliation.missingDate.toLocaleString()}件を含みます。</p>}
-        {typeof response?.metadata?.reconciliation?.administrativeCodeMismatch==='number'&&<p>記録の地域と地図上の地域が違うため、場所を確認中の事故は{response.metadata.reconciliation.administrativeCodeMismatch.toLocaleString()}件です。</p>}
-        {response?.metadata ? <><p>集計方法：{response.metadata.method}<br/>更新日：{response.metadata.updatedAt}<br/>集計の版：{response.metadata.version}</p>{response.status==='ready'&&<p>確認できた事故 {response.quality.assigned.toLocaleString()}件／{response.coverage?"この地域に関係する可能性がある未確定記録":"場所が未確定"} {response.quality.uncertain.toLocaleString()}件／{response.coverage?"この地域に関係する可能性がある対象外記録":"集計対象外"} {response.quality.excluded.toLocaleString()}件</p>}<SourceNotices sources={response.metadata.sources} version={response.metadata.version}/></> : <p>事故件数と出典は、集計の確認が終わり次第掲載します。</p>}
-      </div></details>
+
+      <section aria-label="地図" className="sticky top-0 z-20 -mx-4 h-[37svh] max-h-[24rem] min-h-[14.5rem] shadow-tanken-card lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:h-[calc(100dvh-2rem)] lg:max-h-[60rem] lg:self-start lg:overflow-hidden lg:rounded-2xl lg:border lg:border-border">
+        <PlaceMap ranked={ranked} chosen={chosen} around={origin} viewKey={viewKey} onChoose={open} />
+      </section>
+
+      <section aria-labelledby="place-list-title" className="space-y-3 pt-4 lg:col-start-1 lg:row-start-2 lg:pt-0">
+        <div>
+          <h2 id="place-list-title" className="text-xl font-bold leading-snug">{headline(title || 'この町', filters)}</h2>
+          <p className="mt-0.5 text-sm text-ink-soft" aria-live="polite">
+            {conditions(filters)}
+            {data.status === 'ready' && ranked.length > 0 && `・${data.file?.topOnly ? '上位' : ''}${countText(ranked.length).replace('件', 'か所')}`}
+          </p>
+          {summary && <Summary summary={summary} />}
+        </div>
+        {data.status === 'loading' && (
+          <div role="status">
+            <span className="sr-only">読み込み中…</span>
+            {[0, 1, 2, 3].map((row) => <div key={row} aria-hidden="true" className="mb-2 h-[5.25rem] animate-pulse rounded-2xl bg-paper-deep motion-reduce:animate-none" />)}
+          </div>
+        )}
+        {data.status === 'error' && (
+          <div role="alert"><Notice><p>読み込めませんでした。通信のようすを確かめて、もう一度お試しください。</p><button type="button" className={pill} onClick={data.retry}>もう一度読み込む</button></Notice></div>
+        )}
+        {data.status === 'ready' && (
+          <>
+            {data.file?.includesSingles && ranked.length > 0 && <p className="rounded-xl bg-forest-soft px-3 py-2 text-sm leading-6">事故が少ない町なので、1件だけの場所も出しています。</p>}
+            {ranked.length > 0 && <PlaceList ranked={ranked} shown={shown} chosen={chosen} onMore={() => setShown((count) => count + MORE)} filters={filters} homeCode={homeCode} around={origin} onToggle={toggle} />}
+            {ranked.length === 0 && (
+              <Notice>
+                {data.places.length > 0
+                  ? <><p>この条件に合う事故は、一覧の場所の中にはありませんでした。</p><button type="button" className={pill} onClick={() => goTo({ ...state, filters: DEFAULT_FILTERS }, 'replace')}>条件をもどす</button></>
+                  : <p>{title}には、同じ場所(半径{radiusMeters}m以内)で{minimum}件以上の事故が起きたところはありません。</p>}
+              </Notice>
+            )}
+            {origin && nearestTown && <button type="button" className={`${pill} w-full`} onClick={() => chooseArea({ prefecture: nearestTown.code.slice(0, 2), municipality: nearestTown.code })}>{nearestTown.name}ぜんたいを見る</button>}
+            {data.file?.topOnly && <p className="text-sm leading-6 text-ink-soft">{title}は、件数の多い{regionTop}か所までを出しています。市区町村を選ぶと、{minimum}件以上の場所をすべて見られます。</p>}
+          </>
+        )}
+      </section>
     </div>
-  </main>
+  )
 }

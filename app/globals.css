@@ -843,13 +843,52 @@
   height: 44px;
 }
 
+/* ボタンを広げたので、中の「i」が並んで描かれないようにする(1つだけ、まん中に出す) */
 .pg-accident-map .mapboxgl-ctrl-attrib-button {
   background-position: center;
+  background-repeat: no-repeat;
 }
 
 .pg-accident-map .mapboxgl-ctrl-attrib.mapboxgl-compact {
+  width: 44px;
   min-height: 44px;
-  padding-right: 44px;
+  margin: 0 0 6px 8px;
+  border-radius: 22px;
+  padding: 0;
+}
+
+.pg-accident-map .mapboxgl-ctrl-attrib.mapboxgl-compact-show {
+  width: auto;
+  padding: 6px 14px 6px 48px;
+}
+
+/* 現在地・学校のしるし(事故の場所の丸と見分けられるように、みどりのふきだしにする) */
+.pg-accident-origin {
+  position: relative;
+  max-width: 11rem;
+  margin-bottom: 7px;
+  overflow: visible;
+  border: 2px solid #fffdf7;
+  border-radius: 9999px;
+  background: #0c7a55;
+  padding: 3px 11px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+  box-shadow: 0 6px 16px -8px rgba(67, 57, 43, 0.6);
+  pointer-events: none;
+}
+
+.pg-accident-origin::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  border: 7px solid transparent;
+  border-top-color: #0c7a55;
+  transform: translateX(-50%);
 }
 
 /* メイン地図では下部のボタン列を避けてMapboxのロゴ・操作を表示する。 */

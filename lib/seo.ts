@@ -62,7 +62,6 @@ export const SEO_KEYWORDS = [
 /** 公開ページの描画に必要な公開読み取り専用APIは許可し、それ以外の /api/ は robots.txt でブロックする */
 export const ROBOTS_ALLOW = [
   "/",
-  "/api/accidents/",
   "/api/local-safety-alerts",
   "/api/safety-quest/",
 ] as const

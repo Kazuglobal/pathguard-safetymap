@@ -25,7 +25,6 @@ describe("robots.txt", () => {
 
   it("公開ページの描画に必要な公開APIを明示的に許可する", () => {
     expect(allow).toContain("/")
-    expect(allow).toContain("/api/accidents/")
     expect(allow).toContain("/api/local-safety-alerts")
     expect(allow).toContain("/api/safety-quest/")
   })

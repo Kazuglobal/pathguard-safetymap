@@ -1,75 +1,162 @@
-// @vitest-environment node
-import { describe, expect, it, vi } from 'vitest'
-import Database from 'better-sqlite3'
-import { readFileSync } from 'node:fs'
-import { parseAccidentQuery, type SnapshotMetadata } from '@/lib/accidents/query'
-vi.mock('@opennextjs/cloudflare',()=>({getCloudflareContext:()=>({env:{}})}))
-import { rankings, location, type RankingDatabase } from '@/lib/accidents/server'
-function fixture(exceptions: SnapshotMetadata['regionalCoverageExceptions'] = [], municipality = '12217', partial = false): RankingDatabase {
-  const db=new Database(':memory:');db.exec(readFileSync('lib/db/traffic-migrations/0002_accident_rankings.sql','utf8'))
-  if(partial)db.exec(readFileSync('lib/db/traffic-migrations/0003_accident_regional_uncertainty.sql','utf8'))
-  const metadata={version:'test-only',updatedAt:'2026-10-10',years:[2023,2024],method:'test fixture',sources:[],regionalCoverageExceptions:exceptions,...(partial?{regionalUncertaintyMethod:'distinct-original-municipality-v1'}:{})}
-  db.prepare('INSERT INTO accident_snapshots VALUES(?,?,?,?)').run('test-only',1,metadata.updatedAt,JSON.stringify(metadata))
-  db.exec("INSERT INTO accident_areas VALUES('test-only','12','','千葉県'),('test-only','12217','12','柏市'),('test-only','22','','静岡県'),('test-only','22138','22','中央区')")
-  for(const [id,count,mask] of [['a',12,1],['b',12,3],['c',9,2]] as const){
-    db.prepare('INSERT INTO accident_locations VALUES(?,?,?,?,?,?,?,?,?)').run('test-only',id,`試験地点${id}`,'intersection',municipality.slice(0,2),municipality,35.8,139.9,'{}')
-    db.prepare('INSERT INTO accident_location_counts VALUES(?,?,?,?,?,?,?,?)').run('test-only',id,2024,7,mask,0,'車両どうし',count)
-  }
-  db.exec("INSERT INTO accident_quality_counts VALUES('test-only','12','12217',2024,7,1,0,12,2,1),('test-only','12','12217',2024,7,3,0,12,0,0),('test-only','12','12217',2024,7,2,0,9,0,0)")
-  db.exec("INSERT INTO accident_quality_counts VALUES('test-only','22','22131',2023,7,0,0,0,5,0)")
-  if(partial)db.exec("INSERT INTO accident_regional_uncertainty_counts VALUES('test-only','12','12217',2024,7,1,0,4,1),('test-only','12','',2024,7,1,0,3,2),('test-only','12','12217',2023,7,1,0,6,0)")
-  return {prepare(sql){const statement=db.prepare(sql);let values:(string|number)[]=[];return {bind(...v){values=v;return this},async first<T>(){return (statement.get(...values)??null) as T|null},async all<T>(){return {results:statement.all(...values) as T[]}}}}}
-}
-const query=(value='')=>parseAccidentQuery(new URLSearchParams(value))
-describe('public aggregate rankings',()=>{
-  it('shows verified counts with possible inbound and prefecture-wide uncertainty',async()=>{
-    const db=fixture([{prefecture:'12',municipality:'12217',year:2024,reason:'historical_region_check'}],'12217',true)
-    const result=await rankings(db,query('prefecture=12&municipality=12217&from=2024&to=2024&participant=bicycle'))
-    expect(result.status).toBe('ready');expect(result.items.map(x=>x.id)).toEqual(['a','b'])
-    expect(result.coverage).toEqual({status:'partial',possibleUncertain:7,possibleExcluded:3})
-    expect(result.quality).toEqual({assigned:24,uncertain:7,excluded:3})
-    expect((await rankings(db,query('from=2024&to=2024&participant=bicycle'))).quality).toEqual({assigned:24,uncertain:2,excluded:1})
-    const detail=await location(db,'a',query('from=2024&to=2024&participant=bicycle'))
-    expect(detail?.status).toBe('ready');expect(detail?.coverage).toEqual(result.coverage)
+import { describe, expect, it } from 'vitest'
+
+import { areaName, isWholeCity, parseAreaIndex, placeFilePath, searchAreas, townsAround } from '@/lib/accidents/areas'
+import { explorerPath, placeSharePath, readExplorerState } from '@/lib/accidents/explorer-url'
+import { countedCircle, NUMBERED_PLACES, placePoints, startingBounds } from '@/lib/accidents/place-map-data'
+import { borderLabel, junctionLabel, placeStats, placeSubtitle, placeTitle, roughMeters, routeLabel, walkingTips } from '@/lib/accidents/place-text'
+import { accidentOf, decodeRecords, DEFAULT_FILTERS, matchingRecords, metersBetween, parsePlaceFile, rankPlaces, type AccidentPlace } from '@/lib/accidents/places'
+import { accidentPlaceFile, encodeAccident } from '../../fixtures/accident-places'
+
+const parse = (overrides: Parameters<typeof accidentPlaceFile>[0] = {}) => parsePlaceFile(accidentPlaceFile(overrides))
+const query = (search: string) => readExplorerState(new URLSearchParams(search))
+
+describe('事故の記録の読み取り', () => {
+  it('build.py と同じ並びで、1件ごとの条件を読む', () => {
+    // 2025年17時台・歩行者・死亡・人対車両・暗い・雨・信号あり・交差点・0〜24歳・平日
+    const bits = (6 << 18) | (17 << 13) | (1 << 12) | (1 << 10) | (1 << 7) | (1 << 5) | (1 << 4) | (1 << 3) | (1 << 2)
+    expect(accidentOf(bits)).toEqual({ year: 2025, hour: 17, pedestrian: true, bicycle: false, fatal: true, type: 'person', dark: true, weather: 'rain', signal: true, dayOff: false })
+    expect(Array.from(decodeRecords(encodeAccident({ year: 2025, hour: 17, pedestrian: true, fatal: true, dark: true, rain: true, signal: true }))).map(accidentOf)[0]).toMatchObject({ year: 2025, hour: 17, pedestrian: true, fatal: true, dark: true, weather: 'rain', signal: true })
   })
-  it('keeps unknown-place warnings for road-only filters and does not claim a zero',async()=>{
-    const db=fixture([],'12217',true)
-    const result=await rankings(db,query('prefecture=12&municipality=12217&from=2024&to=2024&kind=road'))
-    expect(result.status).toBe('preparing');expect(result.coverage?.possibleUncertain).toBe(7)
-    expect((await rankings(db,query('prefecture=12&municipality=12217&from=2023&to=2023'))).status).toBe('preparing')
-    expect((await location(db,'a',query('from=2023&to=2023')))?.status).toBe('preparing')
-    expect((await rankings(db,query('prefecture=12&municipality=12217&severity=fatal'))).status).toBe('ready')
+
+  it('長さや文字がおかしい記録・形の違うファイルは、0件にせずエラーにする', () => {
+    expect(() => decodeRecords('AAA')).toThrow()
+    expect(() => decodeRecords('AA*A')).toThrow()
+    expect(() => parsePlaceFile(null)).toThrow()
+    expect(() => parsePlaceFile({ ...accidentPlaceFile(), places: [[1, 2, 3]] })).toThrow()
+    expect(() => parsePlaceFile({ ...accidentPlaceFile(), total: '5' })).toThrow()
   })
-  const historicalExceptions = [{prefecture:'22',year:2023,reason:'historical_region_check' as const}]
-  it('does not turn unresolved old-code records into a current-city zero',async()=>{
-    const db=fixture(historicalExceptions)
-    const r=await rankings(db,query('prefecture=22&municipality=22138&from=2023&to=2023'))
-    expect(r.status).toBe('preparing');expect(r.preparingReason).toBe('regional_correspondence');expect(r.items).toEqual([])
-    expect((await rankings(db,query('prefecture=22&municipality=22138'))).status).toBe('preparing')
-    expect((await rankings(db,query('prefecture=22&municipality=22138&from=2024&to=2024'))).status).toBe('ready')
-    expect((await rankings(db,query('prefecture=12&municipality=12217&from=2023&to=2023'))).status).toBe('ready')
-    const pref=await rankings(db,query('prefecture=22&from=2023&to=2023'))
-    expect(pref.status).toBe('ready');expect(pref.quality.uncertain).toBe(5)
+})
+
+describe('条件ごとの順位', () => {
+  const file = parse()
+
+  it('件数の多い順に並べ、1から続きの番号をつける', () => {
+    const ranked = rankPlaces(file.places, DEFAULT_FILTERS)
+    expect(ranked.map(({ place, count, number }) => [place.junction ?? place.town, count, number])).toEqual([['大工町', 4, 1], ['酒門町', 3, 2], ['見川町', 2, 3]])
   })
-  it('gates direct detail links using the location region and requested years',async()=>{
-    const db=fixture(historicalExceptions,'22138')
-    expect((await location(db,'a',query('from=2023&to=2023')))?.status).toBe('preparing')
-    expect((await location(db,'a',query('from=2024&to=2024')))?.status).toBe('ready')
+
+  it('だれ・いつ・期間・死亡・場所の種類で数え直し、0件の場所は出さない', () => {
+    const counts = (filters: Partial<typeof DEFAULT_FILTERS>) => rankPlaces(file.places, { ...DEFAULT_FILTERS, ...filters }).map(({ place, count }) => [place.junction ?? place.town, count])
+    expect(counts({ participant: 'pedestrian' })).toEqual([['酒門町', 2], ['大工町', 1]])
+    expect(counts({ participant: 'bicycle' })).toEqual([['大工町', 2]])
+    expect(counts({ time: 'morning' })).toEqual([['大工町', 1], ['酒門町', 1]])
+    expect(counts({ time: 'night' })).toEqual([['大工町', 1]])
+    expect(counts({ period: 'recent' })).toEqual([['酒門町', 2], ['大工町', 1]])
+    expect(counts({ fatalOnly: true })).toEqual([['大工町', 1]])
+    expect(counts({ scope: 'road' })).toEqual([['見川町', 2]])
+    expect(counts({ participant: 'pedestrian', time: 'afternoon', fatalOnly: true })).toEqual([])
   })
-  it('limits known-code correspondence exceptions to affected cities',async()=>{
-    const db=fixture([{prefecture:'12',municipality:'12217',year:2023,reason:'historical_region_check'}])
-    expect((await rankings(db,query('prefecture=12&municipality=12217&from=2023&to=2023'))).status).toBe('preparing')
-    expect((await rankings(db,query('prefecture=22&municipality=22138&from=2023&to=2023'))).status).toBe('ready')
-    expect((await rankings(db,query('prefecture=12&municipality=12217&from=2024&to=2024'))).status).toBe('ready')
+
+  it('同じ件数なら、条件をつけない件数の多い方を先にする', () => {
+    expect(rankPlaces(file.places, { ...DEFAULT_FILTERS, time: 'morning' }).map(({ place }) => place.junction)).toEqual(['大工町', '酒門町'])
   })
-  it('uses competition ranks and deterministic tie ordering',async()=>{const r=await rankings(fixture(),query());expect(r.items.map(i=>[i.id,i.rank])).toEqual([['a',1],['b',1],['c',3]])})
-  it('pins later pages and ranks before pagination',async()=>{const db=fixture();const first=await rankings(db,query('limit=1'));expect(first.nextOffset).toBe(1);const second=await rankings(db,query('limit=1&offset=1&version=test-only'));expect(second.items[0].rank).toBe(1);expect(second.items[0].id).toBe('b')})
-  it('counts one accident even if both categories apply',async()=>{const r=await rankings(fixture(),query('participant=bicycle'));expect(r.items.map(i=>i.id)).toEqual(['a','b']);expect(r.quality).toEqual({assigned:24,uncertain:2,excluded:1})})
-  it('returns a genuine zero instead of preparing for an empty filter',async()=>{const r=await rankings(fixture(),query('severity=fatal'));expect(r.status).toBe('ready');expect(r.items).toEqual([])})
-  it('does not expose a missing historical version',async()=>{expect((await rankings(fixture(),query('version=missing'))).status).toBe('unavailable')})
-  it('distinguishes unrecorded areas from a recorded zero',async()=>{expect((await rankings(fixture(),query('prefecture=99'))).status).toBe('unavailable');expect((await rankings(fixture(),query('prefecture=12&municipality=13201'))).status).toBe('unavailable')})
-  it('rejects uncovered years',async()=>{await expect(rankings(fixture(),query('from=2025'))).rejects.toThrow()})
-  it('filters detail with the same criteria',async()=>{const r=await location(fixture(),'a',query('participant=pedestrian'));expect(r?.counts).toEqual([])})
-  it('rejects SQL text, oversized pages, reversed dates and unpinned pagination',()=>{for(const value of ['prefecture=12%27','limit=1000','from=2024&to=2020','offset=10','municipality=12217'])expect(()=>query(value)).toThrow()})
-  it('only treats the missing new table as preparing',async()=>{const db={prepare(){throw new Error('no such table: accident_snapshots')}} as unknown as RankingDatabase;expect((await rankings(db,query())).status).toBe('preparing');const failed={prepare(){throw new Error('connection failed')}} as unknown as RankingDatabase;await expect(rankings(failed,query())).rejects.toThrow('connection failed')})
+})
+
+describe('場所の名前', () => {
+  const place = (overrides: Partial<AccidentPlace>): AccidentPlace => ({ ...parse().places[2], ...overrides })
+
+  it('交差点名・目じるし・町名の順で呼び、同じ言葉を重ねない', () => {
+    expect(placeTitle(place({ junction: '大工町' }))).toBe('大工町交差点')
+    expect(junctionLabel('浜田十字路')).toBe('浜田十字路')
+    expect(junctionLabel('東', 'crossing')).toBe('東踏切')
+    expect(placeTitle(place({ hint: { junction: '瀬田', direction: 7, meters: 36 } }))).toBe('瀬田交差点の北西 約40m')
+    expect(placeTitle(place({ hint: { junction: '駿河台下', direction: 7, meters: 89 }, town: '神田神保町1丁目', kind: 'intersection' }))).toBe('神田神保町1丁目の交差点')
+    expect(placeTitle(place({ hint: null, town: '', kind: 'road' }))).toBe('水戸市の道路')
+  })
+
+  it('「見川町の交差点」が、近くの「見川町交差点」とまぎれないように目じるしで呼ぶ', () => {
+    expect(placeTitle(place({ town: '見川町', kind: 'intersection', hint: { junction: '見川町', direction: 5, meters: 187 } }))).toBe('見川町交差点の南西 約200m')
+  })
+
+  it('町名・国道・目じるし・となりの市区町村を添える', () => {
+    const named = place({ junction: '大原', town: '大原2丁目', route: 200, area: { code: '13112', name: '世田谷区' }, borders: [{ code: '13115', name: '杉並区' }] })
+    expect(placeSubtitle(named, '13112')).toBe('大原2丁目・国道20号')
+    expect(borderLabel(named, '13112')).toBe('杉並区との境')
+    expect(placeSubtitle(named, '13115')).toBe('世田谷区大原2丁目・国道20号')
+    expect(borderLabel(named, '13115')).toBe('世田谷区との境')
+    expect(borderLabel(named)).toBe('杉並区との境')
+    expect(routeLabel(501)).toBe('国道50号バイパス')
+    expect([roughMeters(4), roughMeters(36), roughMeters(187), roughMeters(1040)]).toEqual(['約10m', '約40m', '約200m', '約1.0km'])
+  })
+})
+
+describe('場所のくわしい件数', () => {
+  it('時刻・年・登下校の時間などを数える', () => {
+    const [place] = parse().places
+    const stats = placeStats(matchingRecords(place, DEFAULT_FILTERS), [2019, 2020, 2021, 2022, 2023, 2024, 2025])
+    expect(stats).toMatchObject({ total: 4, pedestrian: 1, bicycle: 2, fatal: 1, school: 2 })
+    expect(stats.byHour[7]).toBe(1)
+    expect(stats.byYear.reduce((sum, { count }) => sum + count, 0)).toBe(4)
+  })
+
+  it('件数が少ない場所では「多い」と言わず、いつでも役に立つ動作だけを出す', () => {
+    const place = parse().places[1]
+    const tips = walkingTips(place, placeStats(matchingRecords(place, DEFAULT_FILTERS), [2025]))
+    expect(tips).toHaveLength(2)
+    expect(tips.join('')).not.toContain('件あります')
+  })
+})
+
+describe('URL', () => {
+  it('紹介ページや前のリンクの書き方を読む', () => {
+    expect(query('prefecture=13&municipality=13209&participant=pedestrian&view=map')).toEqual({ area: { prefecture: '13', municipality: '13209' }, filters: { ...DEFAULT_FILTERS, participant: 'pedestrian' }, placeId: '' })
+    expect(query('prefecture=08&municipality=08201&from=2023&to=2025&severity=fatal&kind=road&version=x&offset=20').filters).toEqual({ participant: 'all', time: 'all', period: 'recent', fatalOnly: true, scope: 'road' })
+  })
+
+  it('おかしな値は無視して、画面を開く', () => {
+    expect(query('prefecture=99&municipality=13101&participant=dog&time=xx&place=<script>')).toEqual({ area: { prefecture: '', municipality: '' }, filters: DEFAULT_FILTERS, placeId: '' })
+    expect(query('prefecture=08&municipality=13101').area.municipality).toBe('')
+  })
+
+  it('選んだ状態を書き、読み直すと同じになる', () => {
+    const state = query('prefecture=22&municipality=22130&participant=bicycle&time=afternoon&period=recent&severity=fatal&kind=intersection&place=3638076-14045809')
+    expect(readExplorerState(new URL(explorerPath(state), 'https://example.test').searchParams)).toEqual(state)
+    expect(explorerPath(query(''))).toBe('/accidents')
+    expect(placeSharePath(parse().places[0])).toBe('/accidents?prefecture=08&municipality=08201&place=3638076-14045809')
+  })
+})
+
+describe('市区町村の一覧', () => {
+  const index = parseAreaIndex({
+    prefectures: [['08', '茨城県', 'いばらきけん', 9], ['13', '東京都', 'とうきょうと', 9], ['22', '静岡県', 'しずおかけん', 9], ['34', '広島県', 'ひろしまけん', 9]],
+    cities: [['22130', '浜松市', 'はままつし', 100]],
+    towns: [['08201', '水戸市', 'みとし', 50, [36300, 140380, 36420, 140560]], ['13206', '府中市', 'ふちゅうし', 30, 0], ['22138', '浜松市中央区', 'はままつしちゅうおうく', 80, 0], ['34208', '府中市', 'ふちゅうし', 3, 0]],
+  })
+
+  it('漢字・ひらがな・カタカナ・都道府県名つきでさがせる。同じ名前は件数の多い方を先にする', () => {
+    const names = (text: string) => searchAreas(index, text).map(({ name, prefectureName }) => `${prefectureName}${name}`)
+    expect(names('水戸')).toEqual(['茨城県水戸市'])
+    expect(names('みと')).toEqual(['茨城県水戸市'])
+    expect(names('ミト')).toEqual(['茨城県水戸市'])
+    expect(names('ふちゅう')).toEqual(['東京都府中市', '広島県府中市'])
+    expect(names('広島県府中')).toEqual(['広島県府中市'])
+    expect(names('はままつ')).toEqual(['静岡県浜松市', '静岡県浜松市中央区'])
+    expect(names('　')).toEqual([])
+  })
+
+  it('範囲ごとのファイルと名前を選ぶ', () => {
+    expect(isWholeCity('22130')).toBe(true)
+    expect([placeFilePath({ prefecture: '', municipality: '' }), placeFilePath({ prefecture: '08', municipality: '' }), placeFilePath({ prefecture: '08', municipality: '08201' }), placeFilePath({ prefecture: '22', municipality: '22130' })])
+      .toEqual(['/data/accidents/regions/jp.json', '/data/accidents/regions/08.json', '/data/accidents/towns/08201.json', '/data/accidents/regions/22130.json'])
+    expect(areaName(index, { prefecture: '22', municipality: '22130' })).toBe('浜松市')
+    expect(areaName(null, { prefecture: '', municipality: '' })).toBe('全国')
+  })
+
+  it('地点のまわりにかかる町だけを選ぶ', () => {
+    expect(townsAround(index, { latitude: 36.38, longitude: 140.45 }, 1000)).toEqual(['08201'])
+    expect(townsAround(index, { latitude: 36.425, longitude: 140.45 }, 1000)).toEqual(['08201'])
+    expect(townsAround(index, { latitude: 36.45, longitude: 140.45 }, 1000)).toEqual([])
+  })
+})
+
+describe('地図', () => {
+  it('番号つきの場所が入る範囲と、半径30mの円を作る', () => {
+    const ranked = rankPlaces(parse().places, DEFAULT_FILTERS)
+    expect(startingBounds([])).toBeNull()
+    expect(startingBounds(ranked)).toEqual([[140.41837, 36.34082], [140.48151, 36.38076]])
+    expect(NUMBERED_PLACES).toBeGreaterThanOrEqual(10)
+    expect(placePoints(ranked).features[0].properties).toMatchObject({ id: '3638076-14045809', number: 1, count: 4 })
+    const [ring] = countedCircle(ranked[0].place).geometry.coordinates
+    for (const [longitude, latitude] of ring) expect(metersBetween(ranked[0].place, { latitude, longitude })).toBeCloseTo(30, 0)
+  })
 })
