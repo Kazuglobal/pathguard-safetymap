@@ -76,6 +76,20 @@ export interface HunterParentNote {
   readonly hazardId: string
   /** 英字を含む・長すぎる・空のときは null。 */
   readonly evidence: string | null
+  /** 写真だけでは分からず、実際の道で確かめるとよいこと。無ければ null。 */
+  readonly onSite?: string | null
+}
+
+/** 歩く所のようす。separated=車道と分かれた歩道 / narrow=せまい歩道 / none=歩道なし。 */
+export type HunterSidewalk = "separated" | "narrow" | "none" | "unknown"
+
+/** AI が写真から先に読みとった道のようす(おうちの人むけ・見直しの材料)。保存しない。 */
+export interface HunterScene {
+  readonly sidewalk: HunterSidewalk
+  /** 信号機が写っているか。はっきりしなければ null。 */
+  readonly signal: boolean | null
+  /** 大人向けの説明(検証済み)。無ければ null。 */
+  readonly detail: string | null
 }
 
 /** 安全の工夫(ガードレール・歩道・ミラー等)の地点。逆モード(安全さがし)用。 */
@@ -203,6 +217,10 @@ export interface HunterAnalyzeResult {
   readonly fallbackReason: HunterFallbackReason | null
   /** おうちの人むけの根拠(hazards と同じ順)。無ければ空・省略。 */
   readonly parentNotes?: readonly HunterParentNote[]
+  /** 道のようす(おうちの人むけ)。読みとれなければ省略。 */
+  readonly scene?: HunterScene
+  /** 2 回目の見直しまで通ったか。false は 1 回目の結果だけ(見直しが時間切れなど)。 */
+  readonly reviewed?: boolean
   /** 解析に使ったモデル(Claude で解析したときだけ入る。無ければ Gemini)。保存する検出の記録用。 */
   readonly model?: string
 }

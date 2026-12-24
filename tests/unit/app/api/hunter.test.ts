@@ -229,6 +229,7 @@ describe("/api/hunter/analyze", () => {
     vi.mocked(analyzeHunterImage).mockResolvedValue({
       ...exploreResult([withZone]),
       parentNotes: [{ hazardId: withZone.id, evidence: "角の へいが 車を かくす" }],
+      scene: { sidewalk: "none", signal: false, detail: "歩道のない道。" },
     } as any)
     const { POST } = await import("@/app/api/hunter/analyze/route")
     const res = await POST(makeJsonRequest("http://localhost/api/hunter/analyze", validBody))
@@ -236,6 +237,7 @@ describe("/api/hunter/analyze", () => {
 
     expect(body.rules).toBe(2)
     expect(body.parentNotes).toEqual([{ hazardId: withZone.id, evidence: "角の へいが 車を かくす" }])
+    expect(body.scene).toEqual({ sidewalk: "none", signal: false, detail: "歩道のない道。" })
     const key = vi.mocked(putAnswerKey).mock.calls[0][1]
     expect(key.rules).toBe(2)
     expect(key.hazards[0]).toEqual({

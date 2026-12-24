@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { splitFurigana } from "@/lib/hunter/furigana"
 import {
-  KID_COPY_BY_KIND,
+  KID_ACTION_BY_KIND,
   KID_DANGER_KINDS,
   KID_LABEL_BY_KIND,
   KID_REASON_BY_KIND,
@@ -69,12 +69,9 @@ describe("kid-facing vocabulary furigana coverage", () => {
     }
   })
 
-  it("covers every kanji in KID_COPY_BY_KIND (why / action)", () => {
-    for (const kind of KID_DANGER_KINDS) {
-      const copy = KID_COPY_BY_KIND[kind]
-      expect(uncoveredKanji(copy.whyDangerous)).toEqual([])
-      expect(uncoveredKanji(copy.safeAction)).toEqual([])
-    }
+  // 「なぜ止まるのか」の文とクイズは kid-phrases.test.ts で確かめる
+  it("covers every kanji in KID_ACTION_BY_KIND", () => {
+    for (const kind of KID_DANGER_KINDS) expect(uncoveredKanji(KID_ACTION_BY_KIND[kind])).toEqual([])
   })
 
   it("covers every kanji in KID_REASON_BY_KIND (どうして あぶない？ の答え)", () => {
@@ -89,12 +86,17 @@ describe("kid-facing vocabulary furigana coverage", () => {
     expect(Object.fromEntries(KID_DANGER_KINDS.map((k) => [k, KID_REASON_BY_KIND[k] && read(KID_REASON_BY_KIND[k]!)]))).toEqual({
       blind_corner: "かどの むこうが みえない から",
       popout_spot: "かげから ひとが とびだす から",
+      driveway: "くるまが でたり はいったり する から",
       crossing_no_signal: "しんごうが なくて くるまが くる から",
       turning_car: "くるまが まがって くる から",
+      no_sidewalk: "ほどうが なくて くるまの よこを あるく から",
       narrow_sidewalk: "ほどうが せまくて くるまが ちかい から",
       parked_car_shadow: "とまった くるまで まわりが みえない から",
-      falling_object: "うえから ものが おちて くる から",
+      open_ditch: "みぞに おちたり ころんだり する から",
       flood_dip: "みずが たまって すべる から",
+      construction: "いつもの みちが とおれない から",
+      railway_crossing: "でんしゃが きゅうに くる から",
+      falling_object: "ものが たおれて おちて くる から",
       other: null,
     })
   })

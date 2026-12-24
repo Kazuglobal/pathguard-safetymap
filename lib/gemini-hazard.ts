@@ -16,6 +16,7 @@ import { calculateSafetyScore, calculateFinalScoreWithBonus } from "./hazard-gam
 import { compareUserMarkersWithAI } from "./hazard-game-matching"
 import { requestPipelineWithClaude, toPixelPositionsExample, type ClaudeAttemptUsage } from "./hazard-pipeline-claude"
 import type { ImageSize } from "./vision/image-size"
+import { MAIN_IMAGE_LABEL, type LabeledImage } from "./vision/labeled-image"
 
 export type { PromptType }
 
@@ -73,6 +74,33 @@ export interface GeminiVisionGenerationConfig {
    * generationConfig には送らない(クライアント側のみの設定)。
    */
   readonly timeoutMs?: number
+  /** 写真といっしょに見せる画像(拡大した一部など)。写真のあとに、見出しつきでこの順に送る。 */
+  readonly extraImages?: readonly LabeledImage[]
+  /**
+   * 考える深さ。Gemini 3 以降だけに送る(それより前のモデルは受け付けず 400 になる)。
+   * 未指定ならモデルの既定。
+   */
+  readonly thinkingLevel?: "low" | "medium" | "high"
+}
+
+/** thinkingLevel を受け付けるモデルか(Gemini 3 以降)。 */
+export function supportsThinkingLevel(model: string): boolean {
+  const version = model.match(/^gemini-(\d+)/)
+  return version !== null && Number(version[1]) >= 3
+}
+
+/** data URL(または JPEG の base64)を Gemini の画像の形にする。 */
+function toInlineImage(imageBase64OrDataUrl: string): { mimeType: string; data: string } {
+  if (!imageBase64OrDataUrl.startsWith("data:")) return { mimeType: "image/jpeg", data: imageBase64OrDataUrl }
+  // 正規表現の貪欲キャプチャ (.+) は数MBの data URL でスタックを使い切り
+  // RangeError を投げるため、indexOf ベースで O(n) かつ非再帰にパースする。
+  const commaIndex = imageBase64OrDataUrl.indexOf(",")
+  const header = commaIndex >= 0 ? imageBase64OrDataUrl.slice(0, commaIndex) : ""
+  const semicolonIndex = header.indexOf(";")
+  if (commaIndex < 0 || semicolonIndex < 0 || !header.includes(";base64")) {
+    throw new Error("画像のdata URLが不正です")
+  }
+  return { mimeType: header.slice("data:".length, semicolonIndex), data: imageBase64OrDataUrl.slice(commaIndex + 1) }
 }
 
 /** AbortSignal.timeout が使える環境(Node 17.3+/Workers/主要ブラウザ)でだけ signal を付ける。 */
@@ -100,23 +128,11 @@ export async function callGeminiVision(
   const client = geminiClient()
   const model = getSanitizedGeminiVisionModel(defaultModel)
 
-  let mimeType = "image/jpeg"
-  let dataBase64 = imageBase64OrDataUrl
-  if (imageBase64OrDataUrl.startsWith("data:")) {
-    // 正規表現の貪欲キャプチャ (.+) は数MBの data URL でスタックを使い切り
-    // RangeError を投げるため、indexOf ベースで O(n) かつ非再帰にパースする。
-    const commaIndex = imageBase64OrDataUrl.indexOf(",")
-    const header = commaIndex >= 0 ? imageBase64OrDataUrl.slice(0, commaIndex) : ""
-    const semicolonIndex = header.indexOf(";")
-    if (commaIndex < 0 || semicolonIndex < 0 || !header.includes(";base64")) {
-      throw new Error("画像のdata URLが不正です")
-    }
-    mimeType = header.slice("data:".length, semicolonIndex)
-    dataBase64 = imageBase64OrDataUrl.slice(commaIndex + 1)
-  }
-
+  const extraImages = generationConfig?.extraImages ?? []
   const parts: any[] = [
-    { inlineData: { mimeType, data: dataBase64 } },
+    ...(extraImages.length > 0 ? [{ text: MAIN_IMAGE_LABEL }] : []),
+    { inlineData: toInlineImage(imageBase64OrDataUrl) },
+    ...extraImages.flatMap((image) => [{ text: image.label }, { inlineData: toInlineImage(image.dataUrl) }]),
     { text: prompt },
   ]
 
@@ -127,6 +143,8 @@ export async function callGeminiVision(
         ...(generationConfig.temperature !== undefined && { temperature: generationConfig.temperature }),
         ...(generationConfig.responseMimeType && { responseMimeType: generationConfig.responseMimeType }),
         ...(generationConfig.responseSchema && { responseSchema: generationConfig.responseSchema }),
+        ...(generationConfig.thinkingLevel &&
+          supportsThinkingLevel(model) && { thinkingConfig: { thinkingLevel: generationConfig.thinkingLevel } }),
       },
     }),
   }

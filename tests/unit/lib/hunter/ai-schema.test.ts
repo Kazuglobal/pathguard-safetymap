@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { salvageRegionScale, validateHunterResponse } from "@/lib/hunter/ai-schema"
+import { salvageRegionScale, validateHunterResponse, validateReviewResponse } from "@/lib/hunter/ai-schema"
 
 function rawPoint(overrides: Record<string, unknown> = {}) {
   return {
@@ -109,7 +109,8 @@ describe("validateHunterResponse", () => {
     expect(r.imageUsable).toBe(true)
     expect(r.dangerPoints).toHaveLength(1)
     expect(r.dangerPoints[0].kind).toBe("blind_corner")
-    expect(r.dangerPoints[0].quiz.choices).toHaveLength(4)
+    // AI が勝手に書いた子ども向けの文・クイズは、入口で捨てる
+    for (const key of ["whyDangerous", "safeAction", "quiz", "kidType"]) expect(r.dangerPoints[0]).not.toHaveProperty(key)
   })
 
   it("drops only points whose region cannot be recovered (quiz breakage is salvaged)", () => {
@@ -117,7 +118,7 @@ describe("validateHunterResponse", () => {
       dangerPoints: [
         rawPoint(),
         rawPoint({ region: undefined }), // broken beyond repair: no tap target -> dropped
-        rawPoint({ quiz: undefined }), // salvaged: kept, sanitize supplies the kind fallback quiz
+        rawPoint({ quiz: undefined }), // extra fields are ignored either way
         rawPoint({ kind: "popout_spot" }),
       ],
     })
@@ -129,15 +130,6 @@ describe("validateHunterResponse", () => {
     const r = validateHunterResponse({ dangerPoints: [rawPoint({ kind: "ufo_landing" })] })
     expect(r.dangerPoints).toHaveLength(1)
     expect(r.dangerPoints[0].kind).toBe("other")
-  })
-
-  it("keeps a point whose quiz has fewer than 2 choices (quiz nulled, point salvaged)", () => {
-    const r = validateHunterResponse({
-      dangerPoints: [rawPoint({ quiz: { question: "?", choices: ["one"], explanation: "x" } })],
-    })
-    expect(r.dangerPoints).toHaveLength(1)
-    // 壊れたクイズは undefined 化され、点は保持される(sanitize が kind 既定クイズで補完)。
-    expect(r.dangerPoints[0].quiz).toBeUndefined()
   })
 
   it("coerces an uppercase / padded severity instead of dropping the point", () => {
@@ -192,5 +184,48 @@ describe("validateHunterResponse", () => {
   it("carries noHazardFollow when present", () => {
     const r = validateHunterResponse({ dangerPoints: [], noHazardFollow: "あんしんだね" })
     expect(r.noHazardFollow).toBe("あんしんだね")
+  })
+})
+
+describe("道のようす(scene)", () => {
+  const read = (scene: unknown) => validateHunterResponse({ dangerPoints: [], scene }).scene
+  it("読めるものだけ残し、分からないものは「はっきりしない」にする", () => {
+    expect(read({ sidewalk: "none", signal: "true", detail: "歩道が無い" })).toEqual({ sidewalk: "none", signal: true, detail: "歩道が無い" })
+    expect(read({ sidewalk: "広い", signal: "?", detail: 3 })).toEqual({ sidewalk: "unknown", signal: null, detail: undefined })
+    expect(read(undefined)).toBeNull()
+    expect(read("x")).toBeNull()
+  })
+  it("scene が壊れていても、危険の候補は巻き添えにしない", () => {
+    expect(validateHunterResponse({ scene: [1], dangerPoints: [rawPoint()] }).dangerPoints).toHaveLength(1)
+  })
+})
+
+describe("validateReviewResponse (見直し)", () => {
+  it("番号と keep が読めるものだけ残し、同じ番号は最初の 1 件を使う", () => {
+    const points = validateReviewResponse({
+      points: [{ id: "1", keep: "true", kind: "driveway" }, { id: 1, keep: false }, { id: 2 }, { keep: true }, { id: 3, keep: false, check: "見まちがい" }],
+    })!
+    expect(points.map((p) => [p.id, p.keep])).toEqual([[1, true], [3, false]])
+    expect(points[0].kind).toBe("driveway")
+  })
+  it("知らない種類・壊れた位置は undefined(1 回目の値を使う)。知らない種類を other にはしない", () => {
+    const [p] = validateReviewResponse({ points: [{ id: 1, keep: true, kind: "ufo", focus: "?", severity: "HIGH" }] })!
+    expect(p.kind).toBeUndefined()
+    expect(p.focus).toBeUndefined()
+    expect(p.severity).toBe("high")
+  })
+  it("focus は Gemini なら [y, x] の 0〜1000、Claude なら見せた画像ごとのピクセルで読む", () => {
+    expect(validateReviewResponse({ points: [{ id: 1, keep: true, focus: [250, 500] }] })![0].focus).toEqual({ x: 0.5, y: 0.25 })
+    const claude = validateReviewResponse(
+      { points: [{ id: 1, keep: true, focus: [400, 150] }, { id: 2, keep: true, focus: [400, 150] }] },
+      { pixelSize: { width: 1600, height: 1200 }, cropSizes: [{ width: 800, height: 600 }, null] },
+    )!
+    expect(claude[0].focus).toEqual({ x: 0.5, y: 0.25 })
+    expect(claude[1].focus).toEqual({ x: 0.25, y: 0.125 })
+  })
+  it("points が無ければ null(見直しの失敗)。空の配列は「全部落とした」ではなく 0 件として返す", () => {
+    expect(validateReviewResponse({})).toBeNull()
+    expect(validateReviewResponse(null)).toBeNull()
+    expect(validateReviewResponse({ points: [] })).toEqual([])
   })
 })

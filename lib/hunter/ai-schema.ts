@@ -4,9 +4,9 @@
 // - トップレベルは1フィールドの型崩れで全滅させない(付随フィールドは
 //   各々 .catch で握りつぶし、dangerPoints を巻き添えにしない)。
 // - 未知 kind は "other" に矯正。
-// - danger point の必須は region のみ。severity/confidence/文言/quiz の
+// - danger point の必須は region のみ。severity/confidence/名前などの
 //   型崩れは .catch で undefined 化し、点そのものは保持する(sanitize が
-//   kind 既定の severity・子ども文・クイズで補完する)。写真に置けない
+//   kind 既定の severity と、確かめた子ども文・クイズで補完する)。写真に置けない
 //   (region 不正)点だけをドロップする。
 // types.ts はこの生AI型に依存しない(ドメイン型と分離)。
 // =============================================
@@ -20,6 +20,7 @@ import {
 } from "@/lib/hunter/kid-copy"
 import type { RiskSeverity } from "@/lib/hazard-game-types"
 import { normalizeNativeCoords } from "@/lib/hunter/box2d"
+import type { HunterSidewalk } from "@/lib/hunter/types"
 import type { ImageSize } from "@/lib/vision/image-size"
 import { pixelBoxToRegion, pixelPointToNormalized } from "@/lib/vision/pixel-coords"
 
@@ -32,46 +33,56 @@ export interface RawAiRegion {
   h: number
 }
 
-export interface RawAiQuiz {
-  /** index 0 = 正解 */
-  question: string
-  choices: string[]
-  explanation: string
-}
-
 export interface RawDangerPoint {
   /** 生成時に最初に書かせる根拠(分析・eval採取用。表示系は読まない)。 */
   evidence?: string
   kind: HunterDangerKind
-  kidType?: string
   region: RawAiRegion
   /** いちばん見るべき 1 点(正規化座標)。無い・壊れていれば undefined。 */
   focus?: { x: number; y: number }
   severity?: RiskSeverity
   confidence?: number
-  whyDangerous?: string
-  safeAction?: string
+  /** 原因の物の短い名前(子どもの文に組みこむ。使えるかは kid-phrases.ts が確かめる)。 */
+  thing?: string
   accidentLink?: string | null
-  /** 欠落・破損時は undefined。sanitize が kind 既定クイズへ補完する。 */
-  quiz?: RawAiQuiz
 }
 
 export interface RawSafePoint {
   kind?: HunterDangerKind
   kidType?: string
   region?: RawAiRegion
-  whyGood?: string
   /** 工夫の種類(未知・欠落は sanitize が kidType から推定)。 */
   safeKind?: string
   /** その工夫の上で いちばん分かりやすい 1 点(正規化座標)。 */
   focus?: { x: number; y: number }
 }
 
+/** 1 回目に先に書かせた「道のようす」。文は sanitize で検証してから使う。 */
+export interface RawScene {
+  sidewalk: HunterSidewalk
+  signal: boolean | null
+  detail?: string
+}
+
 export interface ValidatedHunterResponse {
   imageUsable: boolean
+  scene: RawScene | null
   dangerPoints: RawDangerPoint[]
   safePoints: RawSafePoint[]
   noHazardFollow: string | null
+}
+
+/**
+ * 2 回目「見直す」の 1 件。keep=false のときは残りが無い。位置・種類が壊れていれば undefined。
+ * focus は、見せた画像(拡大があれば拡大した画像、無ければ写真全体)の中での 0..1 の位置。
+ */
+export interface RawReviewPoint extends Omit<RawDangerPoint, "kind" | "region"> {
+  /** 候補の番号(1 から)。 */
+  id: number
+  keep: boolean
+  kind?: HunterDangerKind
+  /** おうちの人むけ: 実際の道で確かめるとよいこと。 */
+  onSite?: string
 }
 
 // ---- zod スキーマ ----
@@ -80,13 +91,6 @@ const zNum = z.coerce.number().finite()
 const zKind = z.preprocess((v) => normalizeKind(v), z.enum(KID_DANGER_KINDS))
 
 const regionSchema = z.object({ x: zNum, y: zNum, w: zNum, h: zNum })
-
-const quizSchema = z.object({
-  question: z.string().min(1),
-  // index 0 = 正解。最低2(正解+誤答1)。多めに来ても許容(後段で4に整える)。
-  choices: z.array(z.string().min(1)).min(2),
-  explanation: z.string().min(1),
-})
 
 // 大文字/前後空白の severity("High"・" medium ")も拾う。未知値・非文字列は
 // undefined へ倒し、点を落とさない(sanitize が kind 既定 severity で補完)。
@@ -165,31 +169,48 @@ const dangerPointSchema = z.preprocess(preprocessCoords, z.object({
   // 分析用。HunterHazard へは入れず、検証してから おうちの人むけの parentNotes にだけ出す。
   evidence: z.string().optional().catch(undefined),
   kind: zKind,
-  kidType: z.string().optional().catch(undefined),
   region: regionSchema,
   focus: pointSchema.optional().catch(undefined),
   severity: severitySchema,
   confidence: zNum.optional().catch(undefined),
-  whyDangerous: z.string().optional().catch(undefined),
-  safeAction: z.string().optional().catch(undefined),
+  thing: z.string().optional().catch(undefined),
   accidentLink: z.string().nullable().optional().catch(undefined),
-  // 壊れた/欠落クイズでも点は落とさない。素材の検証・差し替えは sanitize が担う。
-  quiz: quizSchema.optional().catch(undefined),
 }))
 
 const safePointSchema = z.preprocess(preprocessCoords, z.object({
   kind: zKind.optional().catch(undefined),
   kidType: z.string().optional().catch(undefined),
   region: regionSchema.optional().catch(undefined),
-  whyGood: z.string().optional().catch(undefined),
   safeKind: z.string().optional().catch(undefined),
   focus: pointSchema.optional().catch(undefined),
+}))
+
+// 道のようすは材料と大人向けの説明にだけ使う。どの項目が壊れていても、はっきりしない扱いにする。
+const sceneSchema = z.object({
+  sidewalk: z.enum(["separated", "narrow", "none", "unknown"]).catch("unknown"),
+  signal: imageUsableSchema,
+  detail: z.string().optional().catch(undefined),
+})
+
+/** 2 回目の 1 件。番号と残すかどうかだけが必須で、ほかは壊れていても 1 回目の値で補える。 */
+const reviewPointSchema = z.preprocess(preprocessCoords, z.object({
+  id: z.coerce.number().int().min(1),
+  keep: imageUsableSchema,
+  kind: z.enum(KID_DANGER_KINDS).optional().catch(undefined),
+  focus: pointSchema.optional().catch(undefined),
+  severity: severitySchema,
+  confidence: zNum.optional().catch(undefined),
+  evidence: z.string().optional().catch(undefined),
+  onSite: z.string().optional().catch(undefined),
+  thing: z.string().optional().catch(undefined),
+  accidentLink: z.string().nullable().optional().catch(undefined),
 }))
 
 // 付随フィールド1つの型崩れで dangerPoints を巻き添えにしないよう、
 // 各フィールドを独立に .catch する(version など未使用キーは自然に無視)。
 const topSchema = z.object({
   imageUsable: imageUsableSchema,
+  scene: sceneSchema.optional().catch(undefined),
   dangerPoints: z.array(z.unknown()).optional().catch([]),
   safePoints: z.array(z.unknown()).optional().catch([]),
   noHazardFollow: z.string().nullable().optional().catch(null),
@@ -225,12 +246,12 @@ function withPixelCoords(raw: unknown, size: ImageSize | undefined): unknown {
  * - 付随フィールドの型崩れ(stringy imageUsable / 数値 version 等)で
  *   dangerPoints 全体を巻き添えにしない。
  * - dangerPoints/safePoints は要素単位 safeParse。region を復元できない
- *   要素だけをドロップし、severity/quiz 等の破損は保持したまま後段へ渡す。
+ *   要素だけをドロップし、severity 等の破損は保持したまま後段へ渡す。
  */
 export function validateHunterResponse(raw: unknown, options: ValidateHunterOptions = {}): ValidatedHunterResponse {
   const top = topSchema.safeParse(withPixelCoords(raw, options.pixelSize))
   if (!top.success) {
-    return { imageUsable: true, dangerPoints: [], safePoints: [], noHazardFollow: null }
+    return { imageUsable: true, scene: null, dangerPoints: [], safePoints: [], noHazardFollow: null }
   }
 
   const data = top.data
@@ -248,8 +269,40 @@ export function validateHunterResponse(raw: unknown, options: ValidateHunterOpti
 
   return {
     imageUsable: data.imageUsable ?? true,
+    scene: data.scene ? { sidewalk: data.scene.sidewalk, signal: data.scene.signal ?? null, detail: data.scene.detail } : null,
     dangerPoints,
     safePoints,
     noHazardFollow: data.noHazardFollow ?? null,
   }
+}
+
+/** 見直しの応答を読むときの、候補ごとの画像の大きさ(ピクセル座標で受ける Claude のときだけ使う)。 */
+export interface ValidateReviewOptions extends ValidateHunterOptions {
+  /** cropSizes[i] = 候補 i+1 の拡大した画像の大きさ。拡大が無ければ null。 */
+  readonly cropSizes?: readonly (ImageSize | null)[]
+}
+
+/** ピクセル座標の focus を、その候補に見せた画像の大きさで 0..1 に直す。 */
+function reviewFocusFromPixels(candidate: unknown, options: ValidateReviewOptions): unknown {
+  if (!options.pixelSize || typeof candidate !== "object" || candidate === null) return candidate
+  const { focus, ...rest } = candidate as Record<string, unknown>
+  const size = options.cropSizes?.[Number(rest.id) - 1] ?? options.pixelSize
+  const point = focus === undefined ? null : pixelPointToNormalized(focus, size)
+  return { ...rest, ...(point ? { focus: point } : {}) }
+}
+
+/**
+ * 2 回目「見直す」の応答を検証する。番号か keep が読めない要素だけを落とし、同じ番号は最初の 1 件を使う。
+ * points の配列そのものが無いときは null(=見直しに失敗した扱い)。
+ */
+export function validateReviewResponse(raw: unknown, options: ValidateReviewOptions = {}): RawReviewPoint[] | null {
+  const points = (raw as { points?: unknown } | null)?.points
+  if (!Array.isArray(points)) return null
+  const byId = new Map<number, RawReviewPoint>()
+  for (const candidate of points) {
+    const parsed = reviewPointSchema.safeParse(reviewFocusFromPixels(candidate, options))
+    if (!parsed.success || typeof parsed.data.keep !== "boolean") continue
+    if (!byId.has(parsed.data.id)) byId.set(parsed.data.id, parsed.data as RawReviewPoint)
+  }
+  return [...byId.values()]
 }

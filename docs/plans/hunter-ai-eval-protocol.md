@@ -6,7 +6,7 @@
 
 `tests/unit/lib/hunter/golden.test.ts` + `tests/unit/lib/hunter/golden/*.json`。
 
-- 実写真→Gemini はライブ&非決定的なので CI には載せない。代わりに **代表的な「生AI出力」フィクスチャ**で後処理パイプライン(`validateHunterResponse → sanitizeDangerPoints → buildQuizItemsFromAi`)の出力を固定測定する。
+- 実写真→Gemini はライブ&非決定的なので CI には載せない。代わりに **代表的な「生AI出力」フィクスチャ**で後処理パイプライン(`validateHunterResponse → sanitizeDangerPoints → buildPhotoQuiz`)の出力を固定測定する。
 - カバーする不変条件: 件数 cap、全画面/極小 bbox の除外、IoU 重複統合、severity×confidence ランキング、英語/空文言の KID_COPY 置換、kid ラベル正規化、安定ID、place 昇格の受け入れ基準(confidence≥0.7 かつ面積[0.02,0.35])。
 - **プロンプトや sanitize を変えたら、まずこのテストが赤くなる**。意図した変更ならフィクスチャ/期待値を更新する。
 - 実行: `npx vitest run tests/unit/lib/hunter/golden.test.ts`。
@@ -24,12 +24,12 @@
 
 ### 手順
 1. 代表的な通学路写真を **N=10 枚以上**用意(住宅街の細道・見通しの悪い角・信号のない横断・路上駐車のある道・歩道のない道・明るい/暗い・縦/横 を混ぜる)。顔・ナンバーが写っていない(ぼかし済みの)写真を使う。
-2. 座標の形式(旧 region / box_2d)を比べるときは評価スクリプトを回す(写真 1 枚 × 形式ごとに Gemini 1 回):
-   `npx tsx --env-file=.env.local scripts/hunter-eval/run.ts --dir "<写真のフォルダ>"`
-   出力の `.tmp/hunter-eval/<日時>/report.html` で、表示枠(青)・当たり枠(緑)・focus(赤)を写真に重ねて目で見る。
-   採用の目安: 読めない応答・危険なしの数が旧形式より増えない、focus が枠の中に 90% 以上、focus が危険の原因の上にある(x と y の入れ違いが無い)。
-   保存済みの応答の数え直しは `--offline .tmp/hunter-eval/<日時>`(API 代 0)。
-   Gemini と Claude(アプリが先に使う Haiku 5.5)を比べるときは `--variants box2d,claude`。claude は `.env.local` に `ANTHROPIC_API_KEY` が要る。Claude はピクセル座標で答えるので、Claude が見た縮小後の大きさを `raw/<写真>.claude.size.json` に残し、数え直しでもアプリと同じ基準で正規化する。比べる目安は上と同じ(読めない・危険なし・focus が枠の中・x と y の入れ違い)に加えて、危険の原因の上に枠があるか(的外れ)を写真ごとに見る。
+2. 正解つきの写真で測る(写真 1 枚につき AI を 3 回呼ぶ: さがす 2 回 + 見直す 1 回)。
+   公開画像 16 枚: `npx tsx --env-file=.env.local scripts/hunter-eval/bench.ts --label after`
+   手元の写真: `--photos <写真のフォルダ> --truth <正解.json>` を足す(正解の書き方は `scripts/hunter-eval/truth.public.json` と同じ)。
+   的中・見つけた割合・押して当たる割合・危険なし写真での誤報と、写真に重ねた一覧 `.tmp/hunter-bench/<label>/report.html` が出る。前の計測と並べるときは `--compare <前の label>`、採点し直すだけなら `--offline`(API 代 0)。
+   プロンプトを変えたら、変える前と後を同じ写真で 2 回ずつ測ってから決める(1 回だけの差は揺れのことがある)。
+   Claude で測るには `ANTHROPIC_API_KEY` が要る。手元の写真と正解はコミットしない。
 3. 各写真で `/safety-quest/hunter` を実プレイ(マスク→ピン→解析)。
 4. 下記チェック項目で 1 枚ずつ評価(○/△/×)。
 

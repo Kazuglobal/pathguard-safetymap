@@ -1,7 +1,7 @@
 // =============================================
 // きけんハンター ゴールデン回帰: 後処理パイプラインの品質固定
 // 実写真→Gemini は非決定的なので、代表的な「生AI出力フィクスチャ」で
-// validateHunterResponse → sanitizeDangerPoints → buildQuizItemsFromAi の
+// validateHunterResponse → sanitizeDangerPoints → buildPhotoQuiz の
 // 出力を固定測定し、プロンプト/sanitize 改修時の回帰を止める。
 // ライブ品質の人手レビューは docs/plans/hunter-ai-eval-protocol.md。
 // =============================================
@@ -10,8 +10,9 @@ import { describe, expect, it } from "vitest"
 
 import { validateHunterResponse } from "@/lib/hunter/ai-schema"
 import { MAX_HAZARDS, sanitizeDangerPoints } from "@/lib/hunter/sanitize"
-import { buildQuizItemsFromAi } from "@/lib/hunter/quiz"
-import { KID_COPY_BY_KIND, KID_LABEL_BY_KIND, KID_QUIZ_FALLBACK_BY_KIND } from "@/lib/hunter/kid-copy"
+import { buildPhotoQuiz } from "@/lib/hunter/quiz"
+import { QUIZ_BANK } from "@/lib/hunter/quiz-bank"
+import { KID_ACTION_BY_KIND, KID_LABEL_BY_KIND } from "@/lib/hunter/kid-copy"
 
 import ideal from "./golden/ideal.json"
 import duplicates from "./golden/duplicates.json"
@@ -33,9 +34,9 @@ import { effectiveCoverage, MAX_HIT_COVERAGE } from "@/lib/hunter/hit-zone"
 /** route 相当の後処理(imageUsable ガートは route の責務なので別途確認)。 */
 function runPipeline(raw: unknown, sessionId = "g") {
   const validated = validateHunterResponse(raw)
-  const { hazards, materials } = sanitizeDangerPoints(validated.dangerPoints, { sessionId })
-  const quiz = buildQuizItemsFromAi(hazards, materials)
-  return { validated, hazards, materials, quiz }
+  const { hazards, quizzes } = sanitizeDangerPoints(validated.dangerPoints, { sessionId })
+  const quiz = buildPhotoQuiz(hazards, quizzes)
+  return { validated, hazards, quizzes, quiz }
 }
 
 const ASCII = /[A-Za-z]/
@@ -82,11 +83,11 @@ describe("golden: duplicates", () => {
 })
 
 describe("golden: english-mixed", () => {
-  it("replaces english copy with verified kid copy", () => {
+  it("never shows the AI's english copy to a child", () => {
     const { hazards } = runPipeline(englishMixed)
     expect(hazards).toHaveLength(1)
-    expect(hazards[0].kidExplanation).toBe(KID_COPY_BY_KIND.popout_spot.whyDangerous)
-    expect(hazards[0].safeAction).toBe(KID_COPY_BY_KIND.popout_spot.safeAction)
+    expect(hazards[0].kidExplanation).not.toMatch(ASCII)
+    expect(hazards[0].safeAction).toBe(KID_ACTION_BY_KIND.popout_spot)
     expect(hazards[0].type).toBe(KID_LABEL_BY_KIND.popout_spot)
   })
 })
@@ -159,12 +160,12 @@ describe("salvage: uppercase / padded severity is coerced, not dropped", () => {
 })
 
 describe("salvage: a point survives a missing / one-choice quiz", () => {
-  it("keeps both points and substitutes the verified kind-default quiz", () => {
-    const { hazards, materials } = runPipeline(missingQuiz)
+  it("keeps both points and gives each a verified quiz of its kind", () => {
+    const { hazards, quizzes } = runPipeline(missingQuiz)
     expect(hazards.map((h) => h.kind)).toEqual(["crossing_no_signal", "blind_corner"])
-    // どちらも生クイズが使えない → kind 既定のフォールバック素材で補完される。
-    expect(materials[0]).toEqual(KID_QUIZ_FALLBACK_BY_KIND.crossing_no_signal)
-    expect(materials[1]).toEqual(KID_QUIZ_FALLBACK_BY_KIND.blind_corner)
+    // 問題は AI の応答に頼らず、種類ごとの確かめた問題集から出る。
+    expect(QUIZ_BANK.crossing_no_signal).toContain(quizzes[0])
+    expect(QUIZ_BANK.blind_corner).toContain(quizzes[1])
   })
 })
 

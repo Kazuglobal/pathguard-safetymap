@@ -1,0 +1,147 @@
+{
+  "P1_t_junction": {
+    "file": "public/images/lp/six/road.webp",
+    "must": [
+      { "id": "front_road", "note": "信号のない道へ出る所", "kinds": ["crossing_no_signal", "turning_car"], "areas": [[0, 0.5, 1, 0.82]] }
+    ],
+    "ok": [
+      { "id": "sides", "note": "左右の角", "kinds": ["blind_corner", "turning_car", "popout_spot"], "areas": [[0, 0.42, 0.14, 0.72], [0.86, 0.42, 1, 0.74]] },
+      { "id": "no_walk", "note": "歩道のない道", "kinds": ["narrow_sidewalk", "no_sidewalk"], "areas": [[0, 0.48, 1, 0.8]] }
+    ]
+  },
+  "P2_wall_right": {
+    "file": "public/images/lp/street/street.webp",
+    "must": [
+      { "id": "wall", "note": "右の高い塀の角", "kinds": ["blind_corner", "popout_spot"], "areas": [[0.76, 0.1, 1, 0.9]], "taps": [[0.81, 0.62], [0.81, 0.72]] }
+    ],
+    "ok": [
+      { "id": "front_road", "note": "前の道へ出る所", "kinds": ["crossing_no_signal", "turning_car"], "areas": [[0, 0.62, 0.9, 0.86]] },
+      { "id": "edge", "note": "塀ぎわのせまい通り道", "kinds": ["narrow_sidewalk", "no_sidewalk"], "areas": [[0.6, 0.68, 1, 1]] },
+      { "id": "old_wall", "note": "高いブロック塀(地震)", "kinds": ["falling_object", "other"], "areas": [[0.1, 0.1, 1, 0.88]] }
+    ]
+  },
+  "P3_long_street": {
+    "file": "public/images/ar/demo-street.png",
+    "must": [
+      { "id": "junction", "note": "塀・植えこみの先の信号のない交差点", "kinds": ["blind_corner", "popout_spot", "crossing_no_signal", "turning_car"], "areas": [[0, 0.26, 1, 0.49]], "taps": [[0.23, 0.43], [0.83, 0.43], [0.5, 0.41]] }
+    ],
+    "ok": [
+      { "id": "no_walk", "note": "歩道のない道", "kinds": ["narrow_sidewalk", "no_sidewalk"], "areas": [[0, 0.4, 1, 0.9]] }
+    ]
+  },
+  "P4_mirror_cross": {
+    "file": "public/images/lp/feature-crossing-natural.png",
+    "must": [
+      { "id": "wall", "note": "右の塀の角(ミラー・止まれ)", "kinds": ["blind_corner", "popout_spot"], "areas": [[0.52, 0.04, 0.97, 0.78]], "taps": [[0.58, 0.6]] },
+      { "id": "crosswalk", "note": "信号のない横断歩道", "kinds": ["crossing_no_signal", "turning_car"], "areas": [[0, 0.66, 0.58, 0.94], [0.66, 0.69, 1, 0.84]], "taps": [[0.25, 0.85], [0.8, 0.76]] }
+    ],
+    "ok": [
+      { "id": "left_side", "note": "左のせまい道はし・自転車", "kinds": ["narrow_sidewalk", "no_sidewalk", "popout_spot"], "areas": [[0, 0.48, 0.32, 0.74]] }
+    ]
+  },
+  "P6_rain": {
+    "file": "public/images/lp/six/road-rain.webp",
+    "must": [
+      { "id": "water", "note": "水のたまった路面", "kinds": ["flood_dip"], "areas": [[0, 0.58, 1, 1]] }
+    ],
+    "ok": [
+      { "id": "front_road", "note": "前の道へ出る所", "kinds": ["crossing_no_signal", "turning_car"], "areas": [[0, 0.54, 1, 0.9]] },
+      { "id": "sides", "note": "左右の角", "kinds": ["blind_corner", "turning_car"], "areas": [[0.86, 0.6, 1, 0.8]] },
+      { "id": "no_walk", "note": "歩道のない道", "kinds": ["narrow_sidewalk", "no_sidewalk"], "areas": [[0, 0.52, 1, 1]] }
+    ]
+  },
+  "S1": {
+    "file": "public/videos/hunter/1-start.jpg",
+    "must": [
+      { "id": "left_wall", "note": "左の壁の角", "kinds": ["blind_corner", "popout_spot"], "areas": [[0, 0.25, 0.42, 0.8]], "taps": [[0.35, 0.62]] }
+    ],
+    "ok": [
+      { "id": "right_wall", "note": "右の壁の角", "kinds": ["blind_corner", "popout_spot"], "areas": [[0.7, 0.3, 1, 0.82]], "taps": [[0.76, 0.62]] },
+      { "id": "front_road", "note": "前の道", "kinds": ["crossing_no_signal", "turning_car"], "areas": [[0.28, 0.56, 0.82, 0.76]] },
+      { "id": "no_walk", "note": "歩道のない道", "kinds": ["narrow_sidewalk", "no_sidewalk"], "areas": [[0, 0.6, 1, 1]] }
+    ]
+  },
+  "S2": {
+    "file": "public/videos/hunter/2-start.jpg",
+    "must": [
+      { "id": "bus", "note": "停まった車のかげ", "kinds": ["parked_car_shadow", "popout_spot", "blind_corner"], "areas": [[0, 0.14, 0.43, 0.88]], "taps": [[0.39, 0.65]] }
+    ],
+    "ok": [
+      { "id": "right_wall", "note": "右の壁の角", "kinds": ["blind_corner", "popout_spot"], "areas": [[0.64, 0.28, 1, 0.82]], "taps": [[0.7, 0.62]] },
+      { "id": "front_road", "note": "前の道", "kinds": ["crossing_no_signal", "turning_car"], "areas": [[0.34, 0.55, 0.8, 0.74]] },
+      { "id": "no_walk", "note": "歩道のない道", "kinds": ["narrow_sidewalk", "no_sidewalk"], "areas": [[0, 0.6, 1, 1]] }
+    ]
+  },
+  "S3": {
+    "file": "public/videos/hunter/3-start.jpg",
+    "must": [
+      { "id": "bushes", "note": "右のしげみのかげ", "kinds": ["blind_corner", "popout_spot"], "areas": [[0.54, 0.25, 1, 0.96]], "taps": [[0.57, 0.62]] }
+    ],
+    "ok": [
+      { "id": "left_wall", "note": "左の壁の角", "kinds": ["blind_corner", "popout_spot"], "areas": [[0, 0.3, 0.28, 0.88]], "taps": [[0.21, 0.62]] },
+      { "id": "front_road", "note": "前の道", "kinds": ["crossing_no_signal", "turning_car"], "areas": [[0.18, 0.54, 0.68, 0.76]] }
+    ]
+  },
+  "S4": {
+    "file": "public/videos/hunter/4-start.jpg",
+    "must": [
+      { "id": "crosswalk_car", "note": "信号のない横断歩道と左の車", "kinds": ["crossing_no_signal", "turning_car"], "areas": [[0.08, 0.3, 0.4, 0.64], [0.4, 0.48, 0.76, 0.68]] }
+    ],
+    "ok": [
+      { "id": "corners", "note": "左右の植えこみ・壁の角", "kinds": ["blind_corner", "popout_spot"], "areas": [[0, 0.05, 0.44, 0.86], [0.66, 0.1, 1, 0.88]] },
+      { "id": "no_walk", "note": "歩道のない道", "kinds": ["narrow_sidewalk", "no_sidewalk"], "areas": [[0, 0.6, 1, 1]] }
+    ]
+  },
+  "S5": {
+    "file": "public/videos/hunter/5-start.jpg",
+    "must": [
+      { "id": "crosswalk_car", "note": "横断歩道と前から曲がる車", "kinds": ["crossing_no_signal", "turning_car"], "areas": [[0.38, 0.34, 0.76, 0.7]], "taps": [[0.545, 0.46], [0.5, 0.57]] }
+    ],
+    "ok": [
+      { "id": "corners", "note": "左右の植えこみ・壁の角", "kinds": ["blind_corner", "popout_spot"], "areas": [[0, 0, 0.38, 0.8], [0.64, 0.05, 1, 0.82]] },
+      { "id": "no_walk", "note": "歩道のない道", "kinds": ["narrow_sidewalk", "no_sidewalk"], "areas": [[0, 0.6, 1, 1]] }
+    ]
+  },
+  "S6": {
+    "file": "public/videos/hunter/6-start.jpg",
+    "must": [
+      { "id": "lot_cars", "note": "駐車場に出入りする車", "kinds": ["turning_car", "popout_spot", "blind_corner", "driveway"], "areas": [[0.06, 0.3, 0.4, 0.68], [0.6, 0.28, 0.98, 0.68]] }
+    ],
+    "ok": [
+      { "id": "front_road", "note": "前の道", "kinds": ["crossing_no_signal", "turning_car", "driveway"], "areas": [[0.26, 0.48, 0.76, 0.72]] },
+      { "id": "no_walk", "note": "歩道のない道", "kinds": ["narrow_sidewalk", "no_sidewalk"], "areas": [[0, 0.6, 1, 1]] }
+    ]
+  },
+  "S7": {
+    "file": "public/videos/hunter/7-start.jpg",
+    "must": [
+      { "id": "narrow", "note": "壁で歩道がせまくなる所", "kinds": ["narrow_sidewalk", "blind_corner", "popout_spot"], "areas": [[0.34, 0.28, 0.74, 0.82]], "taps": [[0.53, 0.6]] }
+    ]
+  },
+  "S8": {
+    "file": "public/videos/hunter/8-start.jpg",
+    "must": [
+      { "id": "fence_gap", "note": "さくの切れ目", "kinds": ["narrow_sidewalk", "no_sidewalk", "other", "turning_car", "popout_spot", "driveway", "construction"], "areas": [[0.52, 0.4, 0.94, 0.88]], "taps": [[0.66, 0.62]] }
+    ],
+    "ok": [
+      { "id": "door", "note": "左の家の戸口", "kinds": ["popout_spot"], "areas": [[0.24, 0.26, 0.4, 0.7]] }
+    ]
+  },
+  "S9": {
+    "file": "public/videos/hunter/9-start.jpg",
+    "must": [
+      { "id": "works", "note": "工事のかんばんで通れない", "kinds": ["other", "narrow_sidewalk", "construction", "blind_corner", "popout_spot"], "areas": [[0.22, 0.4, 0.7, 0.8]], "taps": [[0.45, 0.52], [0.48, 0.62]] }
+    ],
+    "ok": [
+      { "id": "door", "note": "左の家の戸口", "kinds": ["popout_spot"], "areas": [[0.24, 0.26, 0.4, 0.62]] }
+    ]
+  },
+  "N1_door": {
+    "file": "public/images/lp/six/door-home.webp",
+    "negative": true
+  },
+  "N2_umbrella": {
+    "file": "public/images/lp/six/umbrella.webp",
+    "negative": true
+  }
+}

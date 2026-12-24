@@ -42,6 +42,7 @@ import type {
   HunterQuizAnswer,
   HunterQuizItem,
   HunterSafePoint,
+  HunterScene,
 } from "@/lib/hunter/types"
 
 import { AnswerRevealScreen } from "./answer-reveal/answer-reveal-screen"
@@ -152,6 +153,7 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
   const [noHazardFollow, setNoHazardFollow] = useState<string | null>(null)
   // おうちの人むけの根拠(こたえあわせで使う)。保存しないので、きろくの再プレイでは空。
   const [parentNotes, setParentNotes] = useState<readonly HunterParentNote[]>([])
+  const [scene, setScene] = useState<HunterScene | null>(null)
   const [revealFrom, setRevealFrom] = useState<RevealFrom>("play")
   const [result, setResult] = useState<HunterSessionSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -211,6 +213,7 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
     setAnalysisMode("explore")
     setNoHazardFollow(null)
     setParentNotes([])
+    setScene(null)
     setError(null)
     setSavedPhotoId(null)
     setSessionFailure(null)
@@ -274,6 +277,7 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
         setAnalysisMode(body.mode === "guide" ? "guide" : "explore")
         setNoHazardFollow(body.noHazardFollow ?? null)
         setParentNotes(Array.isArray(body.parentNotes) ? body.parentNotes : [])
+        setScene(body.scene ?? null)
         const photoId = typeof body.photoId === "string" && !body.savedError ? body.photoId : null
         setSavedPhotoId(photoId)
         if (save) {
@@ -581,6 +585,7 @@ export function HunterGame({ userId = null }: { userId?: string | null } = {}) {
         imageUrl={maskedUrl}
         items={buildRevealItems(hazards, discoveries, parentNotes)}
         accident={accident}
+        scene={scene}
         doneLabel={revealFrom === "result" ? "けっかに もどる" : "けっかを みる"}
         onDone={toResult}
       />
@@ -1182,7 +1187,7 @@ const ANALYZE_TIPS: readonly string[] = [
   "くるまの かげからは きゅうに 人が 見えないんだって",
   "カーブミラーは「見えない ところ」を うつして くれるよ",
   "よるは はんしゃざいが あると ピカッと ひかって あんしん",
-  "こうじの ちかくは、みちの はんたいがわを あるこう",
+  "こうじの ちかくは、とまって あんないを 見てから あるこう",
 ]
 
 function AnalyzingScreen({

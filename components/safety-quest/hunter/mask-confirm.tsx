@@ -21,13 +21,13 @@ import { applyBlurRegion } from "@/lib/media/canvas-mask"
 import { detectFaces, releaseMediaPipeFaceDetector } from "@/lib/media/face-detection"
 import {
   buildBlurRegions,
-  calculateMaskedOutputSize,
   dragToRegion,
   MIN_DRAG_SIZE,
   type DragState,
 } from "@/lib/media/masking"
 import type { HunterRegion } from "@/lib/hunter/types"
-import { encodeMaskedCanvas } from "@/lib/hunter/masked-image"
+import { encodeMaskedCanvas, hunterPhotoSize } from "@/lib/hunter/masked-image"
+import { measurePhoto, photoIssue, qualityCheckSize, type PhotoIssue } from "@/lib/hunter/photo-quality"
 import {
   BottomBar,
   Mascot,
@@ -52,6 +52,29 @@ export interface MaskConfirmProps {
 const MAX_DISPLAY_WIDTH = 480
 const PROCESSING_TIMEOUT_MS = 12_000
 
+/** 見えにくい写真のときのひとこと。止めはせず、撮り直すと見つけやすくなることだけ伝える。 */
+const PHOTO_ISSUE_COPY: Record<PhotoIssue, string> = {
+  dark: "この しゃしんは すこし くらいみたい。あかるい ときに とると、あぶない ところを もっと 見つけやすいよ。",
+  blurry: "この しゃしんは すこし ぼけているみたい。とまって とると、あぶない ところを もっと 見つけやすいよ。",
+}
+
+/** 写真が暗すぎないか・ぼけていないかを端末の中で調べる。調べられない端末では何も言わない。 */
+function checkPhoto(img: HTMLImageElement, width: number, height: number): PhotoIssue | null {
+  try {
+    const size = qualityCheckSize(width, height)
+    const canvas = document.createElement("canvas")
+    canvas.width = size.width
+    canvas.height = size.height
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })
+    if (!ctx) return null
+    ctx.imageSmoothingQuality = "medium"
+    ctx.drawImage(img, 0, 0, size.width, size.height)
+    return photoIssue(measurePhoto(ctx.getImageData(0, 0, size.width, size.height).data, size.width, size.height))
+  } catch {
+    return null
+  }
+}
+
 export function MaskConfirm(props: MaskConfirmProps) {
   const { file, onConfirm, onCancel } = props
   const reduce = useReducedMotion()
@@ -73,6 +96,7 @@ export function MaskConfirm(props: MaskConfirmProps) {
   // この端末で自動の顔検出が使えなかったとき(顔が無かったのではない)は、指で隠したことを確かめてから進める
   const [detectionAvailable, setDetectionAvailable] = useState(true)
   const [manualFaceCheck, setManualFaceCheck] = useState(false)
+  const [issue, setIssue] = useState<PhotoIssue | null>(null)
   const [, setDisplaySize] = useState<{ w: number; h: number }>({ w: 0, h: 0 })
 
   // --- 画像ロード + 自動検出 ---
@@ -87,6 +111,7 @@ export function MaskConfirm(props: MaskConfirmProps) {
     setErrorMessage(null)
     setDetectionAvailable(true)
     setManualFaceCheck(false)
+    setIssue(null)
 
     const timeoutId = window.setTimeout(() => {
       if (revoked) return
@@ -103,6 +128,7 @@ export function MaskConfirm(props: MaskConfirmProps) {
       const ratio = naturalH > 0 ? naturalH / naturalW : 1
       const dispW = Math.min(MAX_DISPLAY_WIDTH, naturalW || MAX_DISPLAY_WIDTH)
       setDisplaySize({ w: dispW, h: Math.round(dispW * ratio) })
+      setIssue(checkPhoto(img, naturalW, naturalH))
 
       // 自動検出 (失敗しても続行)
       void detectFaces(img, naturalW, naturalH)
@@ -266,9 +292,11 @@ export function MaskConfirm(props: MaskConfirmProps) {
     if (!ctx) return
     const naturalW = img.naturalWidth || img.width
     const naturalH = img.naturalHeight || img.height
-    const outputSize = calculateMaskedOutputSize(naturalW, naturalH)
+    const outputSize = hunterPhotoSize(naturalW, naturalH)
     canvas.width = outputSize.width
     canvas.height = outputSize.height
+    // 既定(low)の縮小は細い線がぎざぎざになり、遠くの標識や白線が読みにくくなる
+    ctx.imageSmoothingQuality = "high"
     ctx.clearRect(0, 0, outputSize.width, outputSize.height)
     ctx.drawImage(img, 0, 0, outputSize.width, outputSize.height)
     for (const region of [...autoRegions, ...manualRegions]) {
@@ -452,6 +480,11 @@ export function MaskConfirm(props: MaskConfirmProps) {
             </motion.p>
           )}
         </AnimatePresence>
+        {!isLoading && !loadFailed && !processingTimedOut && issue && (
+          <p role="status" className="text-center text-[13px] font-bold leading-relaxed" style={{ color: C.ink }}>
+            {PHOTO_ISSUE_COPY[issue]}
+          </p>
+        )}
         {/* 自動で顔をさがせなかったときは、指で隠したことを確かめてから進める */}
         {!isLoading && !loadFailed && !processingTimedOut && !detectionAvailable && (
           <label className="flex min-h-11 items-center gap-2.5 rounded-2xl border bg-white px-3 py-2 text-[14px] font-bold" style={{ color: C.ink }}>

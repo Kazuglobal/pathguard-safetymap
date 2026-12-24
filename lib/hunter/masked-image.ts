@@ -5,7 +5,19 @@
 // PNG のままだと数 MB になって送るのが遅く、保存(lib/hunter/storage.ts は WebP と JPEG だけ)もできない。
 // =============================================
 
-export const MASKED_IMAGE_QUALITY = 0.85
+import { claudeProcessedSize, type ImageSize } from "@/lib/vision/image-size"
+
+/** 圧縮のにじみで遠くの標識や角が読めなくならないよう、報告の写真より少し高くする。 */
+export const MASKED_IMAGE_QUALITY = 0.88
+
+/**
+ * AI に送る写真の大きさ。AI が縮めずにそのまま見られる上限まで細かく残す(縮小の計算は AI 側と同じ)。
+ * 遠くの横断歩道・角・標識は、ここで縮めすぎると写っていても見つけられない。
+ * これより大きくしても AI の側で縮められるだけなので、送る量が増えるだけになる。
+ */
+export function hunterPhotoSize(width: number, height: number): ImageSize {
+  return claudeProcessedSize({ width, height })
+}
 
 interface EncodableCanvas {
   toDataURL(type: string, quality?: number): string

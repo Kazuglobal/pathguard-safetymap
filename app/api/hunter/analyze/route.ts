@@ -3,10 +3,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { getActor } from "@/lib/auth/actor"
 import { saveHunterPhoto } from "@/lib/db/repos/hunter.repo"
 import { fetchNearbyAccidentStats } from "@/lib/traffic-accident/server"
-import {
-  buildAccidentPromptContext,
-  buildAccidentSummary,
-} from "@/lib/hunter/accident-context"
+import { buildAccidentSummary } from "@/lib/hunter/accident-context"
 import { analyzeHunterImage, type HunterAiUsage } from "@/lib/hunter/hunter-ai"
 import { logApiUsage } from "@/lib/api-usage-logger"
 import { calculateCost } from "@/lib/api-cost-calculator"
@@ -160,7 +157,6 @@ export async function POST(request: NextRequest) {
 
   // 事故統計は失敗してもゲームを止めない (graceful degrade)。
   const accidentStats = await fetchNearbyAccidentStats(pin)
-  const accidentContext = buildAccidentPromptContext(accidentStats)
   const accidentSummary = buildAccidentSummary(accidentStats)
 
   const sessionId =
@@ -170,7 +166,6 @@ export async function POST(request: NextRequest) {
     // 専用ハンターAIは throw しない (失敗/空/解析不能はガイドモードで吸収)。
     const analysis = await analyzeHunterImage(imageBase64, {
       sessionId,
-      accidentContext,
       accidentSummary,
       purpose: "hunter-explore",
       onUsage: logHunterAiUsage,
@@ -210,6 +205,8 @@ export async function POST(request: NextRequest) {
       safePoints: analysis.safePoints,
       // おうちの人むけの根拠(こたえあわせで使う)。保存はしない。
       parentNotes: analysis.parentNotes ?? [],
+      // 道のようす(おうちの人むけ)。保存はしない。
+      scene: analysis.scene ?? null,
       accident: accidentSummary,
       usedFallback: analysis.usedFallback,
       fallbackReason: analysis.fallbackReason,

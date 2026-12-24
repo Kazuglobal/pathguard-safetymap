@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-import { buildQuizItemsFromAi, judgeQuizAnswer, scoreQuiz } from "@/lib/hunter/quiz"
-import type { RawAiQuiz } from "@/lib/hunter/ai-schema"
+import { buildPhotoQuiz, judgeQuizAnswer, scoreQuiz } from "@/lib/hunter/quiz"
+import type { KidQuiz } from "@/lib/hunter/quiz-bank"
 import type { HunterAccidentSummary, HunterHazard } from "@/lib/hunter/types"
 
 function hazard(overrides: Partial<HunterHazard> = {}): HunterHazard {
@@ -21,7 +21,7 @@ function hazard(overrides: Partial<HunterHazard> = {}): HunterHazard {
   }
 }
 
-function material(overrides: Partial<RawAiQuiz> = {}): RawAiQuiz {
+function material(overrides: Partial<KidQuiz> = {}): KidQuiz {
   return {
     question: "見通しの悪い角ではどうする？",
     choices: ["止まって左右をよく見る", "車の音がしなければ渡る", "手をあげれば車は止まる", "走ってぬける"],
@@ -56,9 +56,9 @@ const accidentNoData: HunterAccidentSummary = {
   kidMessage: "でも ゆだんは きんもつ！",
 }
 
-describe("buildQuizItemsFromAi", () => {
+describe("buildPhotoQuiz", () => {
   it("promotes a high-confidence, mid-size hazard to a place question with its kid label", () => {
-    const items = buildQuizItemsFromAi([hazard()], [material()], accidentWithData, 1)
+    const items = buildPhotoQuiz([hazard()], [material()], accidentWithData, 1)
     expect(items).toHaveLength(1)
     const place = items[0]
     expect(place.kind).toBe("place")
@@ -67,8 +67,8 @@ describe("buildQuizItemsFromAi", () => {
     expect(place.answerRegion).toEqual({ x: 0.3, y: 0.3, w: 0.2, h: 0.2 })
   })
 
-  it("keeps a low-confidence hazard as a choice question using AI material", () => {
-    const items = buildQuizItemsFromAi(
+  it("keeps a low-confidence hazard as a choice question using its quiz", () => {
+    const items = buildPhotoQuiz(
       [hazard({ confidence: 0.5 })],
       [material({ question: "この角ではどうする？" })],
       accidentWithData,
@@ -84,7 +84,7 @@ describe("buildQuizItemsFromAi", () => {
   })
 
   it("keeps a large-region hazard as a choice (place area guard)", () => {
-    const items = buildQuizItemsFromAi(
+    const items = buildPhotoQuiz(
       [hazard({ region: { x: 0.05, y: 0.05, w: 0.7, h: 0.7 } })], // area 0.49 > max
       [material()],
       accidentWithData,
@@ -94,7 +94,7 @@ describe("buildQuizItemsFromAi", () => {
   })
 
   it("keeps a broad region as a choice even when it is not almost full-screen", () => {
-    const items = buildQuizItemsFromAi(
+    const items = buildPhotoQuiz(
       [hazard({ region: { x: 0.2, y: 0.2, w: 0.4, h: 0.4 } })], // area 0.16: too broad for a precise tap
       [material()],
       accidentWithData,
@@ -104,7 +104,7 @@ describe("buildQuizItemsFromAi", () => {
   })
 
   it("requires high confidence before asking a photo-tap question", () => {
-    const items = buildQuizItemsFromAi(
+    const items = buildPhotoQuiz(
       [hazard({ confidence: 0.78 })],
       [material()],
       accidentWithData,
@@ -114,28 +114,28 @@ describe("buildQuizItemsFromAi", () => {
   })
 
   it("includes the accident reality line when data exists", () => {
-    const items = buildQuizItemsFromAi([hazard({ confidence: 0.5 })], [material()], accidentWithData, 1)
+    const items = buildPhotoQuiz([hazard({ confidence: 0.5 })], [material()], accidentWithData, 1)
     expect(items[0].explanation).toContain("件 あったよ")
   })
 
   it("omits the reality line when there is no accident data", () => {
-    const items = buildQuizItemsFromAi([hazard({ confidence: 0.5 })], [material()], accidentNoData, 1)
+    const items = buildPhotoQuiz([hazard({ confidence: 0.5 })], [material()], accidentNoData, 1)
     expect(items.every((i) => !i.explanation.includes("件 あったよ"))).toBe(true)
   })
 
   it("derives a kid-friendly theme from the hazard's accident link", () => {
-    const items = buildQuizItemsFromAi([hazard()], [material()], accidentWithData, 1)
+    const items = buildPhotoQuiz([hazard()], [material()], accidentWithData, 1)
     expect(items[0].theme).toBe("角での出会い頭")
   })
 
   it("leaves the theme empty when the AI judged the photo unrelated to the local accident type", () => {
     // AI の慎重な null を地域統計で上書きしない(写真と無関係な事故類型の誤学習防止)
-    const items = buildQuizItemsFromAi([hazard({ accidentLink: null })], [material()], accidentWithData, 1)
+    const items = buildPhotoQuiz([hazard({ accidentLink: null })], [material()], accidentWithData, 1)
     expect(items[0].theme).toBeNull()
   })
 
   it("adds the accident reality line to the first question only", () => {
-    const items = buildQuizItemsFromAi(
+    const items = buildPhotoQuiz(
       [hazard({ confidence: 0.5 }), hazard({ id: "s-1", confidence: 0.5 }), hazard({ id: "s-2", confidence: 0.5 })],
       [material(), material(), material()],
       accidentWithData,
@@ -148,18 +148,18 @@ describe("buildQuizItemsFromAi", () => {
   })
 
   it("returns an empty array when there are no hazards", () => {
-    expect(buildQuizItemsFromAi([], [], accidentWithData, 3)).toEqual([])
+    expect(buildPhotoQuiz([], [], accidentWithData, 3)).toEqual([])
   })
 
   it("varies the correct-answer position by hazard id, not by loop index alone (defeats memorization)", () => {
     // 同じ index(0番目)・同じ材料でも、hazard.id(セッション由来)が違えば回転が変わる。
-    const itemsA = buildQuizItemsFromAi(
+    const itemsA = buildPhotoQuiz(
       [hazard({ id: "sessionA-0", confidence: 0.5 })],
       [material()],
       accidentWithData,
       1,
     )
-    const itemsB = buildQuizItemsFromAi(
+    const itemsB = buildPhotoQuiz(
       [hazard({ id: "sessionB-0", confidence: 0.5 })],
       [material()],
       accidentWithData,
@@ -175,7 +175,7 @@ describe("buildQuizItemsFromAi", () => {
       hazard({ id: "s1-2", region: { x: 0.05, y: 0.5, w: 0.2, h: 0.2 } }),
     ]
     const materials = [material(), material(), material()]
-    const items = buildQuizItemsFromAi(hazards, materials, accidentWithData, 3)
+    const items = buildPhotoQuiz(hazards, materials, accidentWithData, 3)
     expect(items).toHaveLength(3)
     const placeCount = items.filter((i) => i.kind === "place").length
     expect(placeCount).toBeLessThanOrEqual(2)
@@ -184,8 +184,8 @@ describe("buildQuizItemsFromAi", () => {
 })
 
 describe("judgeQuizAnswer", () => {
-  const place = buildQuizItemsFromAi([hazard()], [material()], accidentWithData, 1)[0]
-  const choice = buildQuizItemsFromAi([hazard({ confidence: 0.5 })], [material()], accidentWithData, 1)[0]
+  const place = buildPhotoQuiz([hazard()], [material()], accidentWithData, 1)[0]
+  const choice = buildPhotoQuiz([hazard({ confidence: 0.5 })], [material()], accidentWithData, 1)[0]
 
   it("marks a place answer correct when the tap is inside the region", () => {
     const r = judgeQuizAnswer(place, { itemId: place.id, tap: { x: 0.4, y: 0.4 } })
@@ -218,7 +218,7 @@ describe("judgeQuizAnswer", () => {
 
 describe("scoreQuiz", () => {
   it("aggregates score, correct count, and total", () => {
-    const items = buildQuizItemsFromAi(
+    const items = buildPhotoQuiz(
       [hazard({ id: "s1-0" }), hazard({ id: "s1-1", confidence: 0.5 })],
       [material(), material()],
       accidentWithData,
