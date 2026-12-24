@@ -24,7 +24,7 @@ export function PlaceDetail({ place, filters }: { place: AccidentPlace; filters:
   const conditions = conditionLabels(filters)
   const facts: readonly [string, number][] = [
     // 時間で絞っているときは、登下校の時間の件数に意味がない
-    ...(filters.time === 'all' ? [['平日の登下校の時間', stats.school] as [string, number]] : []), ['平日', stats.weekday], ['暗い時間', stats.dark], ['雨の日', stats.rain],
+    ...(filters.time === 'all' ? [['登下校(平日)', stats.school] as [string, number]] : []), ['平日', stats.weekday], ['暗い時間', stats.dark], ['雨の日', stats.rain],
     ['信号のある所', stats.signal], ['死亡事故', stats.fatal],
   ]
 

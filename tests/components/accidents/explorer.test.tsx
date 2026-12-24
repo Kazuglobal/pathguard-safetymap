@@ -122,11 +122,11 @@ describe('町の交通事故が多い場所', () => {
     await open('/accidents?prefecture=08&municipality=08201&participant=pedestrian&time=morning')
     fireEvent.click(cards()[0])
     expect(screen.getByText(/いまの条件\(歩行者・平日の朝7〜8時台\)に合う/)).toHaveTextContent('に合う1件の内訳です。この場所の事故は、ぜんぶで3件あります。')
-    expect(screen.queryByText('平日の登下校の時間')).not.toBeInTheDocument()
+    expect(screen.queryByText('登下校(平日)')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '1日(すべての時間)' }))
     fireEvent.click(screen.getByRole('button', { name: 'すべて' }))
     expect(screen.queryByText(/いまの条件/)).not.toBeInTheDocument()
-    expect(screen.getByText('平日の登下校の時間')).toBeInTheDocument()
+    expect(screen.getByText('登下校(平日)')).toBeInTheDocument()
   })
 
   it('カードを開くと時間・年ごとの件数が出て、地図でもその場所を選ぶ。もう一度押すと閉じる', async () => {

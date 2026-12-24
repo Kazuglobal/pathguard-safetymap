@@ -183,17 +183,22 @@ export default function PlaceMap({ ranked, chosen, around, viewKey, onChoose }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, chosenId])
 
+  // 現在地・学校: 位置は小さな点で番号の上に、名札は近くの番号を隠さないように番号の下に置く
   useEffect(() => {
     if (!map || !around) return
-    const element = document.createElement('div')
-    element.className = 'pg-accident-origin'
-    element.textContent = around.mark
-    element.setAttribute('role', 'img')
-    element.setAttribute('aria-label', around.label)
-    // 近くの番号を隠さないように、番号の下に置く
-    element.style.zIndex = '0'
-    const marker = new mapboxgl.Marker({ element, anchor: 'bottom' }).setLngLat([around.longitude, around.latitude]).addTo(map)
-    return () => { marker.remove() }
+    const place = (className: string, zIndex: number, options: mapboxgl.MarkerOptions = {}) => {
+      const element = document.createElement('div')
+      element.className = className
+      element.style.zIndex = String(zIndex)
+      const marker = new mapboxgl.Marker({ ...options, element }).setLngLat([around.longitude, around.latitude]).addTo(map)
+      return { element, marker }
+    }
+    const label = place('pg-accident-origin', 0, { anchor: 'bottom', offset: [0, -10] })
+    label.element.textContent = around.mark
+    label.element.setAttribute('aria-hidden', 'true')
+    const dot = place('pg-accident-here', NUMBERED_PLACES + 2)
+    dot.element.setAttribute('aria-label', around.label)
+    return () => { label.marker.remove(); dot.marker.remove() }
   }, [map, around])
 
   return (

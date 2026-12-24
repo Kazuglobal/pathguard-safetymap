@@ -904,31 +904,29 @@
   font-size: 17px;
 }
 
-/* 現在地・学校のしるし(事故の場所の丸と見分けられるように、みどりのふきだしにする) */
-.pg-accident-origin {
-  margin-bottom: 7px;
-  overflow: visible;
+/* 現在地・学校の名札(事故の場所の丸と見分けられるように、みどりにする)と、その位置の点 */
+.pg-accident-origin,
+.pg-accident-here {
   border: 2px solid #fffdf7;
   border-radius: 9999px;
   background: #0c7a55;
+  pointer-events: none !important;
+}
+
+.pg-accident-origin {
   padding: 2px 9px;
   color: #ffffff;
   font-size: 12px;
   font-weight: 700;
   line-height: 1.4;
   white-space: nowrap;
-  box-shadow: 0 6px 16px -8px rgba(67, 57, 43, 0.6);
-  pointer-events: none !important;
 }
 
-.pg-accident-origin::after {
-  content: "";
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  border: 6px solid transparent;
-  border-top-color: #0c7a55;
-  transform: translateX(-50%);
+.pg-accident-here {
+  width: 18px;
+  height: 18px;
+  border-width: 3px;
+  box-shadow: 0 0 0 5px rgba(12, 122, 85, 0.28), 0 1px 4px rgba(67, 57, 43, 0.5);
 }
 
 /* メイン地図では下部のボタン列を避けてMapboxのロゴ・操作を表示する。 */
