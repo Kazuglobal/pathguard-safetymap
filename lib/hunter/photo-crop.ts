@@ -80,9 +80,11 @@ function imagesBinding(): CropBinding | null {
   }
 }
 
-/** 頼んだ範囲どおりに切り出せたか(切り出しに対応しない環境は写真全体を返すので、縦横の比で見分ける)。 */
+/** 頼んだ範囲どおりに切り出せたか(切り出しに対応しない環境は写真全体を縮めて返すので、大きさで見分ける)。 */
 function matchesRect(size: ImageSize, rect: PixelRect): boolean {
-  return Math.abs(size.width / size.height / (rect.width / rect.height) - 1) < 0.04
+  const scale = Math.min(1, CROP_MAX_EDGE / Math.max(rect.width, rect.height))
+  const close = (actual: number, expected: number) => Math.abs(actual - expected) <= Math.max(2, expected * 0.02)
+  return close(size.width, rect.width * scale) && close(size.height, rect.height * scale)
 }
 
 function withTimeout<T>(work: Promise<T>, ms: number, fallback: T): Promise<T> {
@@ -93,7 +95,8 @@ function withTimeout<T>(work: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([work, timeout]).finally(() => clearTimeout(timer))
 }
 
-export const cropWithImagesBinding: PhotoCropper = async (image, regions) => {
+/** Cloudflare Images で切り出す。userId は、1 人が 1 日に使う枚数を数えるためだけに使う。 */
+export const imagesCropperFor = (userId: string): PhotoCropper => async (image, regions) => {
   const none = regions.map(() => null)
   const binding = imagesBinding()
   const parsed = binding ? parseImageDataUrl(image) : null
@@ -121,7 +124,7 @@ export const cropWithImagesBinding: PhotoCropper = async (image, regions) => {
     }
   }
   const cropAll = async () => {
-    const budget = await reserveHunterCrops(regions.length)
+    const budget = await reserveHunterCrops(regions.length, userId)
     if (!budget.success) {
       console.warn("[hunter] photo crop skipped (budget)")
       return none

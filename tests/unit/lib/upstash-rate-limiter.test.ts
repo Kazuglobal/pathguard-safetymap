@@ -385,25 +385,25 @@ describe("checkPaidApiRateLimit", () => {
     }
   })
 
-  it("caps the hunter's photo crops per month by default, apart from the budget for posted photos", async () => {
+  it("caps the hunter's photo crops per user per day and per month by default, apart from posted photos", async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date("2026-09-04T01:00:00Z"))
     vi.stubEnv("GLOBAL_IMAGE_PROCESSING_MONTH_UNITS", "3000")
     try {
       const { reserveHunterCrops } = await import("@/lib/upstash-rate-limiter")
-      await expect(reserveHunterCrops(6)).resolves.toEqual({ success: true })
+      await expect(reserveHunterCrops(6, "u")).resolves.toEqual({ success: true })
       // 投稿写真の枠(shared:image-processing)は減らさない
       expect(mocks.eval.mock.calls[0].slice(1)).toEqual([
-        ["production:shared:hunter-crop:MONTH:2026-09"],
-        ["6", "2000", String(Date.parse("2026-09-30T15:00:00Z"))],
+        ["production:paid:daily:hunter-crop:2026-09-04:u", "production:shared:hunter-crop:MONTH:2026-09"],
+        ["6", "120", String(Date.parse("2026-09-04T15:00:00Z")), "2000", String(Date.parse("2026-09-30T15:00:00Z"))],
       ])
 
       mocks.eval.mockResolvedValueOnce([0, 1])
-      expect((await reserveHunterCrops(6)).success).toBe(false)
+      expect((await reserveHunterCrops(6, "u")).success).toBe(false)
 
       vi.stubEnv("GLOBAL_HUNTER_CROP_MONTH_UNITS", "20000")
-      await reserveHunterCrops(1)
-      expect(mocks.eval.mock.calls[2][2][1]).toBe("20000")
+      await reserveHunterCrops(1, "u")
+      expect(mocks.eval.mock.calls[2][2][3]).toBe("20000")
     } finally {
       vi.unstubAllEnvs()
     }
@@ -413,7 +413,7 @@ describe("checkPaidApiRateLimit", () => {
     vi.stubEnv(name, "0")
     try {
       const { reserveHunterCrops } = await import("@/lib/upstash-rate-limiter")
-      expect((await reserveHunterCrops(1)).success).toBe(false)
+      expect((await reserveHunterCrops(1, "u")).success).toBe(false)
       expect(mocks.eval).not.toHaveBeenCalled()
     } finally {
       vi.unstubAllEnvs()

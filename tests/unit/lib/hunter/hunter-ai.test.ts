@@ -182,6 +182,56 @@ describe("analyzeHunterImage — うまくいかないとき(遊びを止めな�
     expect(geminiCalls("review")).toHaveLength(0)
   })
 
+  it("片方の担当が失敗して、もう片方が 0 件なら「見つからなかった」ではなく「調べられなかった」と伝える", async () => {
+    const safe = { safeKind: "guardrail", box_2d: [500, 0, 700, 300], focus: [600, 150] }
+    const none = survey([], { safePoints: [safe] })
+    mockGemini({ hidden: new Error("Gemini request failed: 400 Bad Request"), path: none })
+    const failed = await analyzeHunterImage(PNG, opts)
+    expect(failed.fallbackReason).toBe("ai_error")
+    expect(failed.safePoints).toEqual([])
+    mockGemini({ hidden: "これはJSONではありません", path: none })
+    expect((await analyzeHunterImage(PNG, { ...opts, allowRetry: false })).fallbackReason).toBe("parse_error")
+  })
+
+  it("片方が「判別できない」と言い、もう片方も 0 件なら unusable(室内の写真など)", async () => {
+    const unusable = JSON.stringify({ imageUsable: false, dangerPoints: [] })
+    mockGemini({ hidden: survey([]), path: unusable })
+    expect((await analyzeHunterImage(PNG, opts)).fallbackReason).toBe("unusable")
+    mockGemini({ hidden: unusable, path: survey([]) })
+    expect((await analyzeHunterImage(PNG, opts)).fallbackReason).toBe("unusable")
+  })
+
+  it("見直しに失敗して、残せるほど確かな候補も無ければ ai_error(「見つからなかった」とは言わない)", async () => {
+    mockGemini({
+      hidden: survey([{ ...corner, confidence: 0.6 }]), path: survey([{ ...crossing, confidence: 0.62 }]),
+      review: new Error("Gemini request failed: 400 Bad Request"),
+    })
+    expect((await analyzeHunterImage(PNG, opts)).fallbackReason).toBe("ai_error")
+  })
+
+  it("見直しが全部落としても、1 回目でとても確かだった候補は 1 つ残す", async () => {
+    mockGemini({
+      hidden: survey([{ ...corner, confidence: 0.7 }]), path: survey([{ ...crossing, confidence: 0.9 }]),
+      review: review([{ id: 1, keep: false }, { id: 2, keep: false }]),
+    })
+    expect(kinds(await analyzeHunterImage(PNG, opts))).toEqual(["crossing_no_signal"])
+  })
+
+  it("近くの事故データが無ければ、AI が書いた事故との関係は出さない", async () => {
+    mockGemini({ review: review([keep(1, { accidentLink: "出会い頭" }), keep(2)]) })
+    expect((await analyzeHunterImage(PNG, opts)).hazards.map((h) => h.accidentLink)).toEqual([null, null])
+    const withData = { ...accident, hasData: true, totalAccidents: 3, topAccidentType: "出会い頭" }
+    const r = await analyzeHunterImage(PNG, { ...opts, accidentSummary: withData })
+    expect(r.hazards.find((h) => h.kind === "blind_corner")!.accidentLink).toBe("角での出会い頭")
+  })
+
+  it("切り出す方法を渡さなければ、写真全体だけで見直す", async () => {
+    mockGemini()
+    const r = await analyzeHunterImage(PNG, { sessionId: "sess", accidentSummary: accident })
+    expect(r.reviewed).toBe(true)
+    expect((geminiCalls("review")[0][2] as any).extraImages).toBeUndefined()
+  })
+
   it("候補が無い・全部落とされたときは guide(empty)。安全の工夫は引き継ぐ", async () => {
     const safe = { safeKind: "guardrail", box_2d: [500, 0, 700, 300], focus: [600, 150] }
     mockGemini({ hidden: survey([]), path: survey([], { safePoints: [safe] }) })
@@ -191,7 +241,7 @@ describe("analyzeHunterImage — うまくいかないとき(遊びを止めな�
     expect(none.quiz.length).toBeGreaterThan(0)
     expect(geminiCalls("review")).toHaveLength(0)
 
-    mockGemini({ review: review([{ id: 1, keep: false }, { id: 2, keep: false }]) })
+    mockGemini({ hidden: survey([{ ...corner, confidence: 0.8 }]), review: review([{ id: 1, keep: false }, { id: 2, keep: false }]) })
     expect((await analyzeHunterImage(PNG, opts)).fallbackReason).toBe("empty")
   })
 
@@ -231,7 +281,8 @@ describe("analyzeHunterImage — うまくいかないとき(遊びを止めな�
     try {
       const answer = answerWith({})
       vi.mocked(callGeminiVision).mockImplementation(async (_i, _p, config) => {
-        vi.setSystemTime(Date.now() + ANALYZE_BUDGET_MS / 2 - 3_000)
+        // 残り 16 秒。計測では見直しの半分がこの時間で終わらないので、始めずに 1 回目の結果を出す
+        vi.setSystemTime(Date.now() + ANALYZE_BUDGET_MS / 2 - 8_000)
         return answer(geminiAsk(config))
       })
       const r = await analyzeHunterImage(PNG, opts)

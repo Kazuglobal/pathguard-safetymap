@@ -223,6 +223,14 @@ describe("validateReviewResponse (見直し)", () => {
     expect(claude[0].focus).toEqual({ x: 0.5, y: 0.25 })
     expect(claude[1].focus).toEqual({ x: 0.25, y: 0.125 })
   })
+  it("拡大画像の外を指すピクセル座標は、角へ寄せずに捨てる(1 枚目の座標で答えたとき、正しい点がずれるのを防ぐ)", () => {
+    const [p] = validateReviewResponse(
+      { points: [{ id: 1, keep: true, focus: [763, 1239] }] },
+      { pixelSize: { width: 1659, height: 2212 }, cropSizes: [{ width: 431, height: 575 }] },
+    )!
+    expect(p.keep).toBe(true)
+    expect(p.focus).toBeUndefined()
+  })
   it("points が無ければ null(見直しの失敗)。空の配列は「全部落とした」ではなく 0 件として返す", () => {
     expect(validateReviewResponse({})).toBeNull()
     expect(validateReviewResponse(null)).toBeNull()

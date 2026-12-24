@@ -5,6 +5,7 @@ import { saveHunterPhoto } from "@/lib/db/repos/hunter.repo"
 import { fetchNearbyAccidentStats } from "@/lib/traffic-accident/server"
 import { buildAccidentSummary } from "@/lib/hunter/accident-context"
 import { analyzeHunterImage, type HunterAiUsage } from "@/lib/hunter/hunter-ai"
+import { imagesCropperFor } from "@/lib/hunter/photo-crop"
 import { AI_CALLS_PER_ANALYSIS } from "@/lib/hunter/survey-prompt"
 import { logApiUsage } from "@/lib/api-usage-logger"
 import { calculateCost } from "@/lib/api-cost-calculator"
@@ -170,6 +171,7 @@ export async function POST(request: NextRequest) {
       accidentSummary,
       purpose: "hunter-explore",
       onUsage: logHunterAiUsage,
+      cropper: imagesCropperFor(actor.id),
     })
 
     // フォールバック理由は HTTP では検知できないため必ず構造化ログへ。

@@ -272,6 +272,8 @@ type Window = { key: string; limit: number; reset: number; label: string }
  * 無料プランの変換は月 5,000 回までで、使い切ると投稿写真の加工まで失敗する(エラー 9422)ので、取り分を決めておく。
  */
 const DEFAULT_SHARED_UNITS: Readonly<Record<string, string>> = { GLOBAL_HUNTER_CROP_MONTH_UNITS: '2000' }
+/** 1 人が 1 日に切り出せる枚数(写真 20 枚ほど)。1 人で全員の 1 か月分を使い切らないため。 */
+const HUNTER_CROP_USER_DAILY = 120
 
 function sharedWindows(kind: string, now: number): Window[] {
   const { date, reset } = jstDailyWindow(now)
@@ -309,8 +311,12 @@ export function reserveModerationBudget(cost: number) {
  * きけんハンターの写真の切り出しを count 枚ぶん取り置く。投稿写真の加工(image-processing)の枠は減らさない。
  * 使い切ったら切り出しだけをやめる(解析は写真全体で続ける)。
  */
-export async function reserveHunterCrops(count: number): Promise<RateLimitResult> {
-  return localBudgetRejection('image-processing') ?? checkSharedBudget('hunter-crop', count)
+export async function reserveHunterCrops(count: number, userId: string): Promise<RateLimitResult> {
+  const { date, reset } = jstDailyWindow(Date.now())
+  return localBudgetRejection('image-processing') ?? checkSharedBudget('hunter-crop', count, {
+    key: rateLimitPrefix(`paid:daily:hunter-crop:${date}:${userId}`),
+    limit: HUNTER_CROP_USER_DAILY, reset, label: 'user',
+  })
 }
 
 async function checkSharedBudget(kind: string, cost = 1, personal?: Window): Promise<RateLimitResult> {

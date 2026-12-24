@@ -67,6 +67,15 @@ describe("buildPhotoQuiz", () => {
     expect(place.answerRegion).toEqual({ x: 0.3, y: 0.3, w: 0.2, h: 0.2 })
   })
 
+  it("never asks「どこかな？」for a danger whose name appears twice in the photo (both spots would be right)", () => {
+    const left = hazard({ id: "s1-0", region: { x: 0.05, y: 0.4, w: 0.2, h: 0.2 } })
+    const right = hazard({ id: "s1-1", region: { x: 0.75, y: 0.4, w: 0.2, h: 0.2 } })
+    const other = hazard({ id: "s1-2", kind: "no_sidewalk", type: "歩道のない道", region: { x: 0.4, y: 0.7, w: 0.2, h: 0.2 } })
+    const items = buildPhotoQuiz([left, right, other], [material(), material({ question: "べつの もんだい" }), material()], accidentNoData)
+    expect(items.map((i) => i.kind)).toEqual(["choice", "choice", "place"])
+    expect(items[2].question).toContain("歩道のない道")
+  })
+
   it("keeps a low-confidence hazard as a choice question using its quiz", () => {
     const items = buildPhotoQuiz(
       [hazard({ confidence: 0.5 })],
@@ -171,15 +180,14 @@ describe("buildPhotoQuiz", () => {
   it("limits place questions to keep variety (at most ceil(max/2))", () => {
     const hazards = [
       hazard({ id: "s1-0", region: { x: 0.05, y: 0.05, w: 0.2, h: 0.2 } }),
-      hazard({ id: "s1-1", region: { x: 0.4, y: 0.05, w: 0.2, h: 0.2 } }),
-      hazard({ id: "s1-2", region: { x: 0.05, y: 0.5, w: 0.2, h: 0.2 } }),
+      hazard({ id: "s1-1", type: "歩道のない道", region: { x: 0.4, y: 0.05, w: 0.2, h: 0.2 } }),
+      hazard({ id: "s1-2", type: "車のかげ", region: { x: 0.05, y: 0.5, w: 0.2, h: 0.2 } }),
     ]
     const materials = [material(), material(), material()]
     const items = buildPhotoQuiz(hazards, materials, accidentWithData, 3)
     expect(items).toHaveLength(3)
-    const placeCount = items.filter((i) => i.kind === "place").length
-    expect(placeCount).toBeLessThanOrEqual(2)
-    expect(items.some((i) => i.kind === "choice")).toBe(true)
+    // 3 つとも「どこかな？」にできる写真でも、2 問までにする
+    expect(items.map((i) => i.kind)).toEqual(["place", "place", "choice"])
   })
 })
 
@@ -219,7 +227,7 @@ describe("judgeQuizAnswer", () => {
 describe("scoreQuiz", () => {
   it("aggregates score, correct count, and total", () => {
     const items = buildPhotoQuiz(
-      [hazard({ id: "s1-0" }), hazard({ id: "s1-1", confidence: 0.5 })],
+      [hazard({ id: "s1-0" }), hazard({ id: "s1-1", type: "歩道のない道", confidence: 0.5 })],
       [material(), material()],
       accidentWithData,
       2,

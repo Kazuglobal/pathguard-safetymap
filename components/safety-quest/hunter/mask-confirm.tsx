@@ -52,10 +52,13 @@ export interface MaskConfirmProps {
 const MAX_DISPLAY_WIDTH = 480
 const PROCESSING_TIMEOUT_MS = 12_000
 
-/** 見えにくい写真のときのひとこと。止めはせず、撮り直すと見つけやすくなることだけ伝える。 */
+/**
+ * 見えにくい写真のときのひとこと。止めはせず、撮り直すと見つけやすくなることだけ伝える。
+ * 縦長の写真でも最初の画面で読めるように、ふきだしの中(顔をかくす案内のあと)に出す。
+ */
 const PHOTO_ISSUE_COPY: Record<PhotoIssue, string> = {
-  dark: "この しゃしんは すこし くらいみたい。あかるい ときに とると、あぶない ところを もっと 見つけやすいよ。",
-  blurry: "この しゃしんは すこし ぼけているみたい。とまって とると、あぶない ところを もっと 見つけやすいよ。",
+  dark: "この しゃしんは すこし くらいみたい。あかるい ときに とると、もっと 見つけやすいよ。",
+  blurry: "この しゃしんは すこし ぼけているみたい。とまって とると、もっと 見つけやすいよ。",
 }
 
 /** 写真が暗すぎないか・ぼけていないかを端末の中で調べる。調べられない端末では何も言わない。 */
@@ -328,6 +331,9 @@ export function MaskConfirm(props: MaskConfirmProps) {
           ) : (
             <>かおは もやもやに かくしたよ。とおくの ひとの かおや、なまえ・おうち・くるまの ナンバーが うつっていたら、<b>ゆびで なぞって</b> かくしてね。</>
           )}
+          {!isLoading && !processingTimedOut && issue && (
+            <span role="status" className="mt-1.5 block">{PHOTO_ISSUE_COPY[issue]}</span>
+          )}
         </SpeechBubble>
 
         {/* 写真(白フレーム)。ロード中もスケルトンを出して空白を作らない */}
@@ -480,11 +486,6 @@ export function MaskConfirm(props: MaskConfirmProps) {
             </motion.p>
           )}
         </AnimatePresence>
-        {!isLoading && !loadFailed && !processingTimedOut && issue && (
-          <p role="status" className="text-center text-[13px] font-bold leading-relaxed" style={{ color: C.ink }}>
-            {PHOTO_ISSUE_COPY[issue]}
-          </p>
-        )}
         {/* 自動で顔をさがせなかったときは、指で隠したことを確かめてから進める */}
         {!isLoading && !loadFailed && !processingTimedOut && !detectionAvailable && (
           <label className="flex min-h-11 items-center gap-2.5 rounded-2xl border bg-white px-3 py-2 text-[14px] font-bold" style={{ color: C.ink }}>

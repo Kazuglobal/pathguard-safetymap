@@ -68,14 +68,15 @@ describe("buildGuideMode", () => {
     })
   })
 
-  it("does not assert safety for unusable / ai_error / parse_error", () => {
-    expect(buildGuideMode(noData, "unusable").noHazardFollow).not.toContain("すくない")
-    expect(buildGuideMode(noData, "ai_error").noHazardFollow).not.toContain("すくない")
-    expect(buildGuideMode(noData, "parse_error").noHazardFollow).not.toContain("すくない")
+  it("never tells the child that the road has few or no dangers, whatever the reason", () => {
+    for (const reason of ["empty", "unusable", "ai_error", "parse_error"] as const) {
+      expect(buildGuideMode(noData, reason).noHazardFollow).not.toMatch(/すくない|なかったので|あんぜんだよ/)
+    }
   })
 
-  it("only the empty reason says danger is low (genuine 0-detection)", () => {
-    expect(buildGuideMode(noData, "empty").noHazardFollow).toContain("すくない")
+  it("says that nothing was found but that dangers may still exist (0-detection)", () => {
+    expect(buildGuideMode(noData, "empty").noHazardFollow).toContain("見つけられなかった")
+    expect(buildGuideMode(noData, "empty").noHazardFollow).toContain("ないとは かぎらない")
   })
 
   it("uses distinct, honest copy per reason", () => {

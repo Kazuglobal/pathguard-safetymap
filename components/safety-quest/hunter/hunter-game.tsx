@@ -103,7 +103,7 @@ type SaveNotice = "ok" | "error" | "skipped" | null
 /** 写真の入口。カメラ直撮り=いま この場所 → ピン画面で現在地を自動提案する。 */
 type PhotoSource = "camera" | "album"
 
-/** AI 解析のクライアント側上限。サーバ側(初回35秒+再試行/再出力20秒)より長く取る。 */
+/** AI 解析のクライアント側上限。サーバ側の持ち時間(lib/hunter/deadline.ts の 88 秒)より長く取る。 */
 const ANALYZE_TIMEOUT_MS = 95_000
 
 const C = tokens.color
@@ -1474,7 +1474,8 @@ function ModeSelectScreen({
     <div className="mx-auto flex w-full max-w-md min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pb-6 pt-2">
       <SpeechBubble mood={isGuide ? "happy" : "cheer"}>
         {isGuide
-          ? "この しゃしんでは あぶないところは 見つからなかったよ。クイズや あんぜんさがしで れんしゅうしよう！"
+          // 「見つけられなかった」のか「調べられなかった」のかを、そのまま伝える(失敗を「危険なし」に見せない)
+          ? (noHazardFollow ?? "いま うまく しらべられなかったよ。もういちど ためしてね。")
           : dailyMission
             ? `きょうの 3分ミッションは「${dailyMission.title}」。${dailyMission.detail}`
             : "じゅんび かんりょう！ どの あそびかたに する？"}
@@ -1497,21 +1498,18 @@ function ModeSelectScreen({
             {saveNotice === "ok"
               ? "きろくに のこしたよ！あとで 危険マップで 見られるよ"
               : saveNotice === "skipped"
-                ? "こんかいは あぶないところが なかったので、きろくには のこさなかったよ"
+                ? "こんかいは あぶないところを 見つけられなかったので、きろくには のこさなかったよ"
                 : "きろくの ほぞんに しっぱいしたよ(あそびは そのまま できるよ)"}
           </motion.p>
         )}
       </AnimatePresence>
 
-      {/* ガイドモード: 肯定フォロー(豆知識) */}
-      {isGuide && noHazardFollow ? (
+      {/* ガイドモード: つぎに できること */}
+      {isGuide ? (
         <PaperPanel tone="sun" className="px-4 py-3.5">
           <p className="flex items-start gap-2.5 text-[14px] font-bold leading-relaxed" style={{ color: C.ink }}>
             <Sparkles className="mt-0.5 h-5 w-5 shrink-0" style={{ color: C.sunDeep }} aria-hidden="true" />
-            <span>
-              <R k="豆知識" y="まめちしき" />
-              ：{noHazardFollow}
-            </span>
+            <span>{safeCount > 0 ? "クイズや あんぜん さがしで" : "クイズで"} あんぜんな あるきかたを れんしゅう できるよ！</span>
           </p>
         </PaperPanel>
       ) : null}

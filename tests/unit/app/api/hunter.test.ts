@@ -169,6 +169,16 @@ describe("/api/hunter/analyze", () => {
     await POST(makeJsonRequest("http://localhost/api/hunter/analyze", validBody))
     expect(checkGeminiRateLimit).toHaveBeenCalledTimes(1)
     expect(checkGeminiRateLimit).toHaveBeenCalledWith("hunter-analyze:user-1", 3)
+    // 切り出す方法を渡し忘れると、エラーにならずに拡大なしの解析になる
+    expect(vi.mocked(analyzeHunterImage).mock.calls[0][1].cropper).toEqual(expect.any(Function))
+  })
+
+  it("rejects a photo too large to send twice within the Worker's memory", async () => {
+    const { POST } = await import("@/app/api/hunter/analyze/route")
+    const imageBase64 = `data:image/jpeg;base64,${"A".repeat(10 * 1024 * 1024)}`
+    const res = await POST(makeJsonRequest("http://localhost/api/hunter/analyze", { ...validBody, imageBase64 }))
+    expect(res.status).toBe(400)
+    expect(analyzeHunterImage).not.toHaveBeenCalled()
   })
 
   it("rejects when third-party AI consent is missing", async () => {

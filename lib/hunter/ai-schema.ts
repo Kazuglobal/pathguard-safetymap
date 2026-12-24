@@ -282,12 +282,15 @@ export interface ValidateReviewOptions extends ValidateHunterOptions {
   readonly cropSizes?: readonly (ImageSize | null)[]
 }
 
-/** ピクセル座標の focus を、その候補に見せた画像の大きさで 0..1 に直す。 */
+/** 見せた画像の大きさを、これより大きくはみ出た点は「別の画像の座標」とみなす(割合)。 */
+const REVIEW_FOCUS_OVERFLOW = 0.02
+
+/** ピクセル座標の focus を、その候補に見せた画像の大きさで 0..1 に直す。別の画像の座標なら focus なしにする。 */
 function reviewFocusFromPixels(candidate: unknown, options: ValidateReviewOptions): unknown {
   if (!options.pixelSize || typeof candidate !== "object" || candidate === null) return candidate
   const { focus, ...rest } = candidate as Record<string, unknown>
   const size = options.cropSizes?.[Number(rest.id) - 1] ?? options.pixelSize
-  const point = focus === undefined ? null : pixelPointToNormalized(focus, size)
+  const point = focus === undefined ? null : pixelPointToNormalized(focus, size, REVIEW_FOCUS_OVERFLOW)
   return { ...rest, ...(point ? { focus: point } : {}) }
 }
 

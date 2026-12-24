@@ -8,6 +8,7 @@
 // AI は Claude(Haiku 5.5)を先に使い、キーが無い・失敗したときは Gemini に切り替える(vision-request.ts)。
 // 見直しができなかったときは、1 回目で確かなものだけを決まった文で出す。
 // 失敗・空・解析不能は throw せず、すべてガイドモードへ吸収する。
+// 途中で失敗したのに「危険は見つからなかった」と伝えない(調べられなかったことを、そのまま伝える)。
 // =============================================
 
 import { buildReviewResponseSchema, buildSurveyResponseSchema } from "@/lib/hunter/ai-request-schema"
@@ -22,7 +23,7 @@ import {
 import { createDeadline } from "@/lib/hunter/deadline"
 import { buildGuideMode } from "@/lib/hunter/fallback-hazards"
 import { CLAUDE_REVIEW_SETTINGS, CLAUDE_SURVEY_SETTINGS } from "@/lib/hunter/hunter-claude"
-import { cropWithImagesBinding, type PhotoCrop, type PhotoCropper } from "@/lib/hunter/photo-crop"
+import type { PhotoCrop, PhotoCropper } from "@/lib/hunter/photo-crop"
 import { buildPhotoQuiz } from "@/lib/hunter/quiz"
 import { fixKindByScene, mergeReview, toCropPoint } from "@/lib/hunter/review-merge"
 import { buildReviewPrompt, type ReviewCandidate } from "@/lib/hunter/review-prompt"
@@ -36,7 +37,13 @@ import {
   selectCandidates,
 } from "@/lib/hunter/sanitize"
 import { buildSurveyPrompt, MAX_SURVEY_POINTS, SURVEY_THEMES } from "@/lib/hunter/survey-prompt"
-import type { HunterAccidentSummary, HunterAnalyzeResult, HunterRegion, HunterScene } from "@/lib/hunter/types"
+import type {
+  HunterAccidentSummary,
+  HunterAnalyzeResult,
+  HunterFallbackReason,
+  HunterRegion,
+  HunterScene,
+} from "@/lib/hunter/types"
 import { askVision, safeUsageSink, type HunterAiUsage, type VisionFailure, type VisionOptions } from "@/lib/hunter/vision-request"
 import type { LabeledImage } from "@/lib/vision/labeled-image"
 
@@ -52,12 +59,17 @@ export interface AnalyzeHunterOptions {
   readonly allowRetry?: boolean
   /** AI を 1 回呼ぶごとに使用量を渡す(ルートが使用量のログに書く)。 */
   readonly onUsage?: (usage: HunterAiUsage) => void
-  /** 写真の一部を切り出す方法。既定は Cloudflare Images(計測のときだけ差し替える)。 */
+  /** 写真の一部を切り出す方法(本番は imagesCropperFor)。省略すると、拡大なしで写真全体だけを見直す。 */
   readonly cropper?: PhotoCropper
 }
 
-/** 見直しを始めるのに最低限ほしい残り時間。これより短ければ 1 回目の結果で出す。 */
-const MIN_REVIEW_MS = 12_000
+const withoutCrops: PhotoCropper = async (_image, regions) => regions.map(() => null)
+
+/**
+ * 見直しを始めるのに最低限ほしい残り時間。これより短ければ 1 回目の結果で出す。
+ * 計測では見直しの半分が 16 秒までに終わった。短い残りで始めても、多くは終わらずに待たせるだけになる。
+ */
+const MIN_REVIEW_MS = 18_000
 
 /** 見直しの結果と、候補ごとに切り出した範囲(見るべき点を写真全体の位置へ直すのに使う)。 */
 interface ReviewOutcome {
@@ -116,6 +128,11 @@ interface SurveyOutcome {
   readonly dangerPoints: readonly RawDangerPoint[]
   readonly safePoints: readonly RawSafePoint[]
   readonly scene: HunterScene | null
+  /**
+   * 候補が 1 つも無かったときに伝える理由。失敗した担当や「判別できない」と言った担当がいれば、
+   * 「見つからなかった」ではなくそちらを伝える(半分しか調べていないため)。
+   */
+  readonly emptyReason: HunterFallbackReason
   /** Claude で答えた担当がいれば、そのモデル名。 */
   readonly model?: string
 }
@@ -147,13 +164,15 @@ async function requestSurvey(
     ),
   )
   const answers = [hidden, path].flatMap((a) => (a.value ? [a.value] : []))
-  if (answers.length === 0) return hidden.failure ?? path.failure ?? "ai_error"
+  const failure = hidden.failure ?? path.failure
+  if (answers.length === 0) return failure ?? "ai_error"
   return {
     // 片方だけが「判別できない」と言い、もう片方が候補を挙げているときは、使える写真として見直しに回す
     imageUsable: answers.some((a) => a.imageUsable),
     dangerPoints: answers.filter((a) => a.imageUsable).flatMap((a) => a.dangerPoints),
     safePoints: path.value?.safePoints ?? [],
     scene: sanitizeScene(path.value?.scene ?? null),
+    emptyReason: failure ?? (answers.some((a) => !a.imageUsable) ? "unusable" : "empty"),
     model: hidden.model ?? path.model,
   }
 }
@@ -163,7 +182,7 @@ async function requestSurvey(
  * いかなる失敗(ネットワーク/JSON破損/空/解析不能)も throw せず guide で吸収する。
  */
 export async function analyzeHunterImage(imageBase64: string, options: AnalyzeHunterOptions): Promise<HunterAnalyzeResult> {
-  const { sessionId, accidentSummary, allowRetry = true, cropper = cropWithImagesBinding } = options
+  const { sessionId, accidentSummary, allowRetry = true, cropper = withoutCrops } = options
   const visionOptions: VisionOptions = {
     deadline: createDeadline(),
     onUsage: safeUsageSink(options.onUsage),
@@ -178,7 +197,10 @@ export async function analyzeHunterImage(imageBase64: string, options: AnalyzeHu
   const { scene } = survey
   const safePoints = sanitizeSafePoints(survey.safePoints, { sessionId })
   const candidates = selectCandidates(survey.dangerPoints, MAX_SURVEY_POINTS)
-  if (candidates.length === 0) return buildGuideMode(accidentSummary, "empty", safePoints, sessionId)
+  // 安全の工夫は「見つからなかった」ときだけ引き継ぐ(失敗のときは、もう一度ためしてもらう)
+  const guide = (reason: HunterFallbackReason) =>
+    buildGuideMode(accidentSummary, reason, reason === "empty" ? safePoints : [], sessionId)
+  if (candidates.length === 0) return guide(survey.emptyReason)
 
   // 2) 見直す。1 回目が Gemini だったときは、Claude が使えないので最初から Gemini に頼む。
   const review = await requestReview(imageBase64, candidates, scene, accidentSummary, cropper, {
@@ -186,13 +208,19 @@ export async function analyzeHunterImage(imageBase64: string, options: AnalyzeHu
     skipClaude: !survey.model,
   })
 
-  // 3) 仕上げ(文の検証・重複の整理・当たり枠)。何も残らなければ empty。
+  // 3) 仕上げ(文の検証・重複の整理・当たり枠)。
   const merged = mergeReview(candidates, review?.points ?? null, review?.cropAreas)
   const { hazards, quizzes, notes, sources } = sanitizeDangerPoints(
-    merged.map((m) => ({ ...m.point, kind: fixKindByScene(m.point.kind, scene) })),
+    merged.map((m) => ({
+      ...m.point,
+      kind: fixKindByScene(m.point.kind, scene),
+      // 近くの事故データが無いのに、AI が事故との関係を書くことがある
+      accidentLink: accidentSummary.hasData ? m.point.accidentLink : null,
+    })),
     { sessionId },
   )
-  if (hazards.length === 0) return buildGuideMode(accidentSummary, "empty", safePoints, sessionId)
+  // 何も残らないとき: 見直しまで終わっていれば「見つからなかった」、終わっていなければ「調べられなかった」
+  if (hazards.length === 0) return guide(review ? "empty" : "ai_error")
 
   return {
     mode: "explore",

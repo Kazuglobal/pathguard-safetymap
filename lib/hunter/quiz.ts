@@ -67,6 +67,7 @@ function themeFor(hazard: HunterHazard): string | null {
  * 見つかった危険(hazards)と、その種類の問題(quizzes)から写真連動のクイズを生成する。
  * quizzes[i] は hazards[i] に対応する。
  * - 高信頼&適度な大きさの点だけ place(写真タップ)へ昇格(誤審を抑止)。
+ *   同じ名前の危険がほかにもある写真では聞かない(正しいほうを押しても、もう片方だと不正解になる)。
  * - それ以外は同じ点の choice(4択)へ。
  * - 変化をつけるため place は最大 ceil(max/2) 件。
  */
@@ -89,7 +90,8 @@ export function buildPhotoQuiz(
     // 事故の一言は 1 問目にだけ添える(3 問連続で同じ文が並ぶと解説の情報量が下がる)。
     const reality = i === 0 && accident ? realityLine(accident) : ""
 
-    if (isPlaceEligible(hazard) && placeCount < placeBudget) {
+    const isOnlyOne = hazards.filter((h) => h.type === hazard.type).length === 1
+    if (isOnlyOne && isPlaceEligible(hazard) && placeCount < placeBudget) {
       placeCount += 1
       items.push({
         id: `q-place-${i}`,

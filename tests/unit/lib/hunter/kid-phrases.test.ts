@@ -29,11 +29,26 @@ describe("物の名前", () => {
     expect(safeThing("たかい　へい ")).toBe("たかい へい")
     expect(safeThing("しろい 車")).toBe("しろい 車")
   })
+  it("「たてもの」は使い、「へいの」のように途中で切れたことばは使わない", () => {
+    expect(safeThing("おおきな たてもの")).toBe("おおきな たてもの")
+    expect(safeThing("へいの")).toBeNull()
+  })
   it.each(["", "black car", "へい1", "駐車場", "へいの かげ", "へいが", "とても ながい なまえの ものだよ", null, 3])("%s は使わない", (text) => {
     expect(safeThing(text)).toBeNull()
   })
   it("使えないときは、種類ごとの決まった名前にする", () => {
     expect(whyDangerous("blind_corner", { x: 0.1, y: 0.6 }, NEAR, "wall")).toBe("左がわの かべや たてもので、むこうが 見えないよ。車や 人が 出てくるかも。")
+  })
+})
+
+describe("場所のことばは、どの文に入れても意味が変わらない", () => {
+  it("「前は」(むかしは、とも読める)と「ここは 歩道が ない」は使わない", () => {
+    for (const kind of KID_DANGER_KINDS) {
+      const text = whyDangerous(kind, { x: 0.5, y: 0.7 }, NEAR, null)
+      expect(text, kind).not.toMatch(/前は|ここは/)
+      expect(text, kind).toContain("前")
+    }
+    expect(whyDangerous("no_sidewalk", { x: 0.5, y: 0.7 }, NEAR, null)).toBe("前の 道は 歩道が ないよ。車が すぐ 近くを とおるよ。")
   })
 })
 

@@ -34,10 +34,20 @@ interface ReasonTable<K extends string> {
   readonly confusable: ReadonlyArray<ReadonlyArray<K>>
 }
 
+/**
+ * 並べると「それも正しい」と言えてしまう理由の組(角では車も曲がってくる / 工事では物もたおれる / 水たまりはみぞをかくす)。
+ * 誤答を選ぶときだけ使う。同じ場所の危険を 1 つにまとめる判断(areSimilarKinds)には使わない。
+ */
+const ALSO_TRUE_REASONS: ReadonlyArray<ReadonlyArray<HunterDangerKind>> = [
+  ["blind_corner", "turning_car", "crossing_no_signal"],
+  ["construction", "falling_object"],
+  ["flood_dip", "open_ditch"],
+]
+
 const DANGER_TABLE: ReasonTable<HunterDangerKind> = {
   kinds: KID_DANGER_KINDS,
   reasons: KID_REASON_BY_KIND,
-  confusable: CONFUSABLE_KIND_GROUPS,
+  confusable: [...CONFUSABLE_KIND_GROUPS, ...ALSO_TRUE_REASONS],
 }
 
 const SAFE_TABLE: ReasonTable<HunterSafeKind> = {

@@ -56,6 +56,13 @@ function arg(name: string): string | null {
 }
 const flag = (name: string) => process.argv.includes(`--${name}`)
 
+const OPTIONS = ["photos", "truth", "label", "compare", "only", "repeat", "concurrency", "thinking", "review-thinking", "offline", "no-crop"]
+/** 打ちまちがいや --help で、お金のかかる計測を始めない。 */
+function rejectUnknownOptions(): void {
+  const unknown = process.argv.slice(2).filter((a) => a.startsWith("--") && !OPTIONS.includes(a.slice(2)))
+  if (unknown.length > 0) throw new Error(`知らないオプションです: ${unknown.join(" ")}(使えるもの: ${OPTIONS.map((o) => `--${o}`).join(" ")})`)
+}
+
 /** 写真の場所。正解に file があればそれ、無ければ --photos のフォルダの同じ名前。見つからなければ null。 */
 function photoFile(name: string, truth: PhotoTruth, dir: string | null): string | null {
   if (truth.file) return path.resolve(truth.file)
@@ -253,6 +260,7 @@ function report(outDir: string, truth: TruthTable, only: (name: string) => boole
 }
 
 async function main(): Promise<void> {
+  rejectUnknownOptions()
   const label = arg("label") ?? "run"
   const compare = arg("compare")
   const truth = JSON.parse(fs.readFileSync(arg("truth") ?? "scripts/hunter-eval/truth.public.json", "utf8")) as TruthTable

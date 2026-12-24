@@ -71,6 +71,7 @@ vi.mock("@/components/safety-quest/hunter/quiz-panel", () => ({ HunterQuizPanel:
 vi.mock("@/components/safety-quest/hunter/care-card", () => ({ CareCard: () => null }))
 
 import { HunterGame } from "@/components/safety-quest/hunter/hunter-game"
+import { GUIDE_COPY_BY_REASON } from "@/lib/hunter/fallback-hazards"
 import { SESSION_FAILURE_COPY } from "@/lib/hunter/session-client"
 
 const hazard = {
@@ -112,14 +113,19 @@ function installFetch(sessionResponse: Response) {
   return fetchMock
 }
 
-/** home → select → mask → pin → consent → analyzing → mode → explore(当たり → 理由を答えて全発見) まで進める。 */
-async function playThroughToExplore() {
+/** home → select → mask → pin → consent → analyzing まで進める。 */
+async function sendPhoto() {
   fireEvent.click(screen.getByRole("button", { name: /ぼうけんスタート/ }))
   const input = screen.getByLabelText("カメラで とる")
   fireEvent.change(input, { target: { files: [new File(["x"], "road.jpg", { type: "image/jpeg" })] } })
   fireEvent.click(await screen.findByText("mask-confirm"))
   fireEvent.click(await screen.findByText("pin-confirm"))
   fireEvent.click(await screen.findByRole("button", { name: /OK！はじめる/ }))
+}
+
+/** 写真を送ったあと、mode → explore(当たり → 理由を答えて全発見) まで進める。 */
+async function playThroughToExplore() {
+  await sendPhoto()
   fireEvent.click(await screen.findByText("たんけんモード"))
   fireEvent.click(await screen.findByText("canvas-tap"))
   // 場所が当たったら「どうして あぶない？」→ 答えるまで終われない
@@ -128,6 +134,26 @@ async function playThroughToExplore() {
   fireEvent.click(within(dialog).getByRole("button", { name: "角の むこうが 見えない から" }))
   await screen.findByText("ぜんぶ みつけた！こたえあわせへ")
 }
+
+describe("HunterGame — 危険が 1 つも出なかったとき", () => {
+  it.each([
+    ["ai_error", GUIDE_COPY_BY_REASON.ai_error],
+    ["unusable", GUIDE_COPY_BY_REASON.unusable],
+    ["empty", GUIDE_COPY_BY_REASON.empty],
+  ])("%s の理由をそのまま伝え、「危険は なかった」と読める文を出さない", async (fallbackReason, copy) => {
+    vi.clearAllMocks()
+    window.localStorage.clear()
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(200, {
+      ...analyzeBody, mode: "guide", hazards: [], safePoints: [], usedFallback: true, fallbackReason, noHazardFollow: copy,
+      quiz: [{ id: "g", kind: "choice", theme: null, question: "?", choices: [{ id: "c0", label: "あ" }], correctChoiceId: "c0", explanation: "" }],
+    })))
+    render(<HunterGame />)
+    await sendPhoto()
+    expect(await screen.findByText(copy)).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/見つからなかったよ|すくないみたい|なかったので/)
+    expect(screen.queryByText("たんけんモード")).not.toBeInTheDocument()
+  })
+})
 
 describe("HunterGame — 結果画面の導線と採点契約", () => {
   beforeEach(() => {

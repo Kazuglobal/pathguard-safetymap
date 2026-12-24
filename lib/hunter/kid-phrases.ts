@@ -33,7 +33,7 @@ const MAX_THING_LENGTH = 14
 const THING_CHARS = /^[ぁ-んァ-ヶー\u3000 一-龯]+$/
 const KANJI = /[一-龯]/
 /** 文に組みこむと二重になることば(「へいの かげの かげから」など)で終わるものは使わない。 */
-const THING_TAIL = /(かげ|むこう|うしろ|ところ|から|ので|が|を|に|で|の)$/
+const THING_TAIL = /(かげ|むこう|うしろ|ところ|から|ので|が|を|に|で|(?<!たても|のりも)の)$/
 
 /** AI が書いた物の名前を、そのまま使ってよいか確かめる。だめなら null。 */
 export function safeThing(text: unknown): string | null {
@@ -60,15 +60,17 @@ const WHY_BY_KIND: Readonly<Record<HunterDangerKind, (place: string, thing: stri
   driveway: (place, thing) => `${place}の ${thing}から、車が 出てくるかも。`,
   crossing_no_signal: (place) => `${place}の わたる ところには 信号が ないよ。車が 止まって くれないかも。`,
   turning_car: (place) => `${place}の わたる ところに 車が 曲がってくるかも。きみに 気づいて いないかも。`,
-  no_sidewalk: () => "ここは 歩道が ない 道だよ。車が すぐ 近くを とおるよ。",
+  // 「ここは」と言わない(手前には歩道がある写真で、道のようすの説明と食い違う)
+  no_sidewalk: (place) => `${place}の 道は 歩道が ないよ。車が すぐ 近くを とおるよ。`,
   narrow_sidewalk: (place) => `${place}の 歩道は せまいよ。車道に 近くなるよ。`,
   parked_car_shadow: (place, thing) => `${place}の ${thing}の かげは 見えないよ。人や 車が 出てくるかも。`,
   open_ditch: (place) => `${place}に みぞや だんさが あるよ。ころんだり 落ちたり するかも。`,
   flood_dip: (place) => `${place}の 道に 水が あるよ。すべりやすいよ。`,
-  construction: (place) => `${place}は こうじで いつもの ところを とおれないかも。`,
+  // 「前は」は「むかしは」とも読めるので使わない
+  construction: (place) => `${place}の 道は こうじで、いつもの ところを とおれないかも。`,
   railway_crossing: (place) => `${place}に ふみきりが あるよ。でんしゃは きゅうに 止まれないよ。`,
   falling_object: (place, thing) => `${place}の ${thing}が たおれたり 落ちたり するかも。`,
-  other: (place) => `${place}は ちょっと 気をつけて みてね。`,
+  other: (place) => `${place}の ほうを ちょっと 気をつけて みてね。`,
 }
 
 /** なぜ止まるのか(この写真の場所と物を入れた 1〜2 文)。 */

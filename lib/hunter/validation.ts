@@ -15,7 +15,11 @@ import type {
   HunterTap,
 } from "@/lib/hunter/types"
 
-const MAX_IMAGE_LENGTH = 25 * 1024 * 1024
+/**
+ * 写真(data URL)の長さの上限。画面が送るのは 1〜4MB ほど。
+ * 解析では同じ写真を 2 本同時に AI へ送るので、大きすぎる写真を受けると Worker のメモリ(128MB)を超える。
+ */
+const MAX_IMAGE_LENGTH = 10 * 1024 * 1024
 
 export const hunterPinSchema = z.object({
   latitude: z.number().finite().gte(-90).lte(90),

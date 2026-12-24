@@ -235,6 +235,14 @@ describe("同じ場所の重複を 1 つにまとめる", () => {
     ])).toEqual(["blind_corner", "no_sidewalk"])
   })
 
+  it("枠がほとんど同じでも、種類も見る所もちがえば両方残す(水たまりと「歩道のない道」)", () => {
+    const region = { x: 0.05, y: 0.5, w: 0.45, h: 0.4 }
+    const puddle = at("flood_dip", region, { x: 0.42, y: 0.8 })
+    expect(kinds([at("no_sidewalk", { ...region, x: 0.07 }, { x: 0.14, y: 0.6 }), puddle])).toEqual(["flood_dip", "no_sidewalk"])
+    // 似た種類なら、枠が重なるだけで 1 つにまとめる
+    expect(kinds([at("narrow_sidewalk", { ...region, x: 0.07 }, { x: 0.42, y: 0.8 }, 0.9), at("no_sidewalk", region, { x: 0.14, y: 0.6 })])).toEqual(["narrow_sidewalk"])
+  })
+
   it("左右に分かれた同じ種類の角は、両方残す", () => {
     expect(kinds([
       at("blind_corner", { x: 0.1, y: 0.3, w: 0.15, h: 0.2 }, { x: 0.22, y: 0.42 }),

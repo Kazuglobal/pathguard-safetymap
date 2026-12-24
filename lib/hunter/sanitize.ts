@@ -53,7 +53,7 @@ export const MAX_SHRINKABLE_AREA = 0.7
 export const MAX_SAFE_AREA = 0.55
 /** これより小さい面積(極小)は誤検出として除外。 */
 export const MIN_AREA = 0.004
-/** IoU がこれを超える重複は統合する。 */
+/** 枠の重なり(IoU)がこれを超え、見る所も近いか種類が似ていれば統合する。 */
 export const IOU_DEDUP = 0.5
 /** 見るべき点がこれより近ければ、種類がちがっても同じ場所として 1 つにする(指 1 本の幅の半分)。 */
 export const SAME_SPOT_DISTANCE = 0.05
@@ -191,12 +191,14 @@ interface PlacedPoint {
  * 角と「歩道のない道」のように、枠が重なっても見る所と意味がちがうものは分けて残す。
  */
 export function isSamePlace(a: PlacedPoint, b: PlacedPoint): boolean {
-  if (iou(a.region, b.region) > IOU_DEDUP) return true
   const from = spotOf(a)
   const to = spotOf(b)
   const gap = Math.hypot(from.x - to.x, from.y - to.y)
   if (gap < SAME_SPOT_DISTANCE) return true
-  return areSimilarKinds(a.kind, b.kind) && (gap < SIMILAR_SPOT_DISTANCE || containedShare(a.region, b.region) > CONTAINED_SHARE)
+  const near = gap < SIMILAR_SPOT_DISTANCE
+  const overlapping = iou(a.region, b.region) > IOU_DEDUP
+  if (near && overlapping) return true
+  return areSimilarKinds(a.kind, b.kind) && (near || overlapping || containedShare(a.region, b.region) > CONTAINED_SHARE)
 }
 
 /**
