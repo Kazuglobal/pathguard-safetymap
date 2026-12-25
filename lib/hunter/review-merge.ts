@@ -7,7 +7,7 @@
 // =============================================
 
 import type { RawAiRegion, RawDangerPoint, RawReviewPoint } from "@/lib/hunter/ai-schema"
-import type { HunterDangerKind, HunterPoint, HunterRegion, HunterScene } from "@/lib/hunter/types"
+import type { HunterPoint, HunterRegion } from "@/lib/hunter/types"
 
 /** 見直しを通っていない候補を残してよい、1 回目の確からしさの下限(通ったものより厳しくする)。 */
 export const UNREVIEWED_CONF_MIN = 0.65
@@ -59,13 +59,11 @@ function isSureEnough(point: RawDangerPoint): boolean {
   return (point.confidence ?? 0) >= UNREVIEWED_CONF_MIN
 }
 
-/**
- * 読みとった道のようすと食い違う種類を直す。信号機が写っているのに「信号のない横断」と教えないための最後の砦
- * (依頼文にも書いているが、守られないことがある)。信号のある横断で気をつけるのは曲がってくる車なので、
- * turning_car に直す。
- */
-export function fixKindByScene(kind: HunterDangerKind, scene: HunterScene | null): HunterDangerKind {
-  return kind === "crossing_no_signal" && scene?.signal === true ? "turning_car" : kind
+/** 写真全体の scene.signal は別の交差点のことがある。この横断を制御する信号を確認できたときだけ直す。 */
+function correctCrossingKind(point: RawDangerPoint): RawDangerPoint {
+  return point.kind === "crossing_no_signal" && point.signalControlsCrossing === true
+    ? { ...point, kind: "turning_car" }
+    : point
 }
 
 export interface MergedPoint {
@@ -85,20 +83,21 @@ export function mergeReview(
   const byId = new Map((reviews ?? []).map((r) => [r.id, r]))
   return candidates.flatMap((original, i): MergedPoint[] => {
     const review = byId.get(i + 1)
-    if (!review) return isSureEnough(original) ? [{ point: original }] : []
+    if (!review) return isSureEnough(original) ? [{ point: correctCrossingKind(original) }] : []
     if (!review.keep) return []
     return [
       {
-        point: {
+        point: correctCrossingKind({
           ...original,
           ...refinedPlace(original, review, cropAreas[i] ?? null),
           kind: review.kind ?? original.kind,
+          signalControlsCrossing: review.signalControlsCrossing ?? original.signalControlsCrossing,
           severity: review.severity ?? original.severity,
           confidence: review.confidence ?? original.confidence,
           evidence: review.evidence ?? original.evidence,
           thing: review.thing,
           accidentLink: review.accidentLink,
-        },
+        }),
         ...(review.onSite ? { onSite: review.onSite } : {}),
       },
     ]

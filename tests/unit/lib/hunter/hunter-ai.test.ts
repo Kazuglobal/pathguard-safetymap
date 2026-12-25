@@ -17,6 +17,7 @@ import { ANALYZE_BUDGET_MS } from "@/lib/hunter/deadline"
 import { analyzeHunterImage, isRetryableGeminiError } from "@/lib/hunter/hunter-ai"
 import { KID_ACTION_BY_KIND } from "@/lib/hunter/kid-copy"
 import type { PhotoCropper } from "@/lib/hunter/photo-crop"
+import { pickQuiz } from "@/lib/hunter/quiz-bank"
 import type { HunterAccidentSummary } from "@/lib/hunter/types"
 import { CLAUDE_MAX_IMAGE_BASE64_CHARS } from "@/lib/vision/claude-image"
 
@@ -113,15 +114,51 @@ describe("analyzeHunterImage — さがす → 見直す → 仕上げ", () => {
     expect(r.hazards[0].safeAction).toBe(KID_ACTION_BY_KIND.turning_car)
   })
 
-  it("信号機が写っている写真では、AI が言いはっても「信号のない横断」と教えない", async () => {
-    mockGemini({
-      path: survey([crossing], { scene: { sidewalk: "separated", signal: true, carPaths: [] } }),
-      review: review([keep(1), keep(2, { kind: "crossing_no_signal" })]),
+  describe("写真に信号機が写っているとき", () => {
+    const scene = { sidewalk: "separated", signal: true, carPaths: [] }
+
+    it("手前の脇道と奥の信号付き交差点で、種類・説明・行動・クイズを分ける", async () => {
+      const far = { ...crossing, evidence: "奥の交差点の横断歩道", box_2d: [260, 350, 350, 550], focus: [300, 450], confidence: 0.75 }
+      mockGemini({
+        hidden: survey([]),
+        path: survey([{ ...crossing, evidence: "手前の脇道を渡る所" }, far], { scene }),
+        // 両方とも選択問題にする。奥の種類が信号の判定と矛盾していても補正する。
+        review: review([
+          keep(1, { kind: "crossing_no_signal", signalControlsCrossing: false, confidence: 0.8 }),
+          keep(2, { kind: "crossing_no_signal", signalControlsCrossing: true, confidence: 0.75 }),
+        ]),
+      })
+      const r = await analyzeHunterImage(PNG, opts)
+      expect(r.scene?.signal).toBe(true)
+      expect(kinds(r)).toEqual(["crossing_no_signal", "turning_car"])
+      expect(r.hazards[0].kidExplanation).toContain("信号が ない")
+      expect(r.hazards[1].kidExplanation).toContain("曲がってくる")
+      for (const [i, kind] of (["crossing_no_signal", "turning_car"] as const).entries()) {
+        expect(r.hazards[i].safeAction).toBe(KID_ACTION_BY_KIND[kind])
+        const { question, explanation } = pickQuiz(kind, opts.sessionId, 0)
+        expect(r.quiz[i]).toMatchObject({ kind: "choice", question, explanation })
+      }
     })
-    const r = await analyzeHunterImage(PNG, opts)
-    expect(kinds(r)).not.toContain("crossing_no_signal")
-    expect(kinds(r)).toContain("turning_car")
-    expect(r.hazards.map((h) => h.kidExplanation).join()).not.toContain("信号が ない")
+
+    it.each([
+      { kind: "crossing_no_signal", signalControlsCrossing: null },
+      { kind: "crossing_no_signal" },
+      { signalControlsCrossing: "不明" },
+    ])("信号と横断の対応が不明なら、写真全体の信号で上書きしない (%j)", async (verdict) => {
+      mockGemini({ hidden: survey([]), path: survey([crossing], { scene }), review: review([keep(1, verdict)]) })
+      expect(kinds(await analyzeHunterImage(PNG, opts))).toEqual(["crossing_no_signal"])
+    })
+
+    it.each([true, null])("見直しが失敗しても、この横断の信号の判定だけを使う (%j)", async (signalControlsCrossing) => {
+      mockGemini({
+        hidden: survey([]),
+        path: survey([{ ...crossing, signalControlsCrossing }], { scene }),
+        review: new Error("Gemini request failed: 400 Bad Request"),
+      })
+      const r = await analyzeHunterImage(PNG, opts)
+      expect(r.reviewed).toBe(false)
+      expect(kinds(r)).toEqual([signalControlsCrossing ? "turning_car" : "crossing_no_signal"])
+    })
   })
 
   it("拡大した画像を見出しつきで見せ、その中の位置を写真全体の位置へ直す", async () => {

@@ -14,6 +14,9 @@ export interface KindGuide {
   readonly not?: string
 }
 
+export const CROSSING_SIGNAL_GUIDE = `- signalControlsCrossing: 横断の候補ごとに、信号機の向きとわたる場所を確かめる。この横断を信号が制御していれば true、信号のない横断なら false、対応が分からなければ null。遠くの別の交差点に信号機が写っているだけで true にしない。
+  true の横断は crossing_no_signal ではなく turning_car にする。`
+
 export const KIND_GUIDE: Readonly<Record<HunterDangerKind, KindGuide>> = {
   blind_corner: {
     when: "へい・生けがき・建物・しげみの はしで、その先の道(曲がった先・交わる道)が見えない角",
@@ -33,7 +36,7 @@ export const KIND_GUIDE: Readonly<Record<HunterDangerKind, KindGuide>> = {
   crossing_no_signal: {
     when: "信号の無い横断歩道、または信号の無い道へ出る・わたって進む所(T字路や停止線の先もふくむ)",
     box: "実際にわたる路面。focus はわたる所のまんなか",
-    not: "信号機が写っている横断歩道(turning_car を考える)",
+    not: "信号がその横断を制御している所(turning_car)",
   },
   turning_car: {
     when: "交差点で、右左折する車の通り道と、子どもがわたる所が重なる所(信号があっても同じ)",

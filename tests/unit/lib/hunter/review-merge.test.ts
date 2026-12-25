@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { RawDangerPoint, RawReviewPoint } from "@/lib/hunter/ai-schema"
-import { fixKindByScene, fromCropPoint, MAX_FOCUS_SHIFT, mergeReview, regionAround, toCropPoint, UNREVIEWED_CONF_MIN } from "@/lib/hunter/review-merge"
+import { fromCropPoint, MAX_FOCUS_SHIFT, mergeReview, regionAround, toCropPoint, UNREVIEWED_CONF_MIN } from "@/lib/hunter/review-merge"
 
 const point = (over: Partial<RawDangerPoint> = {}): RawDangerPoint => ({
   kind: "blind_corner", region: { x: 0.1, y: 0.4, w: 0.2, h: 0.2 }, focus: { x: 0.28, y: 0.5 }, severity: "high", confidence: 0.8, evidence: "1回目", ...over,
@@ -41,6 +41,31 @@ describe("mergeReview", () => {
     expect(mergeReview([point({ confidence: undefined })], null)).toHaveLength(0)
   })
 
+  it("信号が制御する横断だけを補正し、候補番号ごとに見直しの判断を優先する", () => {
+    const crossing = point({ kind: "crossing_no_signal" })
+    const merged = mergeReview(
+      [{ ...crossing, signalControlsCrossing: true }, crossing, point()],
+      [
+        kept(2, { kind: "crossing_no_signal", signalControlsCrossing: true }),
+        kept(1, { kind: "crossing_no_signal", signalControlsCrossing: false }),
+        kept(3, { signalControlsCrossing: true }),
+      ],
+    )
+    expect(merged.map((m) => m.point.kind)).toEqual(["crossing_no_signal", "turning_car", "blind_corner"])
+  })
+
+  it("見直しが無いときも、その横断を制御する信号が確認できた候補だけを補正する", () => {
+    const crossing = point({ kind: "crossing_no_signal" })
+    const merged = mergeReview([crossing, { ...crossing, signalControlsCrossing: true }], null)
+    expect(merged.map((m) => m.point.kind)).toEqual(["crossing_no_signal", "turning_car"])
+  })
+
+  it("見直しで信号の対応が分からない場合は、同じ横断について1回目に確認できた情報を使う", () => {
+    const crossing = point({ kind: "crossing_no_signal", signalControlsCrossing: true })
+    const [merged] = mergeReview([crossing], [kept(1, { signalControlsCrossing: null })])
+    expect(merged.point.kind).toBe("turning_car")
+  })
+
   it("拡大画像の中の点を写真全体へ直し、枠もその点が中に入るようにずらす", () => {
     const area = { x: 0, y: 0.3, w: 0.5, h: 0.4 }
     const [{ point: p }] = mergeReview([point()], [kept(1, { focus: { x: 0.7, y: 0.5 } })], [area])
@@ -72,16 +97,5 @@ describe("regionAround", () => {
     expect(moved.w).toBe(0.2)
     expect(moved.x + moved.w).toBeLessThanOrEqual(1)
     expect(moved.y).toBeGreaterThanOrEqual(0)
-  })
-})
-
-describe("fixKindByScene", () => {
-  it("信号機が写っていれば「信号のない横断」を「曲がってくる車」に直す。ほかはそのまま", () => {
-    const scene = { sidewalk: "separated" as const, signal: true, detail: null }
-    expect(fixKindByScene("crossing_no_signal", scene)).toBe("turning_car")
-    expect(fixKindByScene("blind_corner", scene)).toBe("blind_corner")
-    expect(fixKindByScene("crossing_no_signal", { ...scene, signal: false })).toBe("crossing_no_signal")
-    expect(fixKindByScene("crossing_no_signal", { ...scene, signal: null })).toBe("crossing_no_signal")
-    expect(fixKindByScene("crossing_no_signal", null)).toBe("crossing_no_signal")
   })
 })

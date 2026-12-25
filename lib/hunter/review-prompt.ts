@@ -8,7 +8,7 @@
 // =============================================
 
 import { KID_LABEL_BY_KIND } from "@/lib/hunter/kid-copy"
-import { kindGuideLines } from "@/lib/hunter/kind-guide"
+import { CROSSING_SIGNAL_GUIDE, kindGuideLines } from "@/lib/hunter/kind-guide"
 import { formatPoint, reviewFocusSection, type HunterPromptCoords } from "@/lib/hunter/prompt-coords"
 import { accidentHintBlock } from "@/lib/hunter/survey-prompt"
 import type { HunterAccidentSummary, HunterDangerKind, HunterPoint, HunterScene } from "@/lib/hunter/types"
@@ -44,7 +44,7 @@ function candidateLines(input: ReviewPromptInput, coords: HunterPromptCoords): s
 function sceneLines(scene: HunterScene | null): string {
   if (!scene) return ""
   const sidewalk = { separated: "車道と分かれた歩道がある", narrow: "せまい歩道がある", none: "歩道が無い", unknown: "はっきりしない" }[scene.sidewalk]
-  return `\n【1回目に読みとった道のようす(まちがいもありうる)】歩く所: ${sidewalk} / 信号機: ${scene.signal === null ? "はっきりしない" : scene.signal ? "写っている" : "写っていない"}\n`
+  return `\n【1回目に読みとった道のようす(まちがいもありうる)】歩く所: ${sidewalk}\n`
 }
 
 export function buildReviewPrompt(input: ReviewPromptInput, coords: HunterPromptCoords): string {
@@ -64,7 +64,8 @@ keep を false にするのは、次のどれかが写真ではっきり分か�
 次は落とす理由にならない: 遠い・小さい / 横断歩道や大きな交差点ではない / 1つの地点ではなく、歩くあいだ気をつける区間である(歩道のない道など)。
 わき道・路地・出入口の角も blind_corner として正しい。横断歩道がなくても、信号のない道へ出る・わたって進む所は crossing_no_signal として正しい。
 残すものは、種類と位置を確かめて直す。
-- 種類が合わなければ、下の一覧から正しいものに直す。信号機が写っている交差点の横断歩道は crossing_no_signal ではなく turning_car。
+${CROSSING_SIGNAL_GUIDE}
+- 種類が合わなければ、下の一覧から正しいものに直す。
 - focus を、下の決まりに合わせて置き直す(めやすは1回目の点で、ずれていることがある)。
 
 【種類(kind)】
@@ -89,6 +90,7 @@ ${accidentHintBlock(input.accident)}
       "id": 1,
       "check": "",
       "keep": true,
+      "signalControlsCrossing": null,
       "kind": "blind_corner",
       "focus": ${formatPoint({ x: 0.42, y: 0.61 }, coords)},
       "severity": "high",

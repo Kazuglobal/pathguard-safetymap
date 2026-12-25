@@ -36,6 +36,8 @@ export interface RawAiRegion {
 export interface RawDangerPoint {
   /** 生成時に最初に書かせる根拠(分析・eval採取用。表示系は読まない)。 */
   evidence?: string
+  /** この横断を信号が制御しているか。対応が分からなければ null、未回答なら undefined。 */
+  signalControlsCrossing?: boolean | null
   kind: HunterDangerKind
   region: RawAiRegion
   /** いちばん見るべき 1 点(正規化座標)。無い・壊れていれば undefined。 */
@@ -89,6 +91,7 @@ export interface RawReviewPoint extends Omit<RawDangerPoint, "kind" | "region"> 
 
 const zNum = z.coerce.number().finite()
 const zKind = z.preprocess((v) => normalizeKind(v), z.enum(KID_DANGER_KINDS))
+const crossingSignalSchema = z.boolean().nullable().optional().catch(undefined)
 
 const regionSchema = z.object({ x: zNum, y: zNum, w: zNum, h: zNum })
 
@@ -168,6 +171,7 @@ function preprocessCoords(point: unknown): unknown {
 const dangerPointSchema = z.preprocess(preprocessCoords, z.object({
   // 分析用。HunterHazard へは入れず、検証してから おうちの人むけの parentNotes にだけ出す。
   evidence: z.string().optional().catch(undefined),
+  signalControlsCrossing: crossingSignalSchema,
   kind: zKind,
   region: regionSchema,
   focus: pointSchema.optional().catch(undefined),
@@ -196,6 +200,7 @@ const sceneSchema = z.object({
 const reviewPointSchema = z.preprocess(preprocessCoords, z.object({
   id: z.coerce.number().int().min(1),
   keep: imageUsableSchema,
+  signalControlsCrossing: crossingSignalSchema,
   kind: z.enum(KID_DANGER_KINDS).optional().catch(undefined),
   focus: pointSchema.optional().catch(undefined),
   severity: severitySchema,

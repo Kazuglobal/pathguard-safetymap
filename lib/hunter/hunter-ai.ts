@@ -25,7 +25,7 @@ import { buildGuideMode } from "@/lib/hunter/fallback-hazards"
 import { CLAUDE_REVIEW_SETTINGS, CLAUDE_SURVEY_SETTINGS } from "@/lib/hunter/hunter-claude"
 import type { PhotoCrop, PhotoCropper } from "@/lib/hunter/photo-crop"
 import { buildPhotoQuiz } from "@/lib/hunter/quiz"
-import { fixKindByScene, mergeReview, toCropPoint } from "@/lib/hunter/review-merge"
+import { mergeReview, toCropPoint } from "@/lib/hunter/review-merge"
 import { buildReviewPrompt, type ReviewCandidate } from "@/lib/hunter/review-prompt"
 import {
   MAX_ON_SITE_LENGTH,
@@ -213,7 +213,6 @@ export async function analyzeHunterImage(imageBase64: string, options: AnalyzeHu
   const { hazards, quizzes, notes, sources } = sanitizeDangerPoints(
     merged.map((m) => ({
       ...m.point,
-      kind: fixKindByScene(m.point.kind, scene),
       // 近くの事故データが無いのに、AI が事故との関係を書くことがある
       accidentLink: accidentSummary.hasData ? m.point.accidentLink : null,
     })),

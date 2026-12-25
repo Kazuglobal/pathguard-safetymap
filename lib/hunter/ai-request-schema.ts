@@ -31,6 +31,7 @@ const regionSchema = {
 
 /** box_2d / focus は整数の配列(長さは zod 側で確かめる。minItems には頼らない)。 */
 const intArraySchema = { type: "ARRAY", items: { type: "INTEGER" } }
+const crossingSignalSchema = { type: "BOOLEAN", nullable: true } as const
 
 /** 座標の形式ごとの properties・生成順。 */
 function coordFields(format: HunterCoordFormat): {
@@ -99,13 +100,16 @@ export function buildSurveyResponseSchema(theme: SurveyTheme, format: HunterCoor
           type: "OBJECT",
           properties: {
             evidence: { type: "STRING" },
+            ...(theme === "path" ? { signalControlsCrossing: crossingSignalSchema } : {}),
             kind: { type: "STRING", enum: [...SURVEY_KINDS[theme]] },
             ...coords.properties,
             severity: { type: "STRING", enum: ["high", "medium", "low"] },
             confidence: { type: "NUMBER" },
           },
           required: ["kind", boxKeyOf(format), "severity", "confidence"],
-          propertyOrdering: ["evidence", "kind", ...coords.keys, "severity", "confidence"],
+          propertyOrdering: [
+            "evidence", ...(theme === "path" ? ["signalControlsCrossing"] : []), "kind", ...coords.keys, "severity", "confidence",
+          ],
         },
       },
       ...(withSafePoints ? { safePoints: { type: "ARRAY", items: buildSafePointSchema(format) } } : {}),
@@ -129,6 +133,7 @@ export function buildReviewResponseSchema() {
             id: { type: "INTEGER" },
             check: { type: "STRING" },
             keep: { type: "BOOLEAN" },
+            signalControlsCrossing: crossingSignalSchema,
             kind: { type: "STRING", enum: [...KID_DANGER_KINDS] },
             focus: intArraySchema,
             severity: { type: "STRING", enum: ["high", "medium", "low"] },
@@ -141,7 +146,7 @@ export function buildReviewResponseSchema() {
           // keep=false のときは残りを書かせないので、必須は 3 つだけ。
           required: ["id", "check", "keep"],
           propertyOrdering: [
-            "id", "check", "keep", "kind", "focus", "severity", "confidence",
+            "id", "check", "keep", "signalControlsCrossing", "kind", "focus", "severity", "confidence",
             "thing", "evidence", "onSite", "accidentLink",
           ],
         },

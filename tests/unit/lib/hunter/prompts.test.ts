@@ -44,6 +44,8 @@ describe("1 回目「さがす」の依頼文", () => {
     }
     expect(hidden).toContain("シャッターが閉まっていても")
     expect(path).toContain("目の前を横切る道へ出る所(横断歩道や停止線が無くても)")
+    expect(path).toContain("signalControlsCrossing")
+    expect(hidden).not.toContain("signalControlsCrossing")
     // 安全の工夫は片方だけに頼む(同じ物が 2 回出ないように)
     expect(path).toContain("safePoints")
     expect(hidden).not.toContain('"safePoints"')
@@ -92,8 +94,10 @@ describe("2 回目「見直す」の依頼文", () => {
     expect(prompt).toContain("keep を false にするのは、次のどれかが写真ではっきり分かるときだけ")
     expect(prompt).toContain("次は落とす理由にならない: 遠い・小さい")
     expect(prompt).toContain("歩くあいだ気をつける区間")
-    expect(prompt).toContain("信号機が写っている交差点の横断歩道は crossing_no_signal ではなく turning_car")
-    expect(prompt).toContain("信号機: 写っている")
+    expect(prompt).toContain("signalControlsCrossing")
+    expect(prompt).toContain("対応が分からなければ null")
+    expect(prompt).toContain("true の横断は crossing_no_signal ではなく turning_car")
+    expect(prompt).not.toContain("信号機: 写っている")
   })
 
   it("子ども向けの文・行動・クイズは書かせない(確かめた言葉で組み立てるため)", () => {
@@ -129,9 +133,18 @@ describe("Gemini の応答スキーマ", () => {
     expect(point.required).toEqual(["kind", "box_2d", "severity", "confidence"])
   })
 
+  it("横断ごとの信号は、歩く所の担当と見直しで不明(null)も答えられる", () => {
+    const path = buildSurveyResponseSchema("path").properties.dangerPoints.items
+    const review = buildReviewResponseSchema().properties.points.items
+    for (const point of [path, review]) {
+      expect(point.properties.signalControlsCrossing).toEqual({ type: "BOOLEAN", nullable: true })
+      expect(point.required).not.toContain("signalControlsCrossing")
+    }
+  })
+
   it("見直しは、確かめたこと(check)を書いてから残すかどうかを決めさせる", () => {
     const point = (buildReviewResponseSchema() as any).properties.points.items
-    expect(point.propertyOrdering.slice(0, 5)).toEqual(["id", "check", "keep", "kind", "focus"])
+    expect(point.propertyOrdering.slice(0, 6)).toEqual(["id", "check", "keep", "signalControlsCrossing", "kind", "focus"])
     expect(point.required).toEqual(["id", "check", "keep"])
     expect(point.properties.kind.enum).toEqual([...KID_DANGER_KINDS])
   })

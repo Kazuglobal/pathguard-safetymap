@@ -9,7 +9,7 @@
 // =============================================
 
 import { accidentTypeToKind, KID_LABEL_BY_KIND, type HunterDangerKind } from "@/lib/hunter/kid-copy"
-import { kindGuideLines } from "@/lib/hunter/kind-guide"
+import { CROSSING_SIGNAL_GUIDE, kindGuideLines } from "@/lib/hunter/kind-guide"
 import { boxKey, coordExample, coordSection, type HunterPromptCoords } from "@/lib/hunter/prompt-coords"
 import type { HunterAccidentSummary } from "@/lib/hunter/types"
 
@@ -56,7 +56,7 @@ const THEME_TEXT: Readonly<Record<SurveyTheme, ThemeText>> = {
     task: "あなたの担当は「歩く所・わたる所・路面」です。子どもが歩いて進む道すじをたどり、車と近くなる所、わたる所、足もとがあぶない所をさがしてください(角や物かげは別の点検員が見ます)。",
     observe: `- standing: 撮った人が立っている所(歩道 / 道のはし / 車の中 など)
 - sidewalk: separated=縁石や柵で車道と分かれた歩道がある / narrow=歩道はあるがせまい / none=歩道が無い(白線だけも none) / unknown
-- signal: 車用か歩行者用の信号機が写っていれば true
+- signal: 写真のどこかに車用か歩行者用の信号機が写っていれば true
 - carPaths: 子どもが進む先で、車が横切る・曲がってくる所を写っているだけ全部(目の前を左右に走る道、交差点、横断歩道)
 - detail: 大人向けに、道の形・歩く所・見通し・車の速さが出やすそうかを、写真で分かる事実だけで80字以内`,
     order: `① 足もとから先へ、自分が歩く所。歩道はあるか、とぎれないか、せまくならないか
@@ -116,7 +116,7 @@ ${kindGuideLines(kinds)}
 ${coordSection(coords)}
 
 【そのほかの項目】
-- evidence: 「何が・どこを・どうするか」を、写真で見える事実だけで40字以内。種類と位置は evidence を書いたあとに決める。
+- evidence: 「何が・どこを・どうするか」を、写真で見える事実だけで40字以内。種類と位置は evidence を書いたあとに決める。${theme === "path" ? `\n${CROSSING_SIGNAL_GUIDE}` : ""}
 - confidence: 0.8以上=原因も状況もはっきり見える / 0.6〜0.8=一部かくれている・遠い / 0.45〜0.6=見えるが小さい。0.45 より低いものは出さない。
 - severity: 歩く子がけがをする重さで high / medium / low。${safePoints}
 - imageUsable: 暗すぎる・ぼけている・道の写真でないときは false にして、ほかは空にする。
@@ -127,7 +127,7 @@ ${accidentHintBlock(accident, kinds)}
   "scene": ${text.sceneExample},
   "dangerPoints": [
     {
-      "evidence": "",
+      "evidence": "",${theme === "path" ? '\n      "signalControlsCrossing": null,' : ""}
       "kind": "${kinds[0]}",
       ${coordExample(coords)},
       "severity": "high",
