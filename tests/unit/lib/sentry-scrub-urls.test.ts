@@ -83,6 +83,17 @@ describe('Sentry に送る URL からクエリを落とす(UIUX改装 項目60)'
     expect(scrubBreadcrumbUrls({ message: 'params query=西新宿2-8-1 lat=35.68' }).message).toBe('params [filtered] [filtered]')
   })
 
+  it('Mapbox の API のように、座標や検索語をパスに書く URL も、その部分を落とす', () => {
+    const walk = 'https://api.mapbox.com/directions/v5/mapbox/walking/140.47668,36.37093;140.4712,36.3814?geometries=geojson&access_token=pk.x'
+    const safe = 'https://api.mapbox.com/directions/v5/mapbox/walking/[filtered]'
+    expect(scrubBreadcrumbUrls({ category: 'fetch', data: { method: 'GET', url: walk } }).data).toEqual({ method: 'GET', url: safe })
+    expect(scrubSpanUrls({ description: `GET ${walk}`, data: { 'http.url': walk } })).toEqual({ description: `GET ${safe}`, data: { 'http.url': safe } })
+    expect(scrubBreadcrumbUrls({ message: `GET https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent('水戸市大工町1-2-3')}.json?country=jp 200` }).message)
+      .toBe('GET https://api.mapbox.com/geocoding/v5/mapbox.places/[filtered] 200')
+    // 地図の見た目・タイルの URL には位置の手がかりがないので、そのまま残す
+    expect(scrubBreadcrumbUrls({ message: 'GET https://api.mapbox.com/styles/v1/mapbox/streets-v12' }).message).toBe('GET https://api.mapbox.com/styles/v1/mapbox/streets-v12')
+  })
+
   it('クエリの値にかっこが入っていても、1つの語に URL がいくつあっても、クエリを残さない', () => {
     expect(scrubBreadcrumbUrls({ message: 'GET /api/mapbox/geocode?query=西新宿(2丁目)[8-1]{x} 500' }).message).toBe('GET /api/mapbox/geocode 500')
     expect(scrubBreadcrumbUrls({ message: 'see(https://a.example/x?addr=1,https://b.example/y?lat=2)' }).message).toBe('see(https://a.example/x')

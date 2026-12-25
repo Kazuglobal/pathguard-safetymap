@@ -22,6 +22,12 @@ const QUERY_END = /[\s"'`<>]/
 const SENSITIVE_PARAMETER = /(?:^|[^a-z0-9_])(?:query|q|search|address|addr|lat|lng|lon|latitude|longitude|min_?lat|max_?lat|min_?lng|max_?lng|bbox|bounds|center|proximity|user_?location|coordinates|waypoints|email|endpoint|code|state|token|access_token|refresh_token)=/i
 
 /**
+ * Mapbox の API は、座標や住所の検索語を、クエリではなくパスに書く。そこから先を落とす。
+ * 例: /directions/v5/mapbox/walking/<出発地>;<目的地>、/geocoding/v5/mapbox.places/<検索語>.json
+ */
+const PLACE_IN_PATH = /(\/v\d+\/(?:mapbox\.places(?:-permanent)?|mapbox\/(?:walking|cycling|driving(?:-traffic)?))\/)[^\s"'`<>?#]+/gi
+
+/**
  * 文字を1回だけ読む。語(空白・引用符で区切ったもの)の中で「/」のあとに ? # %3F が来たら、
  * そこから語の終わりまでを落とす(かっこ・別の URL が続いても、まとめて落とす)
  */
@@ -52,7 +58,7 @@ function stripQueriesAfterPaths(text: string): string {
 export function stripQueriesInText(text: string): string {
   const limited = text.length > MAX_SCRUB_LENGTH ? `${text.slice(0, MAX_SCRUB_LENGTH)}…` : text
   // パスの無い「query=…」なども、位置・住所などの名前なら語ごと落とす
-  return stripQueriesAfterPaths(limited).split(/(\s+)/)
+  return stripQueriesAfterPaths(limited).replace(PLACE_IN_PATH, '$1[filtered]').split(/(\s+)/)
     .map((part) => (SENSITIVE_PARAMETER.test(part) ? '[filtered]' : part)).join('')
 }
 
