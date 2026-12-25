@@ -75,6 +75,8 @@ const MIN_REVIEW_MS = 18_000
 interface ReviewOutcome {
   readonly points: RawReviewPoint[]
   readonly cropAreas: readonly (HunterRegion | null)[]
+  /** Claude が答えたか(Gemini に切り替わったら false)。 */
+  readonly byClaude: boolean
 }
 
 /** 候補と切り出した画像を、依頼文の「何枚目」と同じ番号で組にする(1 枚目は写真全体)。 */
@@ -122,7 +124,8 @@ async function requestReview(
     },
     options,
   )
-  return answer.value ? { points: answer.value, cropAreas: candidates.map((_, i) => crops[i]?.area ?? null) } : null
+  if (!answer.value) return null
+  return { points: answer.value, cropAreas: candidates.map((_, i) => crops[i]?.area ?? null), byClaude: Boolean(answer.model) }
 }
 
 /** 1 回目(2 人の担当の結果を合わせたもの)。 */
@@ -138,6 +141,8 @@ interface SurveyOutcome {
   readonly emptyReason: HunterFallbackReason
   /** Claude で答えた担当がいれば、そのモデル名。 */
   readonly model?: string
+  /** 横断と信号を見る担当(path)に、Claude が答えたか。 */
+  readonly pathByClaude: boolean
 }
 
 /**
@@ -177,6 +182,7 @@ async function requestSurvey(
     scene: sanitizeScene(path.value?.scene ?? null),
     emptyReason: failure ?? (answers.some((a) => !a.imageUsable) ? "unusable" : "empty"),
     model: hidden.model ?? path.model,
+    pathByClaude: Boolean(path.model),
   }
 }
 
@@ -211,11 +217,19 @@ export async function analyzeHunterImage(imageBase64: string, options: AnalyzeHu
     skipClaude: !survey.model,
   })
 
+  // 信号機が写っていて、それがこの横断のものかを Claude が「分からない」と答えたら、「信号が ない」と言い切らず
+  // 「曲がってくる車」にする(計測でまちがえた 10 回のうち 9 回が、「分からない」と答えたものだった)。
+  // 「この横断に信号は無い」と答えたものは、写真のどこかに信号機があっても、そのまま残す。
+  const crossingsByClaude = review ? review.byClaude : survey.pathByClaude
+  const signalUnclear = (point: RawDangerPoint) =>
+    crossingsByClaude && scene?.signal === true && point.kind === "crossing_no_signal" && point.signalControlsCrossing !== false
+
   // 3) 仕上げ(文の検証・重複の整理・当たり枠)。
   const merged = mergeReview(candidates, review?.points ?? null, review?.cropAreas)
   const { hazards, quizzes, notes, sources } = sanitizeDangerPoints(
     merged.map((m) => ({
       ...m.point,
+      kind: signalUnclear(m.point) ? ("turning_car" as const) : m.point.kind,
       // 近くの事故データが無いのに、AI が事故との関係を書くことがある
       accidentLink: accidentSummary.hasData ? m.point.accidentLink : null,
     })),

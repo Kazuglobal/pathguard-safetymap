@@ -13,7 +13,8 @@ import type { ImageSize } from "@/lib/vision/image-size"
 
 export type HunterPromptCoords = HunterCoordFormat | { readonly pixels: ImageSize }
 
-function isPixels(coords: HunterPromptCoords): coords is { readonly pixels: ImageSize } {
+/** Claude への依頼か(ピクセル座標で頼むのは Claude だけ)。 */
+export function isPixels(coords: HunterPromptCoords): coords is { readonly pixels: ImageSize } {
   return typeof coords === "object" && coords !== null
 }
 

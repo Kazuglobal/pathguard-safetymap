@@ -366,7 +366,8 @@ describe("analyzeHunterImage — Claude(Haiku 5.5)を先に使う", () => {
     expect(first.prompt).toContain("幅 1600 ピクセル × 高さ 1200 ピクセル")
     expect(first.prompt).not.toContain("0〜1000")
     const [second] = claudeCalls("review")
-    expect(second.effort).toBe("medium")
+    // 「中」にしても正確さは変わらず、長く待つ 1 割の時間だけが 28 秒 → 36 秒に延びた
+    expect(second).toMatchObject({ effort: "low", timeoutMs: 35_000 })
     expect(second.extraImages!.map((i) => i.label)).toEqual(["2枚目: 候補1のまわりを拡大", "3枚目: 候補2のまわりを拡大"])
     expect(second.prompt).toContain("2枚目(拡大・幅 800 × 高さ 600 ピクセル)")
 
@@ -402,6 +403,53 @@ describe("analyzeHunterImage — Claude(Haiku 5.5)を先に使う", () => {
     expect(r.hazards[0].safeAction).toBe(KID_ACTION_BY_KIND[kind])
     const { question, explanation } = pickQuiz(kind, opts.sessionId, 0)
     expect(r.quiz[0]).toMatchObject({ kind: "choice", question, explanation })
+  })
+
+  it.each([
+    { signal: true, survey: null, review: null, kind: "turning_car" },
+    { signal: true, survey: undefined, review: undefined, kind: "turning_car" },
+    // どちらか 1 回でも「この横断に信号は無い」と答えていれば、奥の別の信号機で上書きしない
+    { signal: true, survey: false, review: null, kind: "crossing_no_signal" },
+    { signal: true, survey: null, review: false, kind: "crossing_no_signal" },
+    // 信号機がどこにも写っていない
+    { signal: false, survey: null, review: null, kind: "crossing_no_signal" },
+  ] as const)("写っている信号機がこの横断のものか Claude が分からないときは、「信号が ない」と言い切らない (%j)", async (c) => {
+    const verdict = (signalControlsCrossing: boolean | null | undefined) => ({ kind: "crossing_no_signal", signalControlsCrossing })
+    mockClaude({
+      hidden: survey([]),
+      path: survey([{ ...nearPx, ...verdict(c.survey) }], { scene: { sidewalk: "separated", signal: c.signal } }),
+      review: review([keep(1, verdict(c.review))]),
+    })
+    const r = await analyzeHunterImage(PNG, opts)
+    expect(kinds(r)).toEqual([c.kind])
+    expect(r.hazards[0].kidExplanation).toContain(c.kind === "turning_car" ? "曲がってくる" : "信号が ない")
+  })
+
+  it("「分からない」を「曲がってくる車」にしても、同じ横断歩道に同じ危険を 2 つ並べない", async () => {
+    const unclear = { signalControlsCrossing: null }
+    const wide = { ...nearPx, ...unclear, box: [190, 740, 1070, 830], focus: [590, 790] }
+    const edge = { ...nearPx, ...unclear, kind: "turning_car", box: [890, 730, 1160, 850], focus: [1020, 800], confidence: 0.5 }
+    mockClaude({
+      hidden: survey([]),
+      path: survey([wide, edge], { scene: { sidewalk: "none", signal: true } }),
+      review: review([keep(1, { ...unclear, kind: "crossing_no_signal" }), keep(2, { ...unclear, kind: "turning_car" })]),
+    })
+    expect(kinds(await analyzeHunterImage(PNG, opts))).toEqual(["turning_car"])
+  })
+
+  it.each([
+    { name: "横断を見る担当と見直しを Gemini が答えた", path: new Error("overloaded"), geminiPath: true },
+    { name: "見直しだけ Gemini が答えた", path: undefined, geminiPath: false },
+  ])("横断を最後に見たのが Gemini なら、Claude 用の決まりを当てはめない ($name)", async ({ path, geminiPath }) => {
+    const scene = { sidewalk: "separated", signal: true }
+    const judged = { kind: "crossing_no_signal" }
+    mockClaude({
+      hidden: survey([]),
+      path: path ?? survey([{ ...nearPx, ...judged, signalControlsCrossing: null }], { scene }),
+      review: new Error("overloaded"),
+    })
+    mockGemini({ ...(geminiPath ? { path: survey([crossing], { scene }) } : {}), review: review([keep(1, judged)]) })
+    expect(kinds(await analyzeHunterImage(PNG, opts))).toEqual(["crossing_no_signal"])
   })
 
   it("1 回目の両方で Claude が失敗したら Gemini に切り替え、見直しでは Claude を試さない", async () => {

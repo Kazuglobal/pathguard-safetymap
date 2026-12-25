@@ -133,6 +133,23 @@ describe("2 回目「見直す」の依頼文", () => {
     expect(prompt).not.toContain("信号機: 写っている")
   })
 
+  it("Claude には落としてよい理由を絞り、実際に多かったまちがった理由を打ち消す。Gemini の文は変えない", () => {
+    const claude = buildReviewPrompt(input([candidate()]), PIXELS)
+    const gemini = buildReviewPrompt(input([candidate()]), "box2d")
+    for (const reason of ["いま車や人が写っていない", "角の先の道が少し見えている", "ちがう危険が近い・重なって見える"]) {
+      expect(claude.indexOf(reason)).toBeGreaterThan(claude.indexOf("次は落とす理由にならない"))
+      expect(gemini).not.toContain(reason)
+    }
+    // 0.45 より低いと、残しても表に出ない(下の「confidence」の決まりと sanitize の足切り)
+    expect(claude).toContain("迷ったら残して、confidence を 0.45〜0.55 にする")
+    // 同じ1本の横断歩道の右と左は、種類がちがっても 1 つにしてよい(「ちがう危険は両方残す」と食いちがわない)
+    const sameCrossing = claude.indexOf("同じ1本の横断歩道を指している(右と左、中央と端は同じ1本)")
+    expect(sameCrossing).toBeGreaterThan(0)
+    expect(sameCrossing).toBeLessThan(claude.indexOf("次は落とす理由にならない"))
+    expect(claude).not.toContain("ほかの候補と同じ場所の、同じ危険(よいほうだけを残す")
+    expect(gemini).toContain("ほかの候補と同じ場所の、同じ危険(よいほうだけを残す")
+  })
+
   it("子ども向けの文・行動・クイズは書かせない(確かめた言葉で組み立てるため)", () => {
     const prompt = buildReviewPrompt(input([candidate()]), "box2d")
     for (const word of ["whyDangerous", "safeAction", "quiz", "choices"]) expect(prompt).not.toContain(word)

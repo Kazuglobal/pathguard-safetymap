@@ -9,7 +9,7 @@
 
 import { KID_LABEL_BY_KIND } from "@/lib/hunter/kid-copy"
 import { CROSSING_SIGNAL_GUIDE, kindGuideLines, SIGNAL_MAP_EXAMPLE } from "@/lib/hunter/kind-guide"
-import { formatPoint, reviewFocusSection, type HunterPromptCoords } from "@/lib/hunter/prompt-coords"
+import { formatPoint, isPixels, reviewFocusSection, type HunterPromptCoords } from "@/lib/hunter/prompt-coords"
 import { accidentHintBlock } from "@/lib/hunter/survey-prompt"
 import type { HunterAccidentSummary, HunterDangerKind, HunterPoint, HunterScene } from "@/lib/hunter/types"
 import type { ImageSize } from "@/lib/vision/image-size"
@@ -51,6 +51,29 @@ function sceneLines(scene: HunterScene | null): string {
   return `\n【1回目に読みとった道のようす(まちがいもありうる)】歩く所: ${sidewalk}\n`
 }
 
+const DROP_RULES = `keep を false にするのは、次のどれかが写真ではっきり分かるときだけ。
+- 根拠の物が写っていない、または見まちがい(影・看板・家の一部など)
+- 「見えない」と書いてあるのに、その先の道が写真で見えている
+- 歩く子の見通し・歩く所・足もと・頭の上に関係しない(庭の中、ふつうの家の玄関や門、道の向こうがわの家の塀だけのことなど)
+- ほかの候補と同じ場所の、同じ危険(よいほうだけを残す。同じ交差点でも入口と出口の横断歩道は重複にしない)
+次は落とす理由にならない: 遠い・小さい / 横断歩道や大きな交差点ではない / 1つの地点ではなく、歩くあいだ気をつける区間である(歩道のない道など)。`
+
+/**
+ * Claude 用。Claude は正しい候補を落としすぎる(計測では、落とした 31 件のうち 20 件が正しかった)。
+ * 落としてよい理由を絞り、実際に多かったまちがった理由を打ち消す。Gemini の文は変えない(こちらは計測できていない)。
+ */
+const CAREFUL_DROP_RULES = `keep を false にしてよいのは、次の4つのどれかが写真ではっきり分かるときだけ。
+- 根拠の物が写っていない、または見まちがい(影・看板・家の一部など)
+- 歩く子の通る所に関係しない(庭の中、閉まったふつうの家の玄関や門、道の向こうがわの家の塀だけのことなど)
+- 「横断」の候補どうしが、同じ1本の横断歩道を指している(右と左、中央と端は同じ1本)。よいほうだけを残す。入口と出口の横断歩道は重複にしない
+- ほかの候補と同じ1つの出入口を指していて、危険も同じ(よいほうだけを残す)
+次は落とす理由にならない。
+- いま車や人が写っていない(探しているのは「出てくるかもしれない所」。だれも写っていないのがふつう)
+- 角の先の道が少し見えている(子どもの目の高さでは、へいや車にかくれて見えないことが多い)
+- 角とその先の横断歩道のように、ちがう危険が近い・重なって見える(両方残す)
+- 遠い・小さい / 横断歩道や大きな交差点ではない / 1つの地点ではなく、歩くあいだ気をつける区間である(歩道のない道など)
+迷ったら残して、confidence を 0.45〜0.55 にする。`
+
 export function buildReviewPrompt(input: ReviewPromptInput, coords: HunterPromptCoords): string {
   const hasCrops = input.candidates.some((c) => c.crop !== null)
   return `あなたは小学校の通学路を点検する専門家です。別の点検員が、1枚目の写真から「1〜2年生の子が、止まる・よく見る・はなれるべき場所」の候補を挙げました。
@@ -63,12 +86,7 @@ ${sceneLines(input.scene)}
 ${CROSSING_SIGNAL_GUIDE}
 横断の check は1枚目で signalMap と照合し、どの交差点の入口か出口か、どこから車が曲がってくるかを書く。拡大は路面の位置を確かめるために使う。
 
-keep を false にするのは、次のどれかが写真ではっきり分かるときだけ。
-- 根拠の物が写っていない、または見まちがい(影・看板・家の一部など)
-- 「見えない」と書いてあるのに、その先の道が写真で見えている
-- 歩く子の見通し・歩く所・足もと・頭の上に関係しない(庭の中、ふつうの家の玄関や門、道の向こうがわの家の塀だけのことなど)
-- ほかの候補と同じ場所の、同じ危険(よいほうだけを残す。同じ交差点でも入口と出口の横断歩道は重複にしない)
-次は落とす理由にならない: 遠い・小さい / 横断歩道や大きな交差点ではない / 1つの地点ではなく、歩くあいだ気をつける区間である(歩道のない道など)。
+${isPixels(coords) ? CAREFUL_DROP_RULES : DROP_RULES}
 わき道・路地・出入口の角も blind_corner として正しい。横断歩道がなくても、信号のない道へ出る・わたって進む所は crossing_no_signal として正しい。
 残すものは、種類と位置を確かめて直す。
 - 種類が合わなければ、下の一覧から正しいものに直す。

@@ -60,6 +60,13 @@ export const SAME_SPOT_DISTANCE = 0.05
 /** 似た種類どうしは、見るべき点がこれより近いか、片方の枠がほとんど中に入っていれば 1 つにする。 */
 export const SIMILAR_SPOT_DISTANCE = 0.1
 const CONTAINED_SHARE = 0.75
+/**
+ * 横断どうしは、枠がこれより重なり、高さもこれよりそろっていれば、同じ 1 本の横断歩道(右と左・中央と端)とみなす。
+ * 計測した写真では、別の横断歩道は枠が重ならないか、手前と奥で高さがずれていた。
+ */
+const SAME_CROSSING_SHARE = 0.1
+const SAME_CROSSING_HEIGHT = 0.5
+const CROSSING_KINDS: readonly HunterDangerKind[] = ["crossing_no_signal", "turning_car"]
 /** 当たり判定を寛容にするための最小辺(中心膨張)。 */
 export const MIN_REGION = 0.12
 /** 1枚あたりの危険ポイント上限(低学年の集中時間に配慮)。 */
@@ -186,6 +193,16 @@ interface PlacedPoint {
   readonly focus: HunterPoint | null
 }
 
+/** 同じ 1 本の横断歩道の、別の部分を囲んでいるか。 */
+function isSameCrossing(a: PlacedPoint, b: PlacedPoint): boolean {
+  if (![a.kind, b.kind].every((kind) => CROSSING_KINDS.includes(kind))) return false
+  const sharedHeight = Math.min(a.region.y + a.region.h, b.region.y + b.region.h) - Math.max(a.region.y, b.region.y)
+  return (
+    sharedHeight > Math.min(a.region.h, b.region.h) * SAME_CROSSING_HEIGHT &&
+    containedShare(a.region, b.region) > SAME_CROSSING_SHARE
+  )
+}
+
 /**
  * 同じ場所の同じ危険か。子どもには「もう見つけた所に、もう 1 つある」と見えるので 1 つにまとめる。
  * 角と「歩道のない道」のように、枠が重なっても見る所と意味がちがうものは分けて残す。
@@ -198,6 +215,7 @@ export function isSamePlace(a: PlacedPoint, b: PlacedPoint): boolean {
   const near = gap < SIMILAR_SPOT_DISTANCE
   const overlapping = iou(a.region, b.region) > IOU_DEDUP
   if (near && overlapping) return true
+  if (isSameCrossing(a, b)) return true
   return areSimilarKinds(a.kind, b.kind) && (near || overlapping || containedShare(a.region, b.region) > CONTAINED_SHARE)
 }
 

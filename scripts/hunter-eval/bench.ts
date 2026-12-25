@@ -113,14 +113,25 @@ function surveyHazards(record: BenchRecord): HunterHazard[] | null {
   })))
 }
 
-/** 計測用: --thinking(全部)/ --review-thinking(2 回目だけ)で、Gemini の考える深さを変えて比べる。 */
+/**
+ * 計測用: --thinking(さがす)/ --review-thinking(見直す)で、考える深さを変えて比べる(Claude は effort、Gemini は thinkingLevel)。
+ * 指定しない段階は、アプリの設定のまま。
+ */
 function withThinking(init: RequestInit | undefined): RequestInit | undefined {
   if (typeof init?.body !== "string") return init
   const body = JSON.parse(init.body)
-  const isReview = Boolean(body.generationConfig?.responseSchema?.properties?.points)
-  const level = (isReview ? arg("review-thinking") : null) ?? arg("thinking")
+  const isClaude = Array.isArray(body.messages)
+  const isReview = isClaude ? init.body.includes("別の点検員が、1枚目の写真から") : Boolean(body.generationConfig?.responseSchema?.properties?.points)
+  const level = arg(isReview ? "review-thinking" : "thinking")
   if (!level) return init
-  return { ...init, body: JSON.stringify({ ...body, generationConfig: { ...body.generationConfig, thinkingConfig: { thinkingLevel: level } } }) }
+  const changed = isClaude
+    ? { ...body, output_config: { ...body.output_config, effort: level } }
+    : { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: { thinkingLevel: level } } }
+  const next = JSON.stringify(changed)
+  // Claude の SDK は本文の長さを見出しに書く。直さないと、途中で切れた本文として 400 になる
+  const headers = new Headers(init.headers)
+  if (headers.has("content-length")) headers.set("content-length", String(Buffer.byteLength(next)))
+  return { ...init, headers, body: next }
 }
 
 /** AI への通信の応答だけを控える(送った画像・見出し・鍵は控えない)。 */

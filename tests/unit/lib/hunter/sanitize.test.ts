@@ -243,6 +243,33 @@ describe("同じ場所の重複を 1 つにまとめる", () => {
     expect(kinds([at("narrow_sidewalk", { ...region, x: 0.07 }, { x: 0.42, y: 0.8 }, 0.9), at("no_sidewalk", region, { x: 0.14, y: 0.6 })])).toEqual(["narrow_sidewalk"])
   })
 
+  it("横断どうしの枠が重なっていれば、同じ 1 本の横断歩道として 1 つにまとめる(右と左・中央と端に、同じ危険を 2 つ並べない)", () => {
+    // 計測で実際に 2 つ並んだ形: 点は 0.25 はなれていて、枠は半分ほど重なっている
+    const left = { x: 0.19, y: 0.62, w: 0.42, h: 0.08 }
+    const rightEdge = { x: 0.52, y: 0.61, w: 0.2, h: 0.09 }
+    for (const kind of ["turning_car", "crossing_no_signal"] as const) {
+      expect(kinds([at("turning_car", left, { x: 0.39, y: 0.66 }), at(kind, rightEdge, { x: 0.64, y: 0.67 }, 0.6)])).toEqual(["turning_car"])
+    }
+  })
+
+  it("交差点の手前と奥の横断歩道・横断歩道のわきの車の出入口は、別の場所として残す", () => {
+    const near = { x: 0.15, y: 0.75, w: 0.6, h: 0.15 }
+    expect(kinds([
+      at("turning_car", near, { x: 0.4, y: 0.84 }),
+      at("turning_car", { x: 0.35, y: 0.63, w: 0.35, h: 0.06 }, { x: 0.52, y: 0.67 }),
+    ])).toHaveLength(2)
+    // 手前の枠を大きめに囲むと、奥の枠に少しかかる。高さがずれているので、手前を消して奥だけ残すことはしない
+    expect(kinds([
+      at("turning_car", { x: 0.15, y: 0.7, w: 0.6, h: 0.2 }, { x: 0.4, y: 0.84 }, 0.6),
+      at("turning_car", { x: 0.35, y: 0.6, w: 0.35, h: 0.14 }, { x: 0.52, y: 0.66 }),
+    ])).toHaveLength(2)
+    // 出入口の枠は、横断歩道のはしに少しかかることがある
+    expect(kinds([
+      at("turning_car", near, { x: 0.4, y: 0.84 }),
+      at("driveway", { x: 0.68, y: 0.6, w: 0.2, h: 0.22 }, { x: 0.82, y: 0.7 }),
+    ])).toHaveLength(2)
+  })
+
   it("左右に分かれた同じ種類の角は、両方残す", () => {
     expect(kinds([
       at("blind_corner", { x: 0.1, y: 0.3, w: 0.15, h: 0.2 }, { x: 0.22, y: 0.42 }),

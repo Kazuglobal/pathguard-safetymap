@@ -22,8 +22,11 @@ export interface ClaudeAskSettings {
 
 /** 1 回目「さがす」。時間切れのあとの Gemini と合わせても、解析全体の持ち時間(deadline.ts)に収まる。 */
 export const CLAUDE_SURVEY_SETTINGS: ClaudeAskSettings = { maxTokens: 10_000, timeoutMs: 30_000, effort: "low" }
-/** 2 回目「見直す」。1 つずつ確かめるので、少し深く考えさせる。 */
-export const CLAUDE_REVIEW_SETTINGS: ClaudeAskSettings = { maxTokens: 12_000, timeoutMs: 30_000, effort: "medium" }
+/**
+ * 2 回目「見直す」。深く考えさせても正確さは変わらず、解析全体の待ち時間だけが延びた(長い 1 割で 28 秒 → 36 秒)ので「浅い」。
+ * 見直しだけでいちばん長くかかった 25 秒に余裕を足した時間で打ち切り、Gemini に切り替える。
+ */
+export const CLAUDE_REVIEW_SETTINGS: ClaudeAskSettings = { maxTokens: 12_000, timeoutMs: 35_000, effort: "low" }
 
 /** Claude で解析できる画像なら、送る形と Claude が見る大きさを返す。できなければ null。 */
 export function prepareClaudeHunterImage(imageDataUrl: string): ClaudeHunterImage | null {
