@@ -1,6 +1,6 @@
 import { distanceMeters } from '@/lib/route-privacy'
 import { parseReplayArea, PERIODS, total, type ReplayArea, type ReplayPoint, type Period } from './replay'
-import type { Participant } from './query'
+import type { Participant } from './places'
 
 export type Coord = [number, number]
 export type Condition = 'rain' | 'dusk'

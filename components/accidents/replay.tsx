@@ -6,15 +6,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Baby, Bike, CarFront, ChartNoAxesColumn, ChevronDown, ChevronUp, CircleHelp, CloudRain,
   Footprints, Layers, MapPin, MapPinned, Pause, Play, Route, Search, Share2, Sunrise, X } from 'lucide-react'
 import { BrandLogo } from '@/components/brand/brand-logo'
-import type { Participant } from '@/lib/accidents/query'
+import { loadAreaIndex } from '@/lib/accidents/areas'
+import { placeSubtitle } from '@/lib/accidents/place-text'
+import { ACCIDENT_PLACES_META, DEFAULT_FILTERS, type Participant } from '@/lib/accidents/places'
 import {
-  PERIODS, RADII, hourCounts, inPeriod, matchesReplayArea, nextHour, participantPoints, periodPoints, total, tourStops,
-  type Period, type ReplayArea, type ReplayPoint, type ReplayRecord, type ReplayResponse,
+  PERIODS, RADII, hourCounts, hourlyCounts, inPeriod, loadReplaySpots, nextHour, periodTotals, replayPoints, tourStops,
+  type Period, type ReplayArea, type ReplayPoint, type ReplaySpot,
 } from '@/lib/accidents/replay'
+import { PlaceDetail } from './place-detail'
 import ReplayPlayer from './replay-player'
 import ReplayStop, { STOP_MS, type Tour } from './replay-stop'
-import SourceNotices from './source-notices'
-import DataCredit from './data-credit'
 import { analyzeWalk, conditionCells, sharedView, type Condition, type Path, type Trip } from '@/lib/accidents/family'
 import { WalkEditor, WalkPanel, useMotion, initialMotion } from './replay-walk'
 import { Modal, Sharing, Conditions, Digest, Checklist, Lesson, type Story } from './replay-family'
@@ -23,7 +24,10 @@ import styles from './replay.module.css'
 
 const ReplayMap = dynamic(() => import('./replay-map'), { ssr: false })
 const MapSearch = dynamic(() => import('@/components/map/map-search'), { ssr: false })
-const EMPTY: ReplayRecord[] = []
+const { firstYear, lastYear, radiusMeters } = ACCIDENT_PLACES_META
+const YEARS = `${firstYear}〜${lastYear}年`
+const NO_SPOTS: readonly ReplaySpot[] = []
+const NO_POINTS: ReplayPoint[] = []
 const firstArea: ReplayArea = { latitude: 35.8623, longitude: 139.9715, radius: 1000 }
 const formatRadius = (m: number) => m >= 1000 ? `${m / 1000} km` : `${m} m`
 const participants = [
@@ -39,7 +43,7 @@ function reducedMotion() {
 export default function AccidentReplay() {
   const [area, setArea] = useState(firstArea)
   const [place, setPlace] = useState('柏駅')
-  const [result, setResult] = useState<ReplayResponse | 'error' | null>(null)
+  const [result, setResult] = useState<{ spots: readonly ReplaySpot[] } | 'error' | null>(null)
   const [ready, setReady] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
@@ -50,18 +54,20 @@ export default function AccidentReplay() {
   const [tour, setTour] = useState<Tour | null>(null)
   const help = useRef<HTMLDialogElement>(null)
   const guideButton = useRef<HTMLButtonElement>(null)
-  const data = result && result !== 'error' && result.status === 'ready' ? result : null
-  const records = data?.points ?? EMPTY
-  const filtered = useMemo(() => participantPoints(records, participant), [records, participant])
-  const points = useMemo(() => periodPoints(filtered, period), [filtered, period])
-  const counts = useMemo(() => hourCounts(filtered), [filtered])
+  const data = result !== 'error' ? result : null
+  const spots = data?.spots ?? NO_SPOTS
+  // すべての事故 / 選んだ人が関わった事故 / そのうち、選んだ時間帯の事故
+  const everyone = useMemo(() => replayPoints(spots, 'all', 'all'), [spots])
+  const filtered = useMemo(() => replayPoints(spots, participant, 'all'), [spots, participant])
+  const points = useMemo(() => replayPoints(spots, participant, period), [spots, participant, period])
+  const totals = useMemo(() => periodTotals(spots, participant), [spots, participant])
   const playbackCounts = useMemo(() => hourCounts(points), [points])
   const stops = useMemo(() => tourStops(points, area), [points, area])
   const scope = period === 'all' ? '全時間帯' : PERIODS.find(p => p.id === period)?.name
   const [kid, setKid] = useState(false)
   const [heat, setHeat] = useState(false)
   const [folded, setFolded] = useState(false)
-  const [modal, setModal] = useState<'lesson' | 'share' | 'walk' | null>(null)
+  const [modal, setModal] = useState<'lesson' | 'share' | 'walk' | 'detail' | null>(null)
   const [story, setStory] = useState<Story | null>(null)
   const [condition, setCondition] = useState<Condition | null>(null)
   const [grid, setGrid] = useState<number[][] | 'error' | null>(null)
@@ -73,18 +79,20 @@ export default function AccidentReplay() {
   const nextPlayback = useRef<'auto' | 'story' | 'still'>('auto')
   const cells = useMemo(() => condition && grid && grid !== 'error' ? conditionCells(grid, area, condition) : null,
     [condition, grid, area])
-  const walks = useMemo(() => paths.map(path => analyzeWalk(path, records, area)), [paths, records, area])
+  const walks = useMemo(() => paths.map(path => analyzeWalk(path, everyone, area)), [paths, everyone, area])
   const walk = walks[route]
   const [motion, setMotion] = useMotion(walk)
   const walkPoints = useMemo(() => walk?.stops.map(s => s.point), [walk])
   const scene = story ? PERIODS[story.index]?.id ?? 'all' : period
-  const scenePoints = useMemo(() => periodPoints(filtered, scene), [filtered, scene])
-  const highlights = useMemo(() => tourStops(records, area), [records, area])
+  const scenePoints = useMemo(() => replayPoints(spots, participant, scene), [spots, participant, scene])
+  const counts = useMemo(() => hourlyCounts(spots, participant, scene), [spots, participant, scene])
+  const highlights = useMemo(() => tourStops(everyone, area), [everyone, area])
   const featured = story ? highlights[story.index - 4] : undefined
   const focus = tour ? stops[tour.index] : selected
+  const focusSpot = focus ? spots.find(spot => spot.id === focus.id) : undefined
   const collapsed = folded || !!walk || !!condition || !!story
-  const mapped = condition ? EMPTY : walkPoints ?? (story ? scenePoints : points)
-  const bicycleCount = useMemo(() => total(hourCounts(participantPoints(records, 'bicycle'))), [records])
+  const mapped = condition ? NO_POINTS : walkPoints ?? (story ? scenePoints : points)
+  const bicycleCount = useMemo(() => periodTotals(spots, 'bicycle').all, [spots])
 
   useEffect(() => {
     if (!condition || grid) return
@@ -116,40 +124,26 @@ export default function AccidentReplay() {
     }, STOP_MS)
     return () => clearTimeout(timer)
   }, [story, ready])
-  const years = data?.metadata.years
 
+  // 円がかかる町のファイルをブラウザで読んで数える。さがした場所の位置は、サーバーにも URL にも送らない
   useEffect(() => {
-    const abort = new AbortController()
-    const params = new URLSearchParams({
-      latitude: String(area.latitude), longitude: String(area.longitude), radius: String(area.radius),
-    })
-    async function load() {
-      const request = () => fetch('/api/accidents/replay?' + params, { signal: abort.signal })
-      let response = await request()
-      if (response.status === 503 && !abort.signal.aborted) {
-        await new Promise(resolve => setTimeout(resolve, 600))
-        if (abort.signal.aborted) return
-        response = await request()
-      }
-      if (!response.ok) throw new Error()
-      const next: ReplayResponse = await response.json()
-      if (abort.signal.aborted) return
-      if (next.status === 'ready' && !matchesReplayArea(next, area)) throw new Error()
-      setResult(next)
-    }
-    load().catch(() => { if (!abort.signal.aborted) setResult('error') })
-    return () => abort.abort()
+    let current = true
+    loadAreaIndex().then(index => loadReplaySpots(index, area)).then(
+      loaded => { if (current) setResult({ spots: loaded }) },
+      () => { if (current) setResult('error') },
+    )
+    return () => { current = false }
   }, [area])
 
   // Start a new search at its busiest hour. Changing a filter leaves the summary visible.
-  const lastPlayed = useRef<ReplayResponse | null>(null)
+  const lastPlayed = useRef<typeof data>(null)
   useEffect(() => {
     if (!data || lastPlayed.current === data) return
     lastPlayed.current = data
     const next = nextPlayback.current
     nextPlayback.current = 'auto'
     if (next === 'still' || modal || help.current?.open || condition) return
-    if (next === 'story' && data.points.length && !reducedMotion()) {
+    if (next === 'story' && data.spots.length && !reducedMotion()) {
       setStory({ index: 0, running: true })
       return
     }
@@ -268,10 +262,8 @@ export default function AccidentReplay() {
 
   const notice = !result ? '周辺の事故を集計中…'
     : result === 'error' ? '事故データを読み込めませんでした。'
-    : result.status === 'preparing' ? 'データの公開準備中です。'
-    : result.status === 'tooDense' ? '地点が多すぎます。半径を小さくしてください。'
-    : !records.length ? 'この範囲には表示できる事故地点がありません。'
-    : !filtered.length ? 'この条件に当てはまる事故地点は見つかりませんでした。' : null
+    : !spots.length ? `この範囲には、${YEARS}の事故の記録がありません。安全だという意味ではないので、道の確認は続けましょう。`
+    : !filtered.length ? 'この条件に当てはまる事故の記録はありませんでした。' : null
   const noPeriod = !notice && !points.length
 
   return <main className={styles.page + ' ' + s.app} data-kid={kid} data-folded={collapsed} data-weather={!!condition} onKeyDown={e => {
@@ -284,7 +276,7 @@ export default function AccidentReplay() {
     <header className={styles.header}>
       <Link href="/landing" className={s.brand} aria-label="PathGuardian のホーム"><BrandLogo size="compact" /></Link>
       <h1>{kid ? 'じこマップ' : '交通事故マップ'}</h1>
-      <Link href="/accidents" className={styles.back}><ChartNoAxesColumn size={18} />地域別ランキング</Link>
+      <Link href="/accidents" className={styles.back}><ChartNoAxesColumn size={18} />事故が多い場所</Link>
       <button aria-label="通学路をくらべる" onClick={() => openModal('walk')}><Route size={19}/>{kid ? 'みち' : '通学路'}</button>
       <button aria-pressed={kid} aria-label="こどもモード" onClick={() => { pause(); setKid(!kid) }}>
         <Baby size={19}/>{kid ? 'おとな' : 'こども'}
@@ -313,12 +305,12 @@ export default function AccidentReplay() {
         <div className={styles.summary}>
           <div className={styles.place}>
             <MapPin aria-hidden size={18} /><span title={place}>{place.split('　')[0]}</span>
-            {filtered.length > 0 && <strong><small>全時間帯 </small><span>計 {total(counts).toLocaleString()} 件</span></strong>}
+            {filtered.length > 0 && <strong><small>全時間帯 </small><span>計 {totals.all.toLocaleString()} 件</span></strong>}
           </div>
-          <p>{years && <>{Math.min(...years)}〜{Math.max(...years)}年・</>}全年齢・場所を特定できた事故のみ</p>
+          <p>{YEARS}に起きた、けがや死亡のあった事故</p>
         </div>
         <div className={s.quick}>
-          <button disabled={!records.length || !ready} onClick={() => startStory(!reducedMotion())}>
+          <button disabled={!spots.length || !ready} onClick={() => startStory(!reducedMotion())}>
             <Play size={16} fill="currentColor"/>{kid ? '30びょうでみる' : '30秒で見る'}
           </button>
           <button ref={guideButton} disabled={!stops.length || !ready}
@@ -360,9 +352,7 @@ export default function AccidentReplay() {
       </div>
     </div>
     <div className={styles.deck}>
-      {collapsed && !condition && years && <div className={s.periodNote}>
-        {Math.min(...years)}〜{Math.max(...years)}年・全年齢・場所を特定できた事故のみ
-      </div>}
+      {collapsed && !condition && <div className={s.periodNote}>{YEARS}に起きた、けがや死亡のあった事故</div>}
       {condition ? <Conditions value={condition} change={setCondition} error={grid === 'error'} retry={() => setGrid(null)}
         cells={cells} close={() => setCondition(null)}/> :
         walk && data ? <WalkPanel walks={walks} route={route} motion={motion} change={setMotion}
@@ -372,15 +362,15 @@ export default function AccidentReplay() {
         {notice}
         {walk && <button onClick={stopExtras}>通学路を閉じる</button>}
         {result === 'error' && <button onClick={() => search({ ...area })}>再試行</button>}
-        {data && !!records.length && !filtered.length &&
+        {data && !!spots.length && !filtered.length &&
           <button onClick={() => { seek(null); setParticipant('all') }}>すべてに戻す</button>}
         {data && !filtered.length && area.radius < 3000 &&
           <button onClick={() => search({ ...area, radius: 3000 })}>3 kmに広げる</button>}
-      </div> : focus && data ?
-        <ReplayStop lesson={() => openModal('lesson')} point={focus} area={area} participant={participant} period={period} hour={hour}
-          version={data.metadata.version} tour={tour} length={stops.length} onTour={setTour}
+      </div> : focus && focusSpot ?
+        <ReplayStop lesson={() => openModal('lesson')} point={focus} spot={focusSpot} area={area} period={period} hour={hour}
+          tour={tour} length={stops.length} onTour={setTour} onDetail={() => openModal('detail')}
           onClose={() => { setTour(null); setSelected(null); guideButton.current?.focus() }} /> :
-        <ReplayPlayer kid={kid} onDay={beginDay} counts={counts} period={scene} hour={hour} playing={playing} speed={speed}
+        <ReplayPlayer kid={kid} onDay={beginDay} counts={counts} totals={totals} period={scene} hour={hour} playing={playing} speed={speed}
           onPeriod={id => { seek(null); setPeriod(id) }} onSeek={seek} onSpeed={setSpeed}
           onToggle={() => {
             if (day) { setPlaying(!playing); return }
@@ -388,7 +378,7 @@ export default function AccidentReplay() {
             if (hour === null || !multiple) setHour(nextHour(playbackCounts, null))
             setPlaying(!playing && multiple)
           }}>
-          {story ? <Digest state={story} change={setStory} stop={featured} area={area} counts={counts}
+          {story ? <Digest state={story} change={setStory} stop={featured} area={area} totals={totals}
             bicycle={bicycleCount} kid={kid} end={() => setStory(null)}/> :
             kid ? <div className={s.kidBar}><button onClick={() => openModal('lesson')}>
               <CarFront/>わたりかたを みる</button><button onClick={beginDay}>
@@ -396,29 +386,32 @@ export default function AccidentReplay() {
               {playing && <button aria-label="とめる" onClick={pause}><Pause/></button>}</div> : undefined}
         </ReplayPlayer>}
     </div>
-    {modal && <Modal title={modal === 'walk' ? '通学路の検索' : modal === 'share' ? '共有と印刷' : 'みちのわたりかた'}
+    {modal && <Modal title={modal === 'walk' ? '通学路の検索' : modal === 'share' ? '共有と印刷' : modal === 'detail' ? '地点の詳細' : 'みちのわたりかた'}
       close={() => setModal(null)}>
-      {modal === 'walk' ? <WalkEditor area={area} place={place} trip={trip} onLoad={loadTrip}/> :
+      {modal === 'detail' ? focusSpot?.place && <div className={s.detail}>
+        <h2>{focusSpot.title}</h2>
+        <p>{placeSubtitle(focusSpot.place)}</p>
+        <PlaceDetail place={focusSpot.place} filters={{ ...DEFAULT_FILTERS, participant, time: period }} circleOnMap={false}/>
+      </div> :
+        modal === 'walk' ? <WalkEditor area={area} place={place} trip={trip} onLoad={loadTrip}/> :
         modal === 'share' ? <Sharing area={area} period={period} participant={participant}
           print={() => { setModal(null); window.setTimeout(() => window.print(), 100) }}/> :
         <Lesson bicycle={participant === 'bicycle'}/>}
     </Modal>}
-    <Checklist place={place} area={area} stops={stops} years={years} walk={walk}
+    <Checklist place={place} area={area} stops={stops} years={YEARS} walk={walk}
       filter={scope + '・' + participants.find(p => p.id === participant)?.label}/>
     <dialog ref={help} aria-labelledby="replay-help" className={styles.dialog}>
       <button aria-label="説明を閉じる" onClick={() => help.current?.close()}><X /></button>
       <h2 id="replay-help">地図の見方</h2>
       <p>住所や学校名を入力して候補を選ぶと、緑のピンを中心に点線の円の内側を調べます。地図を動かしても検索範囲は変わりません。</p>
-      <p>「登校」は7時台と8時台、「下校」は14〜16時台、「夕方」は17時台と18時台です。曜日を問わず全年齢の事故を数えています。歩行者と自転車の両方が関わる事故は、どちらの条件にも該当し、「すべて」では1件と数えます。</p>
+      <p>「登校」は平日の7時台と8時台、「下校」は平日の14〜16時台、「夕方」は17時台と18時台です。登校・下校を選んでいるあいだは、棒グラフも土日祝をのぞいて数えます。全年齢の事故が入っています。歩行者と自転車の両方が関わる事故は、どちらの条件にも該当し、「すべて」では1件と数えます。</p>
       <p>日本時間で1時間ごとに集計し、件数が最も多い時間帯から該当のある時間を順に再生します。棒グラフをなぞると好きな時間で止められます。丸が大きく濃いほど件数が多く、灰色はほかの時間の地点です。ヒートマップは件数と近隣の点の集中を示し、縮尺によって変わります。</p>
       <p>「朝から」は6時から24時間を順に再生します。学校名や住所の検索後は、全員の記録をもとに約30秒で時間帯と上位の地点を案内します。端末で動きを減らしている場合は自動再生しません。</p>
       <p>「地点を巡る」では、選択中の時間帯全体で件数の多い地点を最大5か所、同数なら中心に近い順に表示します。距離は緑のピンからの直線距離です。</p>
       <h2>データについて</h2>
-      <p>警察庁の交通事故オープンデータを加工し、交差点や道路を特定できた事故だけを集計しています。丸の位置と半径の判定には交差点・道路の代表点を使います。表示がない場所でも事故が起きている場合があります。</p>
-      {data?.metadata.reconciliation && <p>全国の原本 {data.metadata.reconciliation.uniqueRecords.toLocaleString()} 件のうち、地点を特定できた {data.metadata.reconciliation.assigned.toLocaleString()} 件が対象です。</p>}
-      {data && <SourceNotices sources={data.metadata.sources} version={data.metadata.version} />}
-      <DataCredit />
-      <Link className="underline" href="/accidents">地域別ランキングを見る</Link>
+      <p>警察庁が公開している<a className="underline" href="https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html" target="_blank" rel="noopener noreferrer">交通事故統計情報のオープンデータ</a>の、{YEARS}に起きた、けがや死亡のあった事故をすべて数えています。車が傷ついただけの事故と、高速道路などの事故、位置の記録がない事故は入っていません。</p>
+      <p>半径{radiusMeters}m以内で起きた事故は1つの丸にまとめ、その中心が円の中にあるかどうかで数えます。車や人がたくさん通る所ほど件数は多くなります。件数が少ない所や、丸がない所が、安全とは限りません。</p>
+      <p>交差点と踏切の名前は <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>(ODbL)、町の名前は<a className="underline" href="https://www.e-stat.go.jp/gis" target="_blank" rel="noopener noreferrer">国勢調査の境界(総務省統計局・e-Stat)</a>を加工して付けました。くわしい数え方は「<Link className="underline" href="/accidents#about-data">町の事故が多い場所</Link>」にあります。</p>
     </dialog>
   </main>
 }

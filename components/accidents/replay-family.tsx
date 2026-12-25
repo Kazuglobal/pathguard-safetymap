@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Bike, CarFront, Check, ChevronLeft, ChevronRight, Copy, Footprints, Pause, Play, Printer, Share2, X } from 'lucide-react'
 import { shareHash, type Cell, type Condition, type Walk } from '@/lib/accidents/family'
-import type { Participant } from '@/lib/accidents/query'
-import { PERIODS, inPeriod, positionLabel, total, type Period, type ReplayArea, type ReplayPoint } from '@/lib/accidents/replay'
+import type { Participant } from '@/lib/accidents/places'
+import { PERIODS, positionLabel, total, type Period, type ReplayArea, type ReplayPoint } from '@/lib/accidents/replay'
 import s from './family.module.css'
 
 const source = 'https://www.npa.go.jp/publications/statistics/koutsuu/opendata/2025/opendata_2025.html'
@@ -24,21 +24,21 @@ export function Modal({ title, close, children }: { title: string; close: () => 
 }
 
 export interface Story { index: number; running: boolean }
-export function Digest({ state, change, stop, area, counts, bicycle, end, kid }: {
-  state: Story; change: (d: Story) => void; stop?: ReplayPoint; area: ReplayArea; counts: number[]
+export function Digest({ state, change, stop, area, totals, bicycle, end, kid }: {
+  state: Story; change: (d: Story) => void; stop?: ReplayPoint; area: ReplayArea; totals: Record<Period, number>
   bicycle: number; end: () => void; kid: boolean
 }) {
   const { index, running } = state
   const part = PERIODS[index]
-  const count = part && total(counts.filter((_, h) => inPeriod(h, part.id)))
+  const count = part && totals[part.id]
   const name = kid ? ['いちにち', '学校にいくとき', 'かえるとき', 'ゆうがた'][index] : part?.name
   return <div className={s.story}>
     <div aria-live="polite">
       <small>30秒ガイド　{index + 1} / 6</small>
-      <strong>{stop ? (stop.kind === 'road' ? '道路' : '交差点') + ' ・ ' + positionLabel(area, stop) :
-        part ? name + '　' + count + '件' : 'おうちの人と道を確認しよう'}</strong>
+      <strong>{stop ? stop.title + ' ・ ' + positionLabel(area, stop) :
+        part ? name + '　' + count?.toLocaleString() + '件' : 'おうちの人と道を確認しよう'}</strong>
       <span>{stop ? 'この地点で計' + total(stop.hours) + '件。周りをよく見よう。' :
-        !index ? 'うち自転車が関わる事故は' + bicycle + '件' :
+        !index ? 'うち自転車が関わる事故は' + bicycle.toLocaleString() + '件' :
         part ? part.range + ' ・ ' + (count ? '点が大きいほど件数が多いよ' : '記録がない場所でも気をつけよう') :
         'みぎ、ひだり、もういちどみぎ'}</span>
     </div>
@@ -63,8 +63,8 @@ export function Conditions({ value, cells, error, change, close, retry }: {
       <button onClick={close}>通常の地図へ</button>
     </div>
     {error ? <button onClick={retry}>読み込めませんでした。再試行</button> : <strong aria-live="polite">{cells ?
-      '2025年 ・ ' + (value === 'rain' ? '雨天' : '日没の前後1時間') + '　' + total(cells.map(c => c.count)) + '件' : '集計中…'}</strong>}
-    <p>中心が円内にある約250m四方の区画を集計。道路に対応しない記録も含み、通常表示とは集計対象が異なります。</p>
+      '2025年 ・ ' + (value === 'rain' ? '雨天' : '日没の前後1時間') + '　' + total(cells.map(c => c.count)).toLocaleString() + '件' : '集計中…'}</strong>}
+    <p>約250m四方の区画ごとの、2025年だけの件数です。高速道路などの事故も入っているので、ふだんの地図の件数とは合いません。</p>
     <p><a href={source} target="_blank" rel="noreferrer">警察庁の2025年本票を加工</a> ・ 0件でも安全を意味しません。</p>
   </section>
 }
@@ -98,7 +98,7 @@ export function Sharing({ area, period, participant, print }: {
 }
 
 export function Checklist({ place, area, stops, years, filter, walk }: {
-  place: string; area: ReplayArea; stops: ReplayPoint[]; years?: number[]; filter: string; walk?: Walk
+  place: string; area: ReplayArea; stops: ReplayPoint[]; years: string; filter: string; walk?: Walk
 }) {
   const list = walk ? walk.stops.slice(0, 5).map(s => s.point) : stops
   return <article className={s.sheet}>
@@ -106,14 +106,14 @@ export function Checklist({ place, area, stops, years, filter, walk }: {
     <h2>{place.split('　')[0]}　{walk ? '通学路に沿って確認' : '半径' + area.radius + 'm　' + filter}</h2>
     <p>確認した日　　月　　日　　　いっしょに歩いた人　________________</p>
     <h3>道を歩いて、見つけたことを書こう</h3>
-    {list.map((p, i) => <p key={p.id}>□　{1+i}. {p.kind === 'road' ? '道路' : '交差点'}　{positionLabel(area, p)}　{total(p.hours)}件　メモ ____________________</p>)}
+    {list.map((p, i) => <p key={p.id}>□　{1+i}. {p.title}　{positionLabel(area, p)}　{total(p.hours)}件　メモ ____________________</p>)}
     {!list.length && <p>表示できる地点がありません。実際の道をいっしょに確認しましょう。</p>}
     <h3>おうちの人と、できたらチェック</h3>
     {['わたる前に立ち止まった', 'みぎ、ひだりをよく見た', '車が止まったことをたしかめた', 'わたっている間もまわりを見た'].map(t => <p key={t}>□　{t}</p>)}
     <h3>あしたから気をつけたいこと</h3>
     <p>_________________________________________________________________</p>
-    <p>警察庁 交通事故統計情報のオープンデータを加工 ・ 道路 © OpenStreetMap contributors</p>
-    <small>{years && Math.min(...years)}〜{years && Math.max(...years)}年。地点を特定できた事故のみ。上の一覧は最大5地点。
+    <p>警察庁 交通事故統計情報のオープンデータを加工 ・ 交差点の名前 © OpenStreetMap contributors</p>
+    <small>{years}に起きた、けがや死亡のあった事故。上の一覧は最大5地点。
       {walk && '学校から半径3kmの範囲で、経路から約50m以内の記録。'}記録の少なさは安全の保証ではありません。</small>
   </article>
 }

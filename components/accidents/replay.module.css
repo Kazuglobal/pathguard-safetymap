@@ -17,7 +17,7 @@
 .page button:disabled { opacity: 0.5; cursor: default; }
 .page :is(button, a, input):focus-visible { outline: 3px solid #0660a5; outline-offset: 2px; }
 .header, .header a, .header button, .place, .radius, .now, .transport, .options,
-.controls button, .transport button, .stop a, .message, .wait {
+.controls button, .transport button, .lessonButton, .message, .wait {
   display: flex;
   align-items: center;
 }
@@ -132,8 +132,7 @@
 .stop strong span { margin-left: 12px; font-size: 14px; font-weight: 500; color: var(--muted); }
 .stop p { margin-top: 6px; font-size: 15px; }
 .stop b { color: #b63c0f; }
-.lessonButton { border-radius: 12px; padding: 9px 11px; background: #e0f4ed; color: var(--green); font-weight: 700; font-size: 14px; }
-.stop a { gap: 4px; min-height: 44px; font-weight: bold; color: var(--green); }
+.lessonButton { gap: 5px; min-height: 44px; border-radius: 12px; padding: 9px 11px; background: #e0f4ed; color: var(--green); font-weight: 700; font-size: 14px; }
 .stop .close { justify-content: center; height: 44px; width: 44px; border: 1px solid var(--line); border-radius: 50%; background: white; }
 .stop > i { position: absolute; bottom: 0; left: 3%; width: 94%; height: 4px; background: var(--green); transform-origin: left; animation: advance linear both; }
 @keyframes advance { from { transform: scaleX(0); } to { transform: scaleX(1); } }
@@ -204,7 +203,7 @@
   .number small { font-size: 12px; }
   .stop strong { font-size: 16px; }
   .stop strong span { font-size: 12px; margin-left: 7px; }
-  .stop p, .stop a { font-size: 13px; }
+  .stop p { font-size: 13px; }
   .stop .close { position: absolute; right: 6px; top: 6px; width: 38px; height: 38px; }
 }
 @media (max-width: 360px) {

@@ -6,7 +6,7 @@ const area = { latitude: 35.8623, longitude: 139.9715, radius: 1000 as const }
 const home: Coord = [139.97012, 35.8653]
 const end: Coord = [139.9715, 35.8623]
 const point = (id: string, lng: number, lat: number) => ({
-  id, longitude: lng, latitude: lat, kind: 'intersection' as const, hours: [1, 2],
+  id, title: '交差点', longitude: lng, latitude: lat, hours: [1, 2],
 })
 
 describe('family map', () => {

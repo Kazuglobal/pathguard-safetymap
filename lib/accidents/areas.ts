@@ -1,6 +1,6 @@
 // 市区町村の一覧(public/data/accidents/areas.json)と、町のさがし方。
 
-import { ACCIDENT_PLACES_META, metersBetween, parsePlaceFile, type PlaceFile } from './places'
+import { ACCIDENT_PLACES_META, metersBetween, parsePlaceFile, parseSinglesFile, type AccidentPlace, type PlaceFile, type SingleAccident } from './places'
 
 export interface Area {
   /** 都道府県は2桁、市区町村と政令指定都市は5桁(JIS) */
@@ -12,7 +12,7 @@ export interface Area {
 }
 
 export interface Town extends Area {
-  /** 事故が多い場所のある範囲 [南, 西, 北, 東]。場所が1つもなければ null */
+  /** 事故のある範囲 [南, 西, 北, 東](町のファイルの場所と、1件だけの場所)。事故が1つもなければ null */
   bounds: readonly [number, number, number, number] | null
 }
 
@@ -28,8 +28,6 @@ export interface AreaSelection {
   prefecture: string
   municipality: string
 }
-
-export const NATIONWIDE_SELECTION: AreaSelection = Object.freeze({ prefecture: '', municipality: '' })
 
 const FOLDER = '/data/accidents'
 const CITY_CODES: ReadonlySet<string> = new Set(ACCIDENT_PLACES_META.cityCodes)
@@ -80,6 +78,7 @@ function load<T>(path: string, parse: (value: unknown) => T): Promise<T> {
 
 export const loadAreaIndex = (): Promise<AreaIndex> => load(`${FOLDER}/areas.json`, parseAreaIndex)
 export const loadPlaceFile = (selection: AreaSelection): Promise<PlaceFile> => load(placeFilePath(selection), parsePlaceFile)
+const loadSinglesFile = (town: string): Promise<SingleAccident[]> => load(`${FOLDER}/singles/${town}.json`, parseSinglesFile)
 
 /** テストの間で、読んだファイルを持ち越さない */
 export const forgetLoadedFiles = (): void => cache.clear()
@@ -136,7 +135,7 @@ export interface Point {
   longitude: number
 }
 
-/** その地点から meters 以内に、事故が多い場所があるかもしれない市区町村 */
+/** その地点から meters 以内に、事故の記録があるかもしれない市区町村 */
 export function townsAround(index: AreaIndex, point: Point, meters: number): string[] {
   return index.towns
     .filter(({ bounds }) => {
@@ -146,4 +145,24 @@ export function townsAround(index: AreaIndex, point: Point, meters: number): str
       return metersBetween(point, nearest) <= meters
     })
     .map(({ code }) => code)
+}
+
+/** ある地点を中心にした円 */
+export interface Circle extends Point {
+  meters: number
+}
+
+/** 円の中の「事故が多い場所」。件数の多い順。となりの町と重なる場所は、どちらのファイルにも入っているので1つにする */
+export async function placesAround(index: AreaIndex, circle: Circle): Promise<AccidentPlace[]> {
+  const files = await Promise.all(townsAround(index, circle, circle.meters).map((code) => loadPlaceFile({ prefecture: code.slice(0, 2), municipality: code })))
+  // 同じ場所なら、いつも出す方(事故が少ない町のファイル)を残す
+  const places = new Map<string, AccidentPlace>()
+  for (const place of files.flatMap((file) => file.places)) if (places.get(place.id)?.fatalOnly !== false) places.set(place.id, place)
+  return [...places.values()].filter((place) => metersBetween(place, circle) <= circle.meters).sort((a, b) => b.records.length - a.records.length)
+}
+
+/** 円の中の、1件だけの場所の事故(町のファイルに入っていないもの)。placesAround と合わせると、円の中の道路の事故がすべてそろう */
+export async function singlesAround(index: AreaIndex, circle: Circle): Promise<SingleAccident[]> {
+  const files = await Promise.all(townsAround(index, circle, circle.meters).map(loadSinglesFile))
+  return files.flat().filter((accident) => metersBetween(accident, circle) <= circle.meters)
 }

@@ -15,8 +15,8 @@ const { firstYear, lastYear, recentFrom, radiusMeters } = ACCIDENT_PLACES_META
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index)
 
-/** 1つの場所のくわしい件数。一覧のカードの中で開く */
-export function PlaceDetail({ place, filters }: { place: AccidentPlace; filters: PlaceFilters }) {
+/** 1つの場所のくわしい件数。一覧のカードの中と、「事故の再生」で開く。circleOnMap は、地図にこの場所の円(半径30m)を出しているか */
+export function PlaceDetail({ place, filters, circleOnMap = true }: { place: AccidentPlace; filters: PlaceFilters; circleOnMap?: boolean }) {
   const [shared, setShared] = useState<'idle' | 'copied' | 'failed'>('idle')
   const stats = useMemo(() => placeStats(matchingRecords(place, filters), range(filters.period === 'recent' ? recentFrom : firstYear, lastYear)), [place, filters])
   // ヒントは、条件で絞る前のすべての事故から言う(絞ったあとの件数を、その場所の事実のように書かない)
@@ -71,7 +71,7 @@ export function PlaceDetail({ place, filters }: { place: AccidentPlace; filters:
         </Link>
       </div>
       {shared === 'failed' && <p role="alert" className="text-sm">送れませんでした。画面の URL をコピーして送ってください。</p>}
-      <p className="text-sm leading-6 text-ink-soft">地図の点線の円(半径{radiusMeters}m)の中で起きた事故です。すぐ近くの別の場所に入れた事故は、ここには数えていません。</p>
+      <p className="text-sm leading-6 text-ink-soft">{circleOnMap ? `地図の点線の円(半径${radiusMeters}m)の中` : `この場所の中心から半径${radiusMeters}m以内`}で起きた事故です。すぐ近くの別の場所に入れた事故は、ここには数えていません。</p>
     </div>
   )
 }

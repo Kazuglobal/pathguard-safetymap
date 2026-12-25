@@ -84,20 +84,21 @@ export interface PlaceFile {
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 const DIGIT = new Map([...ALPHABET].map((letter, value) => [letter, value]))
 
+/** text の at 文字めから length 文字を、1つの数として読む(1文字 = 6ビット) */
+function readNumber(text: string, at: number, length: number): number {
+  let value = 0
+  for (let index = at; index < at + length; index += 1) {
+    const digit = DIGIT.get(text[index])
+    if (digit === undefined) throw new Error('事故の記録に使えない文字があります')
+    value = value * 64 + digit
+  }
+  return value
+}
+
 /** 4文字 = 1件。build.py の record_bits と同じ並び */
 export function decodeRecords(text: string): Uint32Array {
   if (text.length % 4 !== 0) throw new Error('事故の記録の長さが違います')
-  const records = new Uint32Array(text.length / 4)
-  for (let index = 0; index < records.length; index += 1) {
-    let bits = 0
-    for (let offset = 0; offset < 4; offset += 1) {
-      const digit = DIGIT.get(text[index * 4 + offset])
-      if (digit === undefined) throw new Error('事故の記録に使えない文字があります')
-      bits = bits * 64 + digit
-    }
-    records[index] = bits
-  }
-  return records
+  return Uint32Array.from({ length: text.length / 4 }, (_, index) => readNumber(text, index * 4, 4))
 }
 
 export const ACCIDENT_TYPES = ['person', 'vehicles', 'single', 'train'] as const
@@ -115,6 +116,8 @@ export interface AccidentRecord {
   dark: boolean
   weather: Weather
   signal: boolean
+  /** 交差点と、そのすぐ近く */
+  intersection: boolean
   dayOff: boolean
 }
 
@@ -130,6 +133,7 @@ export function accidentOf(bits: number): AccidentRecord {
     dark: at(7) === 1,
     weather: WEATHERS[at(5, 3)],
     signal: at(4) === 1,
+    intersection: at(3) === 1,
     dayOff: at(0) === 1,
   }
 }
@@ -178,6 +182,26 @@ export function parsePlaceFile(value: unknown): PlaceFile {
       }
     }),
   }
+}
+
+/** 町のファイルに入っていない、1件だけの場所の事故。名前は調べていない */
+export interface SingleAccident {
+  latitude: number
+  longitude: number
+  /** 事故の条件(accidentOf で読む) */
+  bits: number
+}
+
+const SINGLE_LENGTH = 10
+
+/** 1件 = 10文字(町の南の端からの差3・西の端からの差3・事故の条件4)。build.py の singles_file と同じ並び */
+export function parseSinglesFile(value: unknown): SingleAccident[] {
+  if (!isRecord(value) || !isCount(value.south) || !isCount(value.west) || typeof value.spots !== 'string' || value.spots.length % SINGLE_LENGTH !== 0) throw new Error(BROKEN)
+  const { south, west, spots } = value
+  return Array.from({ length: spots.length / SINGLE_LENGTH }, (_, index) => {
+    const at = index * SINGLE_LENGTH
+    return { latitude: (south + readNumber(spots, at, 3)) / 1e5, longitude: (west + readNumber(spots, at + 3, 3)) / 1e5, bits: readNumber(spots, at + 6, 4) }
+  })
 }
 
 /** 条件に合う事故だけを数えるための判定を作る */

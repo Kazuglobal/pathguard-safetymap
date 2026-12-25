@@ -1,29 +1,22 @@
-// @vitest-environment node
-import { describe, expect, it, vi } from 'vitest'
-import Database from 'better-sqlite3'
-import { readFileSync } from 'node:fs'
-import type { SnapshotMetadata } from '@/lib/accidents/query'
-vi.mock('@opennextjs/cloudflare',()=>({getCloudflareContext:()=>({env:{}})}))
-import type { RankingDatabase } from '@/lib/accidents/server'
-import { replay } from '@/lib/accidents/replay-server'
-import { hourCounts, matchesReplayArea, nextHour, parseReplayArea, total, participantPoints, periodPoints, tourStops } from '@/lib/accidents/replay'
-function fixture(exceptions: SnapshotMetadata['regionalCoverageExceptions'] = [], municipality = '12217', partial = false): RankingDatabase {
-  const db=new Database(':memory:');db.exec(readFileSync('lib/db/traffic-migrations/0002_accident_rankings.sql','utf8'))
-  if(partial)db.exec(readFileSync('lib/db/traffic-migrations/0003_accident_regional_uncertainty.sql','utf8'))
-  const metadata={version:'test-only',updatedAt:'2026-10-10',years:[2023,2024],method:'test fixture',sources:[],regionalCoverageExceptions:exceptions,...(partial?{regionalUncertaintyMethod:'distinct-original-municipality-v1'}:{})}
-  db.prepare('INSERT INTO accident_snapshots VALUES(?,?,?,?)').run('test-only',1,metadata.updatedAt,JSON.stringify(metadata))
-  db.exec("INSERT INTO accident_areas VALUES('test-only','12','','千葉県'),('test-only','12217','12','柏市'),('test-only','22','','静岡県'),('test-only','22138','22','中央区')")
-  for(const [id,count,mask] of [['a',12,1],['b',12,3],['c',9,2]] as const){
-    db.prepare('INSERT INTO accident_locations VALUES(?,?,?,?,?,?,?,?,?)').run('test-only',id,`試験地点${id}`,'intersection',municipality.slice(0,2),municipality,35.8,139.9,'{}')
-    db.prepare('INSERT INTO accident_location_counts VALUES(?,?,?,?,?,?,?,?)').run('test-only',id,2024,7,mask,0,'車両どうし',count)
-  }
-  db.exec("INSERT INTO accident_quality_counts VALUES('test-only','12','12217',2024,7,1,0,12,2,1),('test-only','12','12217',2024,7,3,0,12,0,0),('test-only','12','12217',2024,7,2,0,9,0,0)")
-  db.exec("INSERT INTO accident_quality_counts VALUES('test-only','22','22131',2023,7,0,0,0,5,0)")
-  if(partial)db.exec("INSERT INTO accident_regional_uncertainty_counts VALUES('test-only','12','12217',2024,7,1,0,4,1),('test-only','12','',2024,7,1,0,3,2),('test-only','12','12217',2023,7,1,0,6,0)")
-  return {prepare(sql){const statement=db.prepare(sql);let values:(string|number)[]=[];return {bind(...v){values=v;return this},async first<T>(){return (statement.get(...values)??null) as T|null},async all<T>(){return {results:statement.all(...values) as T[]}}}}}
-}
-describe('hourly accident replay', () => {
-  it('skips empty hours and loops at midnight', () => {
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { forgetLoadedFiles, loadAreaIndex } from '@/lib/accidents/areas'
+import { accidentOf, decodeRecords } from '@/lib/accidents/places'
+import {
+  accidentFacts, dotScale, heatIntensity, hourCounts, hourlyCounts, inPeriod, isWeekdayPeriod, loadReplaySpots, mostDotsInAnHour, nextHour, parseReplayArea, periodTotals, replayPoints, total, tourStops,
+  PERIODS, type ReplayArea, type ReplaySpot,
+} from '@/lib/accidents/replay'
+import { accidentPlaceFile, encodeAccident, placeRow, singlesFile, type TestAccident } from '../../fixtures/accident-places'
+
+const area: ReplayArea = { latitude: 36.38, longitude: 140.46, radius: 500 }
+const spot = (id: string, accidents: readonly TestAccident[], north = 0): ReplaySpot => ({
+  id, title: `${id}交差点`, latitude: area.latitude + north / 10000, longitude: area.longitude, place: null,
+  records: Array.from(decodeRecords(accidents.map(encodeAccident).join('')), accidentOf),
+})
+const times = (count: number, accident: TestAccident) => Array.from({ length: count }, () => accident)
+
+describe('時間ごとの数え方', () => {
+  it('事故のない時間を飛ばし、夜中で最初にもどる', () => {
     const counts = Array(24).fill(0)
     expect(nextHour(counts, null)).toBeNull()
     counts[7] = 1
@@ -32,31 +25,56 @@ describe('hourly accident replay', () => {
     expect(nextHour(counts, 7)).toBe(23)
     expect(nextHour(counts, 23)).toBe(7)
   })
-  const area = { latitude: 35.8, longitude: 139.9, radius: 500 } as const
-  it('counts both parties in their own filters but counts a shared accident only once overall', async () => {
-    const result = await replay(fixture(), area)
-    if (result.status !== 'ready') throw new Error('Expected a published snapshot')
-    const count = (kind: 'pedestrian' | 'bicycle' | 'all') => total(hourCounts(participantPoints(result.points, kind)))
-    expect(count('pedestrian')).toBe(21)
-    expect(count('bicycle')).toBe(24)
-    expect(count('all')).toBe(33)
-    expect(periodPoints(result.points, 'afternoon')).toHaveLength(0)
-    expect(periodPoints(result.points, 'morning')).toHaveLength(3)
-    expect(tourStops(result.points, area).map(p => p.id)).toEqual(['a', 'b', 'c'])
+
+  it('歩行者と自転車の両方が関わる事故は、どちらの条件にも入り、「すべて」では1件', () => {
+    const spots = [spot('a', [...times(3, { hour: 7, pedestrian: true }), ...times(2, { hour: 7, pedestrian: true, bicycle: true }), { hour: 7 }])]
+    expect(['pedestrian', 'bicycle', 'all'].map((who) => periodTotals(spots, who as 'all').all)).toEqual([5, 2, 6])
+    expect(replayPoints(spots, 'bicycle', 'all').map(({ hours }) => hours[7])).toEqual([2])
+    expect(replayPoints(spots, 'bicycle', 'evening')).toEqual([])
   })
-  it('limits a tour to five stops, breaking count ties by distance, and respects commute boundaries', () => {
-    const points = Array.from({length: 7}, (_, i) => ({
-      ...area, latitude: area.latitude + i / 10000, id: String(i), kind: 'road' as const,
-      hours: Array.from({ length: 24 }, (_, h) => h === 16 && i === 6 ? 3 : 1),
-    })).reverse()
-    expect(tourStops(periodPoints(points, 'afternoon'), area).map(p => p.id)).toEqual(['6', '0', '1', '2', '3'])
-    expect(total(hourCounts(periodPoints(points, 'morning')))).toBe(14)
-    expect(total(hourCounts(periodPoints(points, 'afternoon')))).toBe(23)
-    expect(total(hourCounts(periodPoints(points, 'evening')))).toBe(14)
-    expect(total(hourCounts(points))).toBe(170)
+
+  it('登校・下校は土日祝をのぞき、そのあいだは棒グラフの24本も平日だけにそろえる', () => {
+    const spots = [spot('a', [{ hour: 7 }, { hour: 8, dayOff: true }, { hour: 10 }, { hour: 10, dayOff: true }, { hour: 15 }, { hour: 16, dayOff: true }, { hour: 17, dayOff: true }])]
+    expect(periodTotals(spots, 'all')).toEqual({ all: 7, morning: 1, afternoon: 1, evening: 1 })
+    expect(PERIODS.filter(({ id }) => isWeekdayPeriod(id)).map(({ id }) => id)).toEqual(['morning', 'afternoon'])
+    expect(hourlyCounts(spots, 'all', 'all')[10]).toBe(2)
+    expect(hourlyCounts(spots, 'all', 'morning')[10]).toBe(1)
+    // どの時間帯でも、棒のうちその時間の分を足すと、ボタンの件数・地図の点の合計と同じになる
+    for (const { id } of PERIODS) {
+      const bars = hourlyCounts(spots, 'all', id).filter((_, hour) => inPeriod(hour, id))
+      expect([total(bars), total(hourCounts(replayPoints(spots, 'all', id)))]).toEqual([periodTotals(spots, 'all')[id], periodTotals(spots, 'all')[id]])
+    }
   })
-  it('limits searches to the supported area and radii', () => {
-    const params = new URLSearchParams('latitude=35.8&longitude=139.9&radius=500')
+
+  it('巡る地点は多い順に5つまで。同じ件数なら、中心に近い方を先にする', () => {
+    const spots = Array.from({ length: 7 }, (_, at) => spot(String(at), [{ hour: 14 }, { hour: 15 }, ...times(at === 6 ? 3 : 1, { hour: 16 })], at)).reverse()
+    expect(tourStops(replayPoints(spots, 'all', 'afternoon'), area).map(({ id }) => id)).toEqual(['6', '0', '1', '2', '3'])
+  })
+
+  it('点が多いほど小さく、うすくする。少なければ元のまま。再生中の縮尺は、点のいちばん多い時間で決める', () => {
+    expect([0, 1, 60].map((dots) => dotScale(dots, 110, 5))).toEqual([1, 1, 1])
+    // 円の半径110px に650か所: 点の面積の合計が、円の2割になる
+    const size = 5 * dotScale(650, 110, 5)
+    expect(650 * size ** 2 / 110 ** 2).toBeCloseTo(0.2)
+    expect(dotScale(650, 220, 5)).toBeGreaterThan(dotScale(650, 110, 5))
+    expect(dotScale(1e6, 110, 5)).toBe(0.3)
+    expect(heatIntensity(10, 110, 30)).toBe(1.25)
+    expect(heatIntensity(9000, 110, 30)).toBeCloseTo(heatIntensity(900, 110, 30) / 10)
+    const points = replayPoints([spot('a', [{ hour: 8 }, { hour: 9 }]), spot('b', times(5, { hour: 9 })), spot('c', [{ hour: 20 }])], 'all', 'all')
+    expect(mostDotsInAnHour(points)).toBe(2)
+    expect(mostDotsInAnHour([])).toBe(0)
+  })
+
+  it('1件だけの場所の事故を、いつ・だれの事故か分かる言葉にする', () => {
+    const [weekday, holiday] = spot('a', [{ year: 2023, hour: 8, pedestrian: true, rain: true }, { year: 2020, hour: 21, bicycle: true, fatal: true, dayOff: true }]).records
+    expect(accidentFacts(weekday)).toBe('2023年・平日の8時台・歩行者・雨')
+    expect(accidentFacts(holiday)).toBe('2020年・土日祝の21時台・自転車・死亡事故')
+  })
+})
+
+describe('さがす範囲', () => {
+  it('日本の中の位置と、決まった半径だけを受け付ける', () => {
+    const params = new URLSearchParams('latitude=36.38&longitude=140.46&radius=500')
     expect(parseReplayArea(params)).toEqual(area)
     for (const [key, value] of [['latitude', ''], ['longitude', '179'], ['radius', '5000'], ['latitude', 'NaN']]) {
       const invalid = new URLSearchParams(params)
@@ -64,23 +82,49 @@ describe('hourly accident replay', () => {
       expect(parseReplayArea(invalid)).toBeNull()
     }
   })
-  it('uses only published locations, sums the hours, and rejects a stale response', async () => {
-    const db = fixture()
-    const result = await replay(db, area)
-    if (result.status !== 'ready') throw new Error('Expected a published snapshot')
-    expect(matchesReplayArea(result, area)).toBe(true)
-    expect(matchesReplayArea(result, { ...area, radius: 300 })).toBe(false)
-    expect(result.points).toHaveLength(3)
-    const counts = hourCounts(result.points)
-    expect(counts[7]).toBe(33)
-    expect(total(counts)).toBe(33)
-    expect(counts).toHaveLength(24)
-    // Within the bounding box, but outside the circle.
-    expect(await replay(db, { ...area, latitude: 35.804, longitude: 139.904 }))
-      .toMatchObject({ status: 'ready', points: [] })
-    expect(await replay(db, { ...area, latitude: 35.80449 })).toMatchObject({ points: result.points })
-    expect(await replay({ prepare: () => ({ bind() { return this }, async first() { return null }, async all() {
-      throw new Error('No snapshot should be queried')
-    } }) }, area)).toEqual({ status: 'preparing' })
+})
+
+describe('円の中の事故を集める', () => {
+  const shared = placeRow(3638200, 14046000, 1, 0, 1, 1, [{ hour: 8 }, { hour: 9 }])
+  const files: Record<string, unknown> = {
+    '/data/accidents/areas.json': {
+      prefectures: [['08', '茨城県', 'いばらきけん', 100]], cities: [],
+      towns: [['08201', '水戸市', 'みとし', 50, [36300, 140380, 36420, 140560]], ['08221', 'ひたちなか市', 'ひたちなかし', 30, [36380, 140450, 36450, 140600]], ['08202', '日立市', 'ひたちし', 30, [36500, 140500, 36700, 140700]]],
+    },
+    '/data/accidents/towns/08201.json': accidentPlaceFile({ places: [
+      shared,
+      placeRow(3638000, 14046100, 1, 500, 0, 0, [{ hour: 7 }, { hour: 7, pedestrian: true }, { hour: 22 }]),
+      placeRow(3638100, 14045900, 0, 0, 2, -1, [{ hour: 5, fatal: true }]), // 1件だけの死亡事故
+      placeRow(3639000, 14046000, 0, 0, 2, -1, [{ hour: 5 }, { hour: 6 }]), // 北へ約1.1km
+    ] }),
+    '/data/accidents/towns/08221.json': accidentPlaceFile({ code: '08221', name: 'ひたちなか市', places: [shared] }),
+    '/data/accidents/singles/08201.json': singlesFile('08201', [[3637900, 14046000, { hour: 15, bicycle: true, intersection: true }], [3630000, 14040000, { hour: 1 }]]),
+    '/data/accidents/singles/08221.json': singlesFile('08221', [[3638300, 14046200, { hour: 18 }]]),
+  }
+  beforeEach(() => {
+    forgetLoadedFiles()
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => (path in files ? { ok: true, json: async () => files[path] } : { ok: false, status: 404 })))
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('2件以上の場所も、1件だけの場所も、1件を1回だけ数えてすべて集める', async () => {
+    const spots = await loadReplaySpots(await loadAreaIndex(), area)
+    expect(periodTotals(spots, 'all').all).toBe(3 + 2 + 1 + 2)
+    // 名前のある場所は町の一覧と同じ名前。1件だけの場所は、交差点か道路かだけ
+    expect(spots.map(({ title, place, records }) => [title, place !== null, records.length])).toEqual([
+      ['大工町交差点', true, 3], ['酒門町交差点', true, 2], ['見川町の道路', true, 1], ['交差点', false, 1], ['道路', false, 1],
+    ])
+    expect(new Set(spots.map(({ id }) => id)).size).toBe(spots.length)
+  })
+
+  it('円の外の場所は入れず、かからない町のファイルは読まない', async () => {
+    const wide = await loadReplaySpots(await loadAreaIndex(), { ...area, radius: 3000 })
+    expect(periodTotals(wide, 'all').all).toBe(10)
+    expect(vi.mocked(fetch).mock.calls.map(([path]) => String(path)).filter((path) => path.includes('08202'))).toEqual([])
+  })
+
+  it('1つでも読めないファイルがあれば、少ない件数を出さずにエラーにする', async () => {
+    vi.mocked(fetch).mockImplementation((async (path: string) => (path.includes('singles/08221') || !(path in files) ? { ok: false, status: 503 } : { ok: true, json: async () => files[path] })) as unknown as typeof fetch)
+    await expect(loadReplaySpots(await loadAreaIndex(), area)).rejects.toThrow()
   })
 })
