@@ -64,4 +64,55 @@ describe('social D1 repository', () => {
       saveCount: 0,
     }])
   })
+
+  describe('不適切な投稿の通報', () => {
+    const other: Actor = { ...actor, id: 'user-2' }
+    const flags = () => database.sqlite.prepare('select reporter_user_id, target_report_id, reason from report_flags order by rowid').all()
+    const shiftFlags = (hours: number) => database.sqlite.prepare('update report_flags set created_at = ?').run(new Date(Date.now() - hours * 60 * 60 * 1000).toISOString())
+
+    it('同じ人が同じ投稿を続けて通報しても、残すのは最初の1件だけ', async () => {
+      const repo = createSocialRepo(database.db as unknown as AppDb)
+
+      await expect(repo.flagReport(actor, 'report-1', '  広告です  ')).resolves.toEqual({ created: true })
+      await expect(repo.flagReport(actor, 'report-1')).resolves.toEqual({ created: false })
+      shiftFlags(23)
+      await expect(repo.flagReport(actor, 'report-1', '別の理由')).resolves.toEqual({ created: false })
+      expect(flags()).toEqual([{ reporter_user_id: 'user-1', target_report_id: 'report-1', reason: '広告です' }])
+    })
+
+    it('24時間たったら、新しい通報として残す(あとから書かれたコメントなどの通報を捨てない)', async () => {
+      const repo = createSocialRepo(database.db as unknown as AppDb)
+
+      await repo.flagReport(actor, 'report-1')
+      shiftFlags(25)
+      await expect(repo.flagReport(actor, 'report-1', '子どもの名前が書かれています')).resolves.toEqual({ created: true })
+      expect(flags()).toHaveLength(2)
+    })
+
+    it('同時に届いても、残すのは1件だけ', async () => {
+      const repo = createSocialRepo(database.db as unknown as AppDb)
+
+      const results = await Promise.all(Array.from({ length: 6 }, () => repo.flagReport(actor, 'report-1')))
+
+      expect(results.filter((result) => result?.created)).toHaveLength(1)
+      expect(flags()).toHaveLength(1)
+    })
+
+    it('別の人の通報も、別の投稿への通報も残す', async () => {
+      const repo = createSocialRepo(database.db as unknown as AppDb)
+      database.sqlite.prepare("insert into danger_reports (id, user_id, title, danger_type, danger_level, latitude, longitude, status) values ('report-2', 'author-2', 'Report', 'traffic', 3, 35, 139, 'published')").run()
+
+      await expect(repo.flagReport(actor, 'report-1')).resolves.toEqual({ created: true })
+      await expect(repo.flagReport(other, 'report-1')).resolves.toEqual({ created: true })
+      await expect(repo.flagReport(actor, 'report-2')).resolves.toEqual({ created: true })
+      expect(flags()).toHaveLength(3)
+    })
+
+    it('ない投稿は null を返し、何も残さない', async () => {
+      const repo = createSocialRepo(database.db as unknown as AppDb)
+
+      await expect(repo.flagReport(actor, 'missing')).resolves.toBeNull()
+      expect(flags()).toHaveLength(0)
+    })
+  })
 })
