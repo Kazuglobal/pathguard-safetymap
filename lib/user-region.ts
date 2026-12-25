@@ -346,3 +346,29 @@ export function setStoredLpTown(selection: LpTownSelection): void {
     // localStorage不可の環境では選択をセッション内のみ保持する
   }
 }
+
+// 事故が多い場所(/accidents)で最後に見た町
+//
+// ほかの町も見てまわる画面で、政令指定都市ぜんたいなど、紹介HPの一覧にない番号も入る。
+// 「うちの町」を書きかえないように分けて保存し、まだ見ていないときだけ「うちの町」を最初の値に使う。
+
+export const ACCIDENTS_AREA_STORAGE_KEY = "pathguardian:accidents-area:v1"
+
+export function getStoredAccidentsArea(): LpTownSelection {
+  if (typeof window === "undefined") return { ...EMPTY_LP_TOWN }
+  try {
+    const stored = readStoredJson(ACCIDENTS_AREA_STORAGE_KEY)
+    return stored === undefined ? getStoredLpTown() : toLpTown(stored)
+  } catch {
+    return { ...EMPTY_LP_TOWN }
+  }
+}
+
+export function setStoredAccidentsArea(selection: LpTownSelection): void {
+  if (typeof window === "undefined") return
+  try {
+    window.localStorage.setItem(ACCIDENTS_AREA_STORAGE_KEY, JSON.stringify(toLpTown(selection)))
+  } catch {
+    // localStorage不可の環境では選択をセッション内のみ保持する
+  }
+}

@@ -60,8 +60,8 @@ jobs:
       - name: Install offline geometry readers
         run: python -m pip install -r scripts/accidents/requirements.txt
       - run: pnpm install --frozen-lockfile
-      - name: Verify published ranking snapshots
-        run: pnpm exec vitest run tests/unit/lib/accident-rankings.test.ts --maxWorkers=1
+      - name: Verify accident place rankings and the public screen
+        run: pnpm exec vitest run tests/unit/lib/accident-rankings.test.ts tests/components/accidents --maxWorkers=1
       - name: Verify offline assignment and count reconciliation
         run: python -m unittest discover -s tests/scripts -p 'test_accident*.py'
       - name: Verify immutable preview import guards
