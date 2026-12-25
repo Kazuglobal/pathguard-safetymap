@@ -62,7 +62,7 @@ function Summary({ summary }: { summary: AreaSummary }) {
   const parts = [['歩行者', summary.pedestrian], ['自転車', summary.bicycle], ['死亡事故', summary.fatal]] as const
   return (
     <p className="text-sm leading-6 tabular-nums">
-      {summary.name}の{lastYear - firstYear + 1}年ぶんの事故 <b className="text-base">{countText(summary.total)}</b>
+      {summary.name}の{lastYear - firstYear + 1}年ぶんの事故（地域全体・絞り込み前） <b className="text-base">{countText(summary.total)}</b>
       <span className="text-ink-soft">(うち {parts.map(([label, count]) => `${label} ${countText(count)}`).join('・')})</span>
     </p>
   )
@@ -230,6 +230,14 @@ export default function AccidentExplorer() {
           </div>
         )}
         <FilterBar filters={filters} onChange={changeFilters} />
+        <aside aria-label="事故データの読み方" className="rounded-xl border border-border bg-card px-3 py-2.5 text-sm leading-6">
+          <p className="font-bold text-ink">過去の事故件数を表示しています</p>
+          <dl className="mt-1 space-y-1 text-ink-soft">
+            <div className="flex flex-wrap items-baseline gap-x-2"><dt className="font-bold text-ink">交通量あたりの事故率</dt><dd>未算出</dd></div>
+            <div className="flex flex-wrap items-baseline gap-x-2"><dt className="font-bold text-ink">実際の通学中の事故</dt><dd>このデータでは特定できません</dd></div>
+          </dl>
+          <p className="mt-1 text-ink-soft">番号と色は件数の目安です。交通量の違いを反映した危険度ではなく、件数が少なくても安全とは限りません。学校周辺や登下校時間帯の事故には、通学以外の事故も含まれます。</p>
+        </aside>
       </div>
 
       <section aria-label="地図" hidden={data.status === 'error'} className="sticky top-0 z-20 -mx-4 h-[37svh] max-h-[24rem] min-h-[14.5rem] [@media(max-height:30rem)]:static shadow-tanken-card lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:h-[calc(100dvh-2rem)] lg:max-h-[60rem] lg:self-start lg:overflow-hidden lg:rounded-2xl lg:border lg:border-border">
@@ -273,7 +281,7 @@ export default function AccidentExplorer() {
               <p className="text-sm leading-6 text-ink-soft">
                 {topOnly && <>{title}は、件数の多い{regionTop}か所までを出しています(同じ件数なら、条件をつけない件数が多い方を先にしています)。市区町村を選ぶと、残りの場所も見られます。</>}
                 {!showsSingles && <>{years}年で1件しか事故がない場所は出していません。</>}
-                番号は地図と合わせるためのものです。同じ件数の場所に、差はありません。
+                番号は事故件数の順に地図と合わせたものです。同じ件数の場所に、順位上の差はありません。
               </p>
             )}
           </>

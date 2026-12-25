@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AccidentExplorer from '@/components/accidents/explorer'
+import { AboutData } from '@/components/accidents/about-data'
 import { forgetLoadedFiles } from '@/lib/accidents/areas'
 import type { RankedPlace } from '@/lib/accidents/places'
 import { searchSchools } from '@/lib/school-search'
@@ -65,6 +66,19 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); go('/') })
 
 describe('町の交通事故が多い場所', () => {
+  it('読み方の解説で、架空の事故率と実際の通行目的別統計を明確に分ける', () => {
+    render(<AboutData />)
+    expect(screen.getByRole('heading', { name: '事故件数と事故率の違い' })).toBeInTheDocument()
+    expect(screen.getByText(/1万台あたりでは1件と5件になります（架空の例）/)).toHaveTextContent('事故率は未算出')
+    expect(screen.getByRole('heading', { name: '登下校時間帯と実際の通学中の事故の違い' })).toBeInTheDocument()
+    expect(screen.getByText(/学校の休校日や長期休暇、通行目的は判定していません/)).toBeInTheDocument()
+    expect(screen.getByText(/全国.*単位・対象・期間が異なります/)).toBeInTheDocument()
+    expect(screen.getByText('232人')).toBeInTheDocument()
+    expect(screen.getByText('484人')).toBeInTheDocument()
+    expect(screen.getByText(/地図の件数と合算しない/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /内閣府 令和7年交通安全白書/ })).toHaveAttribute('href', expect.stringContaining('cao.go.jp'))
+  })
+
   it('はじめて開くと町を選ぶところが開いていて、ひらがなで町をさがせる', async () => {
     await open('/accidents')
     expect(screen.getByRole('heading', { name: '全国で事故が多い場所' })).toBeInTheDocument()
@@ -96,11 +110,25 @@ describe('町の交通事故が多い場所', () => {
     fireEvent.click(screen.getByRole('button', { name: '歩行者' }))
     expect(screen.getByRole('heading', { name: '水戸市で歩行者の事故が多い場所' })).toBeInTheDocument()
     expect(cards().map((card) => card.textContent)).toEqual([expect.stringContaining('酒門町交差点'), expect.stringContaining('大工町交差点')])
-    fireEvent.click(screen.getByRole('button', { name: '登校(平日の朝7〜8時台)' }))
+    fireEvent.click(screen.getByRole('button', { name: '登校時間帯(平日の朝7〜8時台)' }))
     expect(cards()).toHaveLength(1)
     expect(screen.getByRole('heading', { name: '水戸市で歩行者の事故が起きた場所' })).toBeInTheDocument()
     expect(screen.getByText(/水戸市の7年ぶんの事故/)).toBeInTheDocument()
     expect(window.location.search).toContain('participant=pedestrian&time=morning')
+    expect(map.props?.ranked.map(({ count }) => count)).toEqual([1])
+  })
+
+  it('事故率と通学中の件数が未算出・特定不可であると、絞り込み前後でも示す', async () => {
+    await open('/accidents?prefecture=08&municipality=08201')
+    const note = screen.getByRole('complementary', { name: '事故データの読み方' })
+    expect(note).toHaveTextContent('交通量あたりの事故率未算出')
+    expect(note).toHaveTextContent('実際の通学中の事故このデータでは特定できません')
+    expect(note).toHaveTextContent('件数が少なくても安全とは限りません')
+    expect(screen.getByText(/地域全体・絞り込み前/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '下校時間帯(平日の午後2〜4時台)' }))
+    expect(screen.getByText(/通学以外の事故も含みます/)).toBeInTheDocument()
+    expect(window.location.search).toContain('time=afternoon')
+    expect(note).toHaveTextContent('交通量あたりの事故率未算出')
     expect(map.props?.ranked.map(({ count }) => count)).toEqual([1])
   })
 
@@ -123,11 +151,15 @@ describe('町の交通事故が多い場所', () => {
     await open('/accidents?prefecture=08&municipality=08201&participant=pedestrian&time=morning')
     fireEvent.click(cards()[0])
     expect(screen.getByText(/いまの条件\(歩行者・平日の朝7〜8時台\)に合う/)).toHaveTextContent('に合う1件の内訳です。この場所の事故は、ぜんぶで3件あります。')
-    expect(screen.queryByText('登下校(平日)')).not.toBeInTheDocument()
+    expect(screen.queryByText('登下校時間帯(平日)')).not.toBeInTheDocument()
+    expect(screen.getByText('選択条件に一致する事故')).toBeInTheDocument()
+    expect(screen.queryByText('土日祝もふくむ')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '1日(すべての時間)' }))
     fireEvent.click(screen.getByRole('button', { name: 'すべて' }))
     expect(screen.queryByText(/いまの条件/)).not.toBeInTheDocument()
-    expect(screen.getByText('登下校(平日)')).toBeInTheDocument()
+    expect(screen.getByText('登下校時間帯(平日)')).toBeInTheDocument()
+    expect(screen.getByText('土日祝もふくむ')).toBeInTheDocument()
+    expect(screen.getByText(/通学目的を示すものではありません/)).toBeInTheDocument()
   })
 
   it('条件を選んでいないのに場所がないときは、「条件をもどす」と言わない', async () => {
