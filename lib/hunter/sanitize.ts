@@ -61,11 +61,11 @@ export const SAME_SPOT_DISTANCE = 0.05
 export const SIMILAR_SPOT_DISTANCE = 0.1
 const CONTAINED_SHARE = 0.75
 /**
- * 横断どうしは、枠がこれより重なり、高さもこれよりそろっていれば、同じ 1 本の横断歩道(右と左・中央と端)とみなす。
- * 計測した写真では、別の横断歩道は枠が重ならないか、手前と奥で高さがずれていた。
+ * 横断どうしは、枠がこれより重なり、見るべき点の高さの差がこれより小さければ、同じ 1 本の横断歩道(右と左・中央と端)とみなす。
+ * 枠は大きめに囲まれて手前と奥でも重なることがあるので、高さは点で比べる(計測では、同じ 1 本は 0.05 まで、別の横断歩道は 0.056 から)。
  */
 const SAME_CROSSING_SHARE = 0.1
-const SAME_CROSSING_HEIGHT = 0.5
+const SAME_CROSSING_LEVEL = 0.05
 const CROSSING_KINDS: readonly HunterDangerKind[] = ["crossing_no_signal", "turning_car"]
 /** 当たり判定を寛容にするための最小辺(中心膨張)。 */
 export const MIN_REGION = 0.12
@@ -195,10 +195,9 @@ interface PlacedPoint {
 
 /** 同じ 1 本の横断歩道の、別の部分を囲んでいるか。 */
 function isSameCrossing(a: PlacedPoint, b: PlacedPoint): boolean {
-  if (![a.kind, b.kind].every((kind) => CROSSING_KINDS.includes(kind))) return false
-  const sharedHeight = Math.min(a.region.y + a.region.h, b.region.y + b.region.h) - Math.max(a.region.y, b.region.y)
   return (
-    sharedHeight > Math.min(a.region.h, b.region.h) * SAME_CROSSING_HEIGHT &&
+    [a.kind, b.kind].every((kind) => CROSSING_KINDS.includes(kind)) &&
+    Math.abs(spotOf(a).y - spotOf(b).y) < SAME_CROSSING_LEVEL &&
     containedShare(a.region, b.region) > SAME_CROSSING_SHARE
   )
 }

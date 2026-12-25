@@ -414,7 +414,8 @@ describe("analyzeHunterImage — Claude(Haiku 5.5)を先に使う", () => {
     // 信号機がどこにも写っていない
     { signal: false, survey: null, review: null, kind: "crossing_no_signal" },
   ] as const)("写っている信号機がこの横断のものか Claude が分からないときは、「信号が ない」と言い切らない (%j)", async (c) => {
-    const verdict = (signalControlsCrossing: boolean | null | undefined) => ({ kind: "crossing_no_signal", signalControlsCrossing })
+    const evidence = "手前に横断歩道がある。信号機は写っていない。"
+    const verdict = (signalControlsCrossing: boolean | null | undefined) => ({ kind: "crossing_no_signal", signalControlsCrossing, evidence })
     mockClaude({
       hidden: survey([]),
       path: survey([{ ...nearPx, ...verdict(c.survey) }], { scene: { sidewalk: "separated", signal: c.signal } }),
@@ -423,6 +424,9 @@ describe("analyzeHunterImage — Claude(Haiku 5.5)を先に使う", () => {
     const r = await analyzeHunterImage(PNG, opts)
     expect(kinds(r)).toEqual([c.kind])
     expect(r.hazards[0].kidExplanation).toContain(c.kind === "turning_car" ? "曲がってくる" : "信号が ない")
+    // おうちの人むけの根拠にも、「信号機は写っていない」を残さない
+    if (c.kind === "turning_car") expect(r.parentNotes![0].evidence).toContain("写っている信号機が、この横断のものかは")
+    else expect(r.parentNotes![0].evidence).toBe(evidence)
   })
 
   it("「分からない」を「曲がってくる車」にしても、同じ横断歩道に同じ危険を 2 つ並べない", async () => {

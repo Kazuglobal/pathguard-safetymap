@@ -136,7 +136,7 @@ describe("2 回目「見直す」の依頼文", () => {
   it("Claude には落としてよい理由を絞り、実際に多かったまちがった理由を打ち消す。Gemini の文は変えない", () => {
     const claude = buildReviewPrompt(input([candidate()]), PIXELS)
     const gemini = buildReviewPrompt(input([candidate()]), "box2d")
-    for (const reason of ["いま車や人が写っていない", "角の先の道が少し見えている", "ちがう危険が近い・重なって見える"]) {
+    for (const reason of ["いま車や人が写っていない", "角の先の道が少し見えている", "ちがう危険が近い・重なって見える", "しま模様の横断歩道が写っていない"]) {
       expect(claude.indexOf(reason)).toBeGreaterThan(claude.indexOf("次は落とす理由にならない"))
       expect(gemini).not.toContain(reason)
     }

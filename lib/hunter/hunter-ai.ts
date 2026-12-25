@@ -71,6 +71,9 @@ const withoutCrops: PhotoCropper = async (_image, regions) => regions.map(() => 
  */
 const MIN_REVIEW_MS = 18_000
 
+/** 写っている信号機がこの横断のものか分からないときの根拠。AI の文のままだと「信号機は写っていない」などが残る。 */
+const UNCLEAR_SIGNAL_EVIDENCE = "道をわたる所です。写っている信号機が、この横断のものかは、写真だけでは分かりません。"
+
 /** 見直しの結果と、候補ごとに切り出した範囲(見るべき点を写真全体の位置へ直すのに使う)。 */
 interface ReviewOutcome {
   readonly points: RawReviewPoint[]
@@ -218,7 +221,7 @@ export async function analyzeHunterImage(imageBase64: string, options: AnalyzeHu
   })
 
   // 信号機が写っていて、それがこの横断のものかを Claude が「分からない」と答えたら、「信号が ない」と言い切らず
-  // 「曲がってくる車」にする(計測でまちがえた 10 回のうち 9 回が、「分からない」と答えたものだった)。
+  // 「曲がってくる車」にする(計測でまちがえた横断は、ほとんどが「分からない」と答えたものだった)。
   // 「この横断に信号は無い」と答えたものは、写真のどこかに信号機があっても、そのまま残す。
   const crossingsByClaude = review ? review.byClaude : survey.pathByClaude
   const signalUnclear = (point: RawDangerPoint) =>
@@ -229,7 +232,7 @@ export async function analyzeHunterImage(imageBase64: string, options: AnalyzeHu
   const { hazards, quizzes, notes, sources } = sanitizeDangerPoints(
     merged.map((m) => ({
       ...m.point,
-      kind: signalUnclear(m.point) ? ("turning_car" as const) : m.point.kind,
+      ...(signalUnclear(m.point) ? { kind: "turning_car" as const, evidence: UNCLEAR_SIGNAL_EVIDENCE } : {}),
       // 近くの事故データが無いのに、AI が事故との関係を書くことがある
       accidentLink: accidentSummary.hasData ? m.point.accidentLink : null,
     })),
