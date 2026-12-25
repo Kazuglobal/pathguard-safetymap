@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { forgetLoadedFiles, loadAreaIndex } from '@/lib/accidents/areas'
-import { accidentOf, decodeRecords } from '@/lib/accidents/places'
+import { accidentOf, countsWeekdaysOnly, decodeRecords } from '@/lib/accidents/places'
 import {
-  accidentFacts, dotScale, heatIntensity, hourCounts, hourlyCounts, inPeriod, isWeekdayPeriod, loadReplaySpots, mostDotsInAnHour, nextHour, parseReplayArea, periodTotals, replayPoints, total, tourStops,
+  accidentFacts, dotScale, heatIntensity, hourCounts, hourlyCounts, inPeriod, loadReplaySpots, mostDotsInAnHour, nextHour, parseReplayArea, periodTotals, replayPoints, total, tourStops,
   PERIODS, type ReplayArea, type ReplaySpot,
 } from '@/lib/accidents/replay'
 import { accidentPlaceFile, encodeAccident, placeRow, singlesFile, type TestAccident } from '../../fixtures/accident-places'
@@ -36,7 +36,7 @@ describe('時間ごとの数え方', () => {
   it('登校・下校は土日祝をのぞき、そのあいだは棒グラフの24本も平日だけにそろえる', () => {
     const spots = [spot('a', [{ hour: 7 }, { hour: 8, dayOff: true }, { hour: 10 }, { hour: 10, dayOff: true }, { hour: 15 }, { hour: 16, dayOff: true }, { hour: 17, dayOff: true }])]
     expect(periodTotals(spots, 'all')).toEqual({ all: 7, morning: 1, afternoon: 1, evening: 1 })
-    expect(PERIODS.filter(({ id }) => isWeekdayPeriod(id)).map(({ id }) => id)).toEqual(['morning', 'afternoon'])
+    expect(PERIODS.filter(({ id }) => countsWeekdaysOnly(id)).map(({ id }) => id)).toEqual(['morning', 'afternoon'])
     expect(hourlyCounts(spots, 'all', 'all')[10]).toBe(2)
     expect(hourlyCounts(spots, 'all', 'morning')[10]).toBe(1)
     // どの時間帯でも、棒のうちその時間の分を足すと、ボタンの件数・地図の点の合計と同じになる

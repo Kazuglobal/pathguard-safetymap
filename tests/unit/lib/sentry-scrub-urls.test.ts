@@ -90,6 +90,12 @@ describe('Sentry に送る URL からクエリを落とす(UIUX改装 項目60)'
     expect(scrubSpanUrls({ description: `GET ${walk}`, data: { 'http.url': walk } })).toEqual({ description: `GET ${safe}`, data: { 'http.url': safe } })
     expect(scrubBreadcrumbUrls({ message: `GET https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent('水戸市大工町1-2-3')}.json?country=jp 200` }).message)
       .toBe('GET https://api.mapbox.com/geocoding/v5/mapbox.places/[filtered] 200')
+    // 静止画の地図・地点の問い合わせのように、パスの途中に座標を書くもの
+    const message = (text: string) => scrubBreadcrumbUrls({ message: text }).message
+    expect(message('GET https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/pin-s+f00(140.47668,36.37093)/140.47668,36.37093,15,0/600x400?x=1')).toBe('GET https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/pin-s+f00([filtered])/[filtered],15,0/600x400')
+    expect(message('GET https://api.mapbox.com/v4/mapbox.mapbox-streets-v8/tilequery/140.47668,36.37093.json')).not.toMatch(/140\.4|36\.3/)
+    // 座標でない数の組は消さない
+    expect(message('took 12.5,30 ms at v1.2,3.4')).toBe('took 12.5,30 ms at v1.2,3.4')
     // 地図の見た目・タイルの URL には位置の手がかりがないので、そのまま残す
     expect(scrubBreadcrumbUrls({ message: 'GET https://api.mapbox.com/styles/v1/mapbox/streets-v12' }).message).toBe('GET https://api.mapbox.com/styles/v1/mapbox/streets-v12')
   })

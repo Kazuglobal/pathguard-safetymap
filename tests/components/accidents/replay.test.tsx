@@ -3,12 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AccidentReplay from '@/components/accidents/replay'
 import { forgetLoadedFiles } from '@/lib/accidents/areas'
+import type { ReplayPoint } from '@/lib/accidents/replay'
 import { accidentPlaceFile, placeRow, singlesFile, type TestAccident } from '../../fixtures/accident-places'
 
-vi.mock('@/components/map/map-search', () => ({ default: () => null }))
+interface MapProps { points: ReplayPoint[]; onSelect: (point: ReplayPoint) => void; onReady: (ready: boolean) => void }
+const map: { props: MapProps | null } = { props: null }
+const box: { pick: ((center: [number, number], label: string) => void) | null } = { pick: null }
+vi.mock('@/components/map/map-search', () => ({ default: ({ onPickPlace }: { onPickPlace: NonNullable<typeof box.pick> }) => { box.pick = onPickPlace; return null } }))
 vi.mock('@/components/accidents/replay-map', async () => {
   const { useEffect } = await import('react')
-  return { default: function TestMap({ onReady }: { onReady: (v: boolean) => void }) {
+  return { default: function TestMap(props: MapProps) {
+    const { onReady } = props
+    map.props = props
     useEffect(() => { onReady(true) }, [onReady])
     return <div>地図の準備完了</div>
   } }
@@ -50,7 +56,7 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true }
   HTMLDialogElement.prototype.close = function () { this.open = false }
 })
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window.history.replaceState(null, '', '/') })
 
 describe('事故の再生', () => {
   it('30秒ガイドは6つの場面を見せ、終わると全時間帯にもどる', async () => {
@@ -66,6 +72,73 @@ describe('事故の再生', () => {
     expect(screen.queryByText(/30秒ガイド/)).toBeNull()
     expect(button('全時間帯')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('計 8 件')).toBeInTheDocument()
+  })
+
+  it('30秒ガイドの「登校」の場面で地図の点を押すと、その場所のすべての時間の件数を出す', async () => {
+    await start(5)
+    fireEvent.click(button('30秒で見る'))
+    fireEvent.click(button('次の場面'))
+    expect(screen.getByText(/^登校\s3件$/)).toBeInTheDocument()
+    expect(map.props!.points.map(({ hours }) => hours[16])).toEqual([0])
+    act(() => { map.props!.onSelect(map.props!.points[0]) })
+    expect(screen.getByRole('region', { name: '選択した地点' })).toHaveTextContent('全時間帯 5件')
+  })
+
+  it('さがした場所を読み込むあいだに「歩行者」を選んだら、そのまま歩行者の件数を出し、全員のガイドを始めない', async () => {
+    await start(5)
+    act(() => { box.pick!([139.9715, 35.8623], '柏駅') })
+    fireEvent.click(button('歩行者'))
+    expect(await screen.findByText('計 2 件')).toBeInTheDocument()
+    expect(screen.queryByText(/30秒ガイド/)).toBeNull()
+    expect(button('歩行者')).toHaveAttribute('aria-pressed', 'true')
+    // 何も選ばなければ、さがしたあとにガイドが始まる
+    act(() => { box.pick!([139.9715, 35.8623], '柏駅') })
+    expect(await screen.findByText(/30秒ガイド/)).toBeInTheDocument()
+    expect(screen.getByText(/^全体\s5件$/)).toBeInTheDocument()
+  })
+
+  it('共有リンクの場所と条件で開き、別の範囲を調べたら、前の場所を URL に残さない', async () => {
+    window.history.replaceState(null, '', '/accidents/replay#latitude=35.862&longitude=139.971&radius=1000&time=morning&participant=pedestrian')
+    render(<AccidentReplay />)
+    expect(await screen.findByText('共有された場所付近')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '登校、平日7〜9時、2件' })).toHaveAttribute('aria-pressed', 'true')
+    expect(window.location.hash).toContain('latitude=35.862')
+    fireEvent.click(button('3 km'))
+    expect(window.location.hash).toBe('')
+    expect(window.location.pathname).toBe('/accidents/replay')
+  })
+
+  it('同じタブに別の共有リンクを貼ったら、その場所と条件に変える', async () => {
+    files['/data/accidents/towns/12217.json'] = kashiwa([place(0, station), place(700, [{ hour: 7 }, { hour: 8 }], 1)])
+    window.history.replaceState(null, '', '/accidents/replay#latitude=35.862&longitude=139.971&radius=1000&time=all&participant=all')
+    render(<AccidentReplay />)
+    expect(await screen.findByText('計 7 件')).toBeInTheDocument()
+    act(() => {
+      window.history.replaceState(null, '', '/accidents/replay#latitude=35.862&longitude=139.971&radius=500&time=morning&participant=pedestrian')
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect(await screen.findByText('計 2 件')).toBeInTheDocument()
+    expect(button('500 m')).toHaveAttribute('aria-pressed', 'true')
+    expect(button('歩行者')).toHaveAttribute('aria-pressed', 'true')
+    expect(button('登校、平日7〜9時、2件')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('前の場所のデータが、次の場所を選んだのと同じ瞬間に届いても、次の場所の件数として出さない', async () => {
+    let arrive = () => {}
+    const waiting = new Promise<void>((resolve) => { arrive = resolve })
+    const never = new Promise<void>(() => {})
+    vi.mocked(fetch).mockImplementation((async (path: string) => { if (path.includes('/towns/12217')) await waiting; if (path.includes('/27')) await never; return { ok: true, status: 200, json: async () => files[path] } }) as unknown as typeof fetch)
+    files['/data/accidents/areas.json'] = { prefectures: [['12', '千葉県', 'ちばけん', 100]], cities: [], towns: [['12217', '柏市', 'かしわし', 50, [35800, 139900, 35930, 140060]], ['27127', '北区', 'きたく', 50, [34690, 135480, 34730, 135520]]] }
+    render(<AccidentReplay />)
+    await screen.findByText('地図の準備完了')
+    await act(async () => {
+      box.pick!([135.4959, 34.7025], '大阪駅')
+      arrive()
+      for (let turn = 0; turn < 20; turn++) await Promise.resolve()
+    })
+    expect(screen.getByText('大阪駅')).toBeInTheDocument()
+    expect(screen.queryByText(/^計/)).toBeNull()
+    expect(screen.getByText('周辺の事故を集計中…')).toBeInTheDocument()
   })
 
   it('朝からの再生は、事故のない時間も飛ばさない。こどもモードでは言葉がやさしくなる', async () => {
@@ -160,6 +233,7 @@ describe('事故の再生', () => {
     const detail = within(screen.getByRole('dialog', { name: '地点の詳細' }))
     expect(detail.getByRole('heading', { name: '柏駅入口交差点' })).toBeInTheDocument()
     expect(detail.getByText(/いまの条件\(歩行者\)に合う/)).toHaveTextContent('に合う2件の内訳です。この場所の事故は、ぜんぶで5件あります。')
+    expect(detail.getByText('土日祝もふくむ')).toBeInTheDocument()
     // 再生の地図には、この場所の円を出していない
     expect(detail.getByText(/^この場所の中心から半径30m以内で起きた事故です/)).toBeInTheDocument()
     expect(window.location.href).toBe(before)

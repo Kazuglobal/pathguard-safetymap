@@ -282,9 +282,10 @@ async function fetchInternalGeocodingResults(query: string): Promise<SearchResul
 }
 
 /**
- * 3つの検索を順に試す。どれも取れなかったときは failed=true(通信の失敗を「見つからない」と言わないため)
+ * 3つの検索を順に試す。どれも取れなかったときは failed=true(通信の失敗を「見つからない」と言わないため)。
+ * 3つめは、ログインした人だけが使える自分のサーバー。公開の画面(signedIn=false)では断られ、打った住所が URL の記録に残るだけなので呼ばない
  */
-async function executeSearch(query: string, map: mapboxgl.Map | null): Promise<{ results: SearchResult[]; failed: boolean }> {
+async function executeSearch(query: string, map: mapboxgl.Map | null, signedIn: boolean): Promise<{ results: SearchResult[]; failed: boolean }> {
   let nextResults: SearchResult[] = []
   let failures = 0
 
@@ -304,13 +305,13 @@ async function executeSearch(query: string, map: mapboxgl.Map | null): Promise<{
     }
   }
 
-  if (nextResults.length === 0) {
+  if (signedIn && nextResults.length === 0) {
     const internal = await fetchInternalGeocodingResults(query)
     if (internal === null) failures += 1
     else nextResults = internal
   }
 
-  return { results: nextResults, failed: nextResults.length === 0 && failures === 3 }
+  return { results: nextResults, failed: nextResults.length === 0 && failures === (signedIn ? 3 : 2) }
 }
 
 export default function MapSearch({
@@ -335,6 +336,8 @@ export default function MapSearch({
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const searchRequestIdRef = useRef(0)
   const skipNextSearchRef = useRef(false)
+  /** 最後に選んだ候補 */
+  const pickedRef = useRef<SearchResult | null>(null)
 
   // 検索結果の外側をクリックしたら結果を閉じる
   useEffect(() => {
@@ -377,7 +380,7 @@ export default function MapSearch({
     debounceTimerRef.current = setTimeout(async () => {
       setIsSearching(true)
       try {
-        const { results: found, failed } = await executeSearch(trimmed, map)
+        const { results: found, failed } = await executeSearch(trimmed, map, !onPickPlace)
         const nextResults = rankForView(found, map, trimmed)
         if (requestId !== searchRequestIdRef.current) return
         setResults(nextResults)
@@ -412,6 +415,13 @@ export default function MapSearch({
     const trimmed = query.trim()
     if (!trimmed) return
 
+    // 選んだあと、文字を変えずに検索ボタンや Enter を押したときは、選んだ候補のままにする(先頭の候補に変えない)
+    const picked = pickedRef.current
+    if (picked && picked.place_name === query) {
+      handleResultClick(picked)
+      return
+    }
+
     // もし既に予測候補が表示されている場合は先頭候補に移動
     if (results.length > 0) {
       handleResultClick(results[0])
@@ -423,7 +433,7 @@ export default function MapSearch({
     setShowResults(true)
 
     try {
-      const { results: found, failed } = await executeSearch(trimmed, map)
+      const { results: found, failed } = await executeSearch(trimmed, map, !onPickPlace)
       const nextResults = rankForView(found, map, trimmed)
       if (requestId !== searchRequestIdRef.current) return
 
@@ -455,6 +465,7 @@ export default function MapSearch({
   }
 
   const handleResultClick = (result: SearchResult) => {
+    pickedRef.current = result
     searchRequestIdRef.current++
     setIsSearching(false)
     skipNextSearchRef.current = query !== result.place_name
@@ -503,6 +514,8 @@ export default function MapSearch({
           }}
           onKeyDown={e => {
             if (e.key === "Escape" && showResults) {
+              // 候補だけを閉じる(入れものの小窓まで閉じて、打った文字を消さない)
+              e.preventDefault()
               e.stopPropagation()
               setShowResults(false)
             }

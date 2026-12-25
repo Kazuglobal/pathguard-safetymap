@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Bike, CarFront, Check, ChevronLeft, ChevronRight, Copy, Footprints, Pause, Play, Printer, Share2, X } from 'lucide-react'
 import { shareHash, type Cell, type Condition, type Walk } from '@/lib/accidents/family'
 import type { Participant } from '@/lib/accidents/places'
@@ -11,7 +11,8 @@ const source = 'https://www.npa.go.jp/publications/statistics/koutsuu/opendata/2
 
 export function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  // 画面から消える前に閉じて、開いたときのボタンへフォーカスをもどす
+  useLayoutEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
     return () => dialog.close()

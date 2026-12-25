@@ -2,7 +2,7 @@
 
 import { placesAround, singlesAround, type AreaIndex } from './areas'
 import { placeTitle } from './place-text'
-import { TIME_SLOTS, accidentOf, metersBetween, type AccidentPlace, type AccidentRecord, type Participant, type TimeSlot } from './places'
+import { TIME_SLOTS, accidentOf, countsWeekdaysOnly, metersBetween, type AccidentPlace, type AccidentRecord, type Participant, type TimeSlot } from './places'
 
 export const RADII = [300, 500, 1000, 3000] as const
 
@@ -78,11 +78,6 @@ export function inPeriod(hour: number, period: Period) {
   return slotOf(period).includes({ hour, dayOff: false })
 }
 
-/** 土日祝をのぞいて数える時間帯か */
-export function isWeekdayPeriod(period: Period) {
-  return !HOURS.some(hour => slotOf(period).includes({ hour, dayOff: true }))
-}
-
 /** 条件に合う事故が起きた場所。hours には、条件に合う事故だけが入る */
 export function replayPoints(spots: readonly ReplaySpot[], participant: Participant, period: Period): ReplayPoint[] {
   const slot = slotOf(period)
@@ -95,7 +90,7 @@ export function replayPoints(spots: readonly ReplaySpot[], participant: Particip
 
 /** 棒グラフの24本。登校・下校を見ているときは、選んだ時間の外も平日だけで数える(1つのグラフに、平日とすべての日をまぜない) */
 export function hourlyCounts(spots: readonly ReplaySpot[], participant: Participant, period: Period): number[] {
-  const weekdays = isWeekdayPeriod(period)
+  const weekdays = countsWeekdaysOnly(period)
   const counts = Array<number>(24).fill(0)
   for (const { records } of spots) {
     for (const record of records) if (involves(record, participant) && !(weekdays && record.dayOff)) counts[record.hour] += 1

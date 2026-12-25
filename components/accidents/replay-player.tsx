@@ -2,7 +2,8 @@
 
 import { useRef, type PointerEvent, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Pause, Play, Sunrise, Sun, Sunset, Clock3 } from 'lucide-react'
-import { PERIODS, inPeriod, isWeekdayPeriod, total, type Period } from '@/lib/accidents/replay'
+import { countsWeekdaysOnly } from '@/lib/accidents/places'
+import { PERIODS, inPeriod, total, type Period } from '@/lib/accidents/replay'
 import styles from './replay.module.css'
 
 const icons = { all: Clock3, morning: Sunrise, afternoon: Sun, evening: Sunset }
@@ -31,7 +32,7 @@ export default function ReplayPlayer({ counts, totals, period, hour, playing, sp
   const active = periodHours.filter(h => counts[h] > 0)
   const periodTotal = total(periodHours.map(h => counts[h]))
   const { name } = PERIODS.find(p => p.id === period)!
-  const weekdays = isWeekdayPeriod(period)
+  const weekdays = countsWeekdaysOnly(period)
   const canPlay = playing || active.length > 1 || (active.length === 1 && active[0] !== hour)
   const step = (delta: number) => {
     const i = hour === null ? (delta > 0 ? -1 : 0) : periodHours.indexOf(hour)

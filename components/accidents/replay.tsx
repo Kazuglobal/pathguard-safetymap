@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Baby, Bike, CarFront, ChartNoAxesColumn, ChevronDown, ChevronUp, CircleHelp, CloudRain,
   Footprints, Layers, MapPin, MapPinned, Pause, Play, Route, Search, Share2, Sunrise, X } from 'lucide-react'
 import { BrandLogo } from '@/components/brand/brand-logo'
+import { useEventCallback } from '@/hooks/use-event-callback'
 import { loadAreaIndex } from '@/lib/accidents/areas'
 import { placeSubtitle } from '@/lib/accidents/place-text'
 import { ACCIDENT_PLACES_META, DEFAULT_FILTERS, type Participant } from '@/lib/accidents/places'
@@ -36,6 +37,12 @@ const participants = [
   { id: 'bicycle', label: '自転車', icon: Bike },
 ] as const
 
+/** 読み込んだ結果。spots が null なら、読み込めなかった */
+interface Loaded {
+  area: ReplayArea
+  spots: readonly ReplaySpot[] | null
+}
+
 function reducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
@@ -43,18 +50,21 @@ function reducedMotion() {
 export default function AccidentReplay() {
   const [area, setArea] = useState(firstArea)
   const [place, setPlace] = useState('柏駅')
-  const [result, setResult] = useState<{ spots: readonly ReplaySpot[] } | 'error' | null>(null)
+  const [result, setResult] = useState<Loaded | null>(null)
   const [ready, setReady] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
   const [hour, setHour] = useState<number | null>(null)
   const [period, setPeriod] = useState<Period>('all')
   const [participant, setParticipant] = useState<Participant>('all')
-  const [selected, setSelected] = useState<ReplayPoint | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [tour, setTour] = useState<Tour | null>(null)
   const help = useRef<HTMLDialogElement>(null)
   const guideButton = useRef<HTMLButtonElement>(null)
-  const data = result !== 'error' ? result : null
+  // 前の場所の結果が、次の場所を選んだのと同じ瞬間に届いても、次の場所の件数として出さない
+  const loaded = result?.area === area ? result : null
+  const failed = loaded !== null && loaded.spots === null
+  const data = failed ? null : loaded
   const spots = data?.spots ?? NO_SPOTS
   // すべての事故 / 選んだ人が関わった事故 / そのうち、選んだ時間帯の事故
   const everyone = useMemo(() => replayPoints(spots, 'all', 'all'), [spots])
@@ -88,7 +98,8 @@ export default function AccidentReplay() {
   const counts = useMemo(() => hourlyCounts(spots, participant, scene), [spots, participant, scene])
   const highlights = useMemo(() => tourStops(everyone, area), [everyone, area])
   const featured = story ? highlights[story.index - 4] : undefined
-  const focus = tour ? stops[tour.index] : selected
+  // 選んだ点は番号だけを覚え、件数はいまの条件の点から読む(30秒ガイドの場面の件数を、「全時間帯」と書かないように)
+  const focus = tour ? stops[tour.index] : points.find(point => point.id === selectedId) ?? null
   const focusSpot = focus ? spots.find(spot => spot.id === focus.id) : undefined
   const collapsed = folded || !!walk || !!condition || !!story
   const mapped = condition ? NO_POINTS : walkPoints ?? (story ? scenePoints : points)
@@ -107,15 +118,24 @@ export default function AccidentReplay() {
     return () => controller.abort()
   }, [condition, grid])
 
-  useEffect(() => {
-    const view = sharedView(location.hash)
+  // 共有リンクで開いたとき。同じタブに別のリンクを貼ったときも、その場所を開く
+  const openShared = useEventCallback(() => {
+    const view = sharedView(window.location.hash)
     if (!view) return
+    stopExtras()
+    setTrip(null)
+    setModal(null)
+    setSearchKey(n => n + 1)
     nextPlayback.current = 'still'
-    setArea(view.area)
+    show(view.area, '共有された場所付近')
     setPeriod(view.period)
     setParticipant(view.participant)
-    setPlace('共有された場所付近')
-  }, [])
+  })
+  useEffect(() => {
+    openShared()
+    window.addEventListener('hashchange', openShared)
+    return () => window.removeEventListener('hashchange', openShared)
+  }, [openShared])
 
   useEffect(() => {
     if (!story?.running || !ready) return
@@ -125,25 +145,25 @@ export default function AccidentReplay() {
     return () => clearTimeout(timer)
   }, [story, ready])
 
-  // 円がかかる町のファイルをブラウザで読んで数える。さがした場所の位置は、サーバーにも URL にも送らない
+  // 円がかかる町のファイルをブラウザで読んで数える。さがした場所の位置は、このサイトのサーバーに送らない
   useEffect(() => {
     let current = true
     loadAreaIndex().then(index => loadReplaySpots(index, area)).then(
-      loaded => { if (current) setResult({ spots: loaded }) },
-      () => { if (current) setResult('error') },
+      found => { if (current) setResult({ area, spots: found }) },
+      () => { if (current) setResult({ area, spots: null }) },
     )
     return () => { current = false }
   }, [area])
 
   // Start a new search at its busiest hour. Changing a filter leaves the summary visible.
-  const lastPlayed = useRef<typeof data>(null)
+  const lastPlayed = useRef<Loaded | null>(null)
   useEffect(() => {
     if (!data || lastPlayed.current === data) return
     lastPlayed.current = data
     const next = nextPlayback.current
     nextPlayback.current = 'auto'
     if (next === 'still' || modal || help.current?.open || condition) return
-    if (next === 'story' && data.spots.length && !reducedMotion()) {
+    if (next === 'story' && spots.length && !reducedMotion()) {
       setStory({ index: 0, running: true })
       return
     }
@@ -151,7 +171,7 @@ export default function AccidentReplay() {
       setHour(playbackCounts.indexOf(Math.max(...playbackCounts)))
       setPlaying(true)
     }
-  }, [data, playbackCounts, modal, condition])
+  }, [data, spots, playbackCounts, modal, condition])
 
   useEffect(() => {
     if (!playing || !ready) return
@@ -183,17 +203,23 @@ export default function AccidentReplay() {
     setStory(null)
     setDay(false)
     setTour(null)
-    setSelected(null)
+    setSelectedId(null)
     setPlaying(false)
     if (value !== null && !inPeriod(value, period)) setPeriod('all')
     setHour(value)
   }
 
-  function search(next: ReplayArea, label = place) {
+  function show(next: ReplayArea, label: string) {
     seek(null)
     setResult(null)
     setPlace(label)
     setArea(next)
+  }
+
+  function search(next: ReplayArea, label = place) {
+    // 共有リンクで開いたあとに範囲を変えたら、前の場所を URL に残さない(読み直しや、URL の写しで前の場所にもどるため)
+    if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname)
+    show(next, label)
   }
 
   const inspect = useCallback((point: ReplayPoint) => {
@@ -201,7 +227,7 @@ export default function AccidentReplay() {
     setTour(null)
     if (walk || condition) { pause(); return }
     setStory(null)
-    setSelected(point)
+    setSelectedId(point.id)
   }, [walk, condition, pause])
 
   function startStory(auto: boolean) {
@@ -260,8 +286,8 @@ export default function AccidentReplay() {
     setPlaying(true)
   }
 
-  const notice = !result ? '周辺の事故を集計中…'
-    : result === 'error' ? '事故データを読み込めませんでした。'
+  const notice = !loaded ? '周辺の事故を集計中…'
+    : failed ? '事故データを読み込めませんでした。'
     : !spots.length ? `この範囲には、${YEARS}の事故の記録がありません。安全だという意味ではないので、道の確認は続けましょう。`
     : !filtered.length ? 'この条件に当てはまる事故の記録はありませんでした。' : null
   const noPeriod = !notice && !points.length
@@ -269,7 +295,7 @@ export default function AccidentReplay() {
   return <main className={styles.page + ' ' + s.app} data-kid={kid} data-folded={collapsed} data-weather={!!condition} onKeyDown={e => {
     if (e.key === 'Escape' && !help.current?.open && focus) {
       setTour(null)
-      setSelected(null)
+      setSelectedId(null)
       guideButton.current?.focus()
     }
   }}>
@@ -300,11 +326,11 @@ export default function AccidentReplay() {
         </div>
         <div className={styles.participants} role="group" aria-label="事故に関係した人">
           {participants.map(({ id, label, icon: Icon }) => <button key={id} aria-pressed={participant === id}
-            onClick={() => { seek(null); setParticipant(id) }}><Icon size={17} aria-hidden />{kid ? ({ all: 'ぜんぶ', pedestrian: 'あるく', bicycle: 'じてんしゃ' })[id] : label}</button>)}
+            onClick={() => { if (!data) nextPlayback.current = 'still'; seek(null); setParticipant(id) }}><Icon size={17} aria-hidden />{kid ? ({ all: 'ぜんぶ', pedestrian: 'あるく', bicycle: 'じてんしゃ' })[id] : label}</button>)}
         </div>
         <div className={styles.summary}>
           <div className={styles.place}>
-            <MapPin aria-hidden size={18} /><span title={place}>{place.split('　')[0]}</span>
+            <MapPin aria-hidden size={18} /><span>{place.split('　')[0]}</span>
             {filtered.length > 0 && <strong><small>全時間帯 </small><span>計 {totals.all.toLocaleString()} 件</span></strong>}
           </div>
           <p>{YEARS}に起きた、けがや死亡のあった事故</p>
@@ -361,7 +387,7 @@ export default function AccidentReplay() {
         notice ? <div className={styles.message} role="status">
         {notice}
         {walk && <button onClick={stopExtras}>通学路を閉じる</button>}
-        {result === 'error' && <button onClick={() => search({ ...area })}>再試行</button>}
+        {failed && <button onClick={() => search({ ...area })}>再試行</button>}
         {data && !!spots.length && !filtered.length &&
           <button onClick={() => { seek(null); setParticipant('all') }}>すべてに戻す</button>}
         {data && !filtered.length && area.radius < 3000 &&
@@ -369,7 +395,7 @@ export default function AccidentReplay() {
       </div> : focus && focusSpot ?
         <ReplayStop lesson={() => openModal('lesson')} point={focus} spot={focusSpot} area={area} period={period} hour={hour}
           tour={tour} length={stops.length} onTour={setTour} onDetail={() => openModal('detail')}
-          onClose={() => { setTour(null); setSelected(null); guideButton.current?.focus() }} /> :
+          onClose={() => { setTour(null); setSelectedId(null); guideButton.current?.focus() }} /> :
         <ReplayPlayer kid={kid} onDay={beginDay} counts={counts} totals={totals} period={scene} hour={hour} playing={playing} speed={speed}
           onPeriod={id => { seek(null); setPeriod(id) }} onSeek={seek} onSpeed={setSpeed}
           onToggle={() => {

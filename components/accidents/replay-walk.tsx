@@ -137,6 +137,7 @@ export function WalkPanel({ walks, route, motion, change, choose, edit, exit, vi
   const event = motion.waiting ? walk.stops[motion.next - 1] : null
   const arrived = motion.meters >= walk.meters && !motion.waiting
   const next = walk.stops[motion.next]
+  const news = event ? 'ここで確認 ・ ' + total(event.point.hours) + '件の記録' : arrived ? '目的地に到着' : ''
   return <section className={styles.walk} aria-label="通学路の比較">
     <div className={styles.row}>
       {walks.map((w, i) => <button key={i} aria-pressed={route === i} onClick={() => choose(i)}>
@@ -153,8 +154,9 @@ export function WalkPanel({ walks, route, motion, change, choose, edit, exit, vi
         {arrived ? 'もう一度' : motion.running ? '一時停止' : '歩いてみる'}
       </button>
       <div>
-        <strong aria-live="polite">{event ? 'ここで確認 ・ ' + total(event.point.hours) + '件の記録' :
-          arrived ? '目的地に到着' : '出発地から ' + Math.round(motion.meters) + 'm'}</strong>
+        <strong>{news || '出発地から ' + Math.round(motion.meters) + 'm'}</strong>
+        {/* 歩くあいだ変わり続ける距離は読み上げず、止まった地点と到着だけを知らせる */}
+        <span className="sr-only" role="status">{news}</span>
         <progress max={walk.meters} value={motion.meters} aria-label="通学路の進み具合"/>
       </div>
       {event && <button onClick={lesson}>注意の例</button>}

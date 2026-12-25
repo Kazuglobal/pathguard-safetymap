@@ -31,6 +31,12 @@ export const TIME_SLOTS: readonly { key: TimeSlot; label: string; hours: string;
   { key: 'night', label: '夜', hours: '夜7時〜朝4時台', includes: ({ hour }) => hour >= 19 || hour <= 4 },
 ]
 
+/** 土日祝をのぞいて数える時間の区切りか */
+export function countsWeekdaysOnly(time: TimeSlot): boolean {
+  const slot = TIME_SLOTS.find(({ key }) => key === time)
+  return slot !== undefined && !Array.from({ length: 24 }, (_, hour) => hour).some((hour) => slot.includes({ hour, dayOff: true }))
+}
+
 export const PLACE_KINDS = ['road', 'intersection', 'crossing', 'open', 'bridge', 'tunnel'] as const
 export type PlaceKind = (typeof PLACE_KINDS)[number]
 
