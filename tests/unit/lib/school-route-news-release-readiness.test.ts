@@ -16,13 +16,15 @@ describe("school route news release readiness regressions", () => {
     const latestSlugs = latestNews.map((item) => item.slug)
     expect(latestSlugs).toHaveLength(5)
     expect(latestSlugs).toEqual(expect.arrayContaining([
-      "nagai-narita-juice-voice-calls-20261218",
-      "katsushika-nishimizumoto-followed-girl-20261218",
+      "mlit-winter-schoolway-snow-removal-16districts-20261125",
+      "kumamoto-kita-tatsudajinnai-shoulder-touched-girl-20261221",
       "tokoname-centrair-winter-watch-call-20261218",
-      "matsue-schoolway-sidewalk-snow-removal-agreement-20261218",
-      "oita-kanonishi-pedestrian-separated-signal-request-20261216",
+      "katsushika-nishimizumoto-followed-girl-20261218",
+      "nagai-narita-juice-voice-calls-20261218",
     ]))
     expect(allNewsItems.map((item) => item.slug)).toEqual(expect.arrayContaining([
+      "matsue-schoolway-sidewalk-snow-removal-agreement-20261218",
+      "oita-kanonishi-pedestrian-separated-signal-request-20261216",
       "hamamatsu-johoku-group-commute-hitandrun-arrest-20261217",
       "kagoshima-ishidani-crosswalk-juniorhigh-girl-20261218",
       "setagaya-matsubara-touched-on-way-home-20261218",
@@ -157,9 +159,6 @@ describe("school route news release readiness regressions", () => {
       "kumamoto-higashi-nagamineminami-following-20261006",
       "setagaya-kinuta-elementary-girl-touched-20260929",
       "joetsu-saijomachi-schoolway-following-20260928",
-      "kurume-agetsu-bicycle-commute-collision-20260925",
-      "kumamoto-late-september-girl-approach-cluster-20260924",
-      "saitama-iwatsuki-kakura-stalking-20260924",
     ]))
   })
 
