@@ -9,7 +9,7 @@
 // =============================================
 
 import { accidentTypeToKind, KID_LABEL_BY_KIND, type HunterDangerKind } from "@/lib/hunter/kid-copy"
-import { CROSSING_SIGNAL_GUIDE, kindGuideLines } from "@/lib/hunter/kind-guide"
+import { CROSSING_SIGNAL_GUIDE, kindGuideLines, SIGNAL_MAP_EXAMPLE } from "@/lib/hunter/kind-guide"
 import { boxKey, coordExample, coordSection, type HunterPromptCoords } from "@/lib/hunter/prompt-coords"
 import type { HunterAccidentSummary } from "@/lib/hunter/types"
 
@@ -61,10 +61,10 @@ const THEME_TEXT: Readonly<Record<SurveyTheme, ThemeText>> = {
 - detail: 大人向けに、道の形・歩く所・見通し・車の速さが出やすそうかを、写真で分かる事実だけで80字以内`,
     order: `① 足もとから先へ、自分が歩く所。歩道はあるか、とぎれないか、せまくならないか
 ② 目の前を横切る道へ出る所(横断歩道や停止線が無くても)
-③ 交差点と横断歩道: 信号の有無、曲がってくる車
+③ 交差点と横断歩道: signalMap の入口と出口、曲がってくる車。信号のない横断も探す
 ④ 遠くに見える横断歩道・交差点(小さく見えても、これから行く先)
 ⑤ 路面: 水たまり、ふたの無いみぞ、工事、ふみきり`,
-    sceneExample: `{ "standing": "", "sidewalk": "unknown", "signal": false, "carPaths": [""], "detail": "" }`,
+    sceneExample: `{ "signalMap": ${SIGNAL_MAP_EXAMPLE}, "standing": "", "sidewalk": "unknown", "signal": false, "carPaths": [""], "detail": "" }`,
   },
 }
 
@@ -90,12 +90,13 @@ export function buildSurveyPrompt(theme: SurveyTheme, accident: HunterAccidentSu
       ? `
 - safePoints: 安全の工夫を最大3つ。safeKind(guardrail / sidewalk / curve_mirror / traffic_signal / crosswalk / street_light / other)、focus(その工夫の上)、${box}。`
       : ""
+  const crossingGuide = theme === "path" ? `\n${CROSSING_SIGNAL_GUIDE}\n` : ""
   return `あなたは小学校の通学路を点検する専門家です。写真を撮った場所に立つ1〜2年生の子が、ここから先へ歩いていきます。
 その子が「止まる・よく見る・はなれる」べき場所を、この写真から見落とさずに見つけ、位置を正確に示してください。
 ${text.task}
 このあと別の確認で1つずつ見直すので、ここでは見落とさないことを優先します。ただし、写真に写っていない物は書きません。
 
-【1. 先に、見えたことを書き出す(scene)】
+${crossingGuide}【1. 先に、見えたことを書き出す(scene)】
 ${text.observe}
 
 【2. 次の順番で写真を見て、候補を挙げる(dangerPoints・最大${MAX_POINTS_PER_THEME})】
@@ -107,7 +108,7 @@ scene に書き出した所は、見まちがいでないかぎり、1つずつ�
 - 歩く子の見通しをさえぎる、車の通り道と交わる、または足もと・頭の上があぶない
 - 「ここで止まって〇〇を見る」のような行動が言える
 物が写っているだけでは候補にしない(ふつうに停まっている車、走っている車、歩く人、自転車、電柱、電線、看板、標識、草)。
-同じ場所の同じ危険は1つにまとめる。はなれた別の場所なら、同じ種類でも分けて出す。
+同じ場所の同じ危険は1つにまとめる。はなれた別の場所なら、同じ種類でも分けて出す。${theme === "path" ? "交差点の手前と奥に横断歩道があるなら、必ず手前の横断歩道から書く。" : ""}
 モザイクは顔や番号をかくしたもので、危険の原因ではない。
 
 【種類(kind)】
@@ -116,7 +117,7 @@ ${kindGuideLines(kinds)}
 ${coordSection(coords)}
 
 【そのほかの項目】
-- evidence: 「何が・どこを・どうするか」を、写真で見える事実だけで40字以内。種類と位置は evidence を書いたあとに決める。${theme === "path" ? `\n${CROSSING_SIGNAL_GUIDE}` : ""}
+- evidence: 「何が・どこを・どうするか」を、写真で見える事実だけで40字以内。種類と位置は evidence を書いたあとに決める。
 - confidence: 0.8以上=原因も状況もはっきり見える / 0.6〜0.8=一部かくれている・遠い / 0.45〜0.6=見えるが小さい。0.45 より低いものは出さない。
 - severity: 歩く子がけがをする重さで high / medium / low。${safePoints}
 - imageUsable: 暗すぎる・ぼけている・道の写真でないときは false にして、ほかは空にする。

@@ -14,8 +14,18 @@ export interface KindGuide {
   readonly not?: string
 }
 
-export const CROSSING_SIGNAL_GUIDE = `- signalControlsCrossing: 横断の候補ごとに、信号機の向きとわたる場所を確かめる。この横断を信号が制御していれば true、信号のない横断なら false、対応が分からなければ null。遠くの別の交差点に信号機が写っているだけで true にしない。
-  true の横断は crossing_no_signal ではなく turning_car にする。`
+export const SIGNAL_MAP_EXAMPLE = `[{"entryCrossing": "", "stopLine": "", "crossStreet": "", "exitCrossing": "", "light": ""}]`
+
+export const CROSSING_SIGNAL_GUIDE = `【最初に1枚目の全景を下から上にたどる】signalMap は交差点ごとに1件、手前から順に書く。見えない項目は空欄。単独の横断歩道も1件。
+- entryCrossing: まず画面の下にいちばん近い横断歩道の位置。stopLine: しま模様の直前にある白い横線1本(停止線)の位置。
+- crossStreet: そのすぐ先を左右に横切る道。exitCrossing: その道を挟んで向こう側の横断歩道。手前の横断歩道と奥の横断歩道の間が左右に開けた交差点内なら、同じ交差点の入口と出口として必ず1件にまとめる。
+- light: 交わる道の左右の角の上まで探し、車用・歩行者用の信号の位置と点灯色を書く。止まれの標識や停止線だけは信号に数えない。
+【各横断の signalControlsCrossing】
+- この横断を通る車が従う信号も含む。歩行者用信号が見えなくてもよい。対岸に車用信号がある同じ交差点なら入口と出口は両方 true。
+- T字路の例: 停止線の直後に横断歩道、そのすぐ先を車が左右に走り、その道の角の上に赤や青の灯器がこちらから見える。この場合も車はこの停止線で信号に従うので入口は true。斜め上にある灯器は背景の建物や壁と重なって遠く見えることがある。
+- 手前の脇道→道が続く区間→別の交差点に信号、なら2件に分ける。奥の信号は手前には使わない。別の交差点と判断したら間にある道を crossStreet に明記。画面上の距離だけで区別しない。信号のない横断は false、対応が分からなければ null。
+  true の横断は crossing_no_signal ではなく turning_car にする。null の場合も、左右の道から曲がる車の通り道が横断歩道の端と重なることを路面の形から確認できれば、信号の有無を断定せず turning_car 1件にする。
+【横断の数え方】同じ横断歩道の中央と端を2種類に分けない。entryCrossing と exitCrossing は別の場所。両方あれば手前と奥の2件を残す。`
 
 export const KIND_GUIDE: Readonly<Record<HunterDangerKind, KindGuide>> = {
   blind_corner: {
@@ -34,7 +44,7 @@ export const KIND_GUIDE: Readonly<Record<HunterDangerKind, KindGuide>> = {
     not: "人が通る門や玄関(車が出入りできる広さが無い所)",
   },
   crossing_no_signal: {
-    when: "信号の無い横断歩道、または信号の無い道へ出る・わたって進む所(T字路や停止線の先もふくむ)",
+    when: "信号の無い横断歩道、または信号の無い道へ出る・わたって進む所(脇道もふくむ)",
     box: "実際にわたる路面。focus はわたる所のまんなか",
     not: "信号がその横断を制御している所(turning_car)",
   },

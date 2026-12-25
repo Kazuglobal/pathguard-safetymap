@@ -76,7 +76,8 @@ describe("1 回目「さがす」の依頼文", () => {
 
 describe("2 回目「見直す」の依頼文", () => {
   const candidate = (over: Partial<ReviewCandidate> = {}): ReviewCandidate => ({
-    kind: "blind_corner", focus: { x: 0.4, y: 0.2 }, evidence: "左の塀で先が見えない", crop: { number: 2, size: { width: 800, height: 600 } }, ...over,
+    kind: "blind_corner", focus: { x: 0.4, y: 0.2 }, evidence: "左の塀で先が見えない",
+    crop: { number: 2, size: { width: 800, height: 600 }, photoFocus: { x: 0.5, y: 0.75 } }, ...over,
   })
   const input = (candidates: ReviewCandidate[]) => ({ candidates, scene: { sidewalk: "none" as const, signal: true, detail: null }, accident: none })
 
@@ -87,6 +88,38 @@ describe("2 回目「見直す」の依頼文", () => {
     expect(gemini).toContain("見る画像: 1枚目 / focus")
     const claude = buildReviewPrompt(input([candidate()]), PIXELS)
     expect(claude).toContain("2枚目(拡大・幅 800 × 高さ 600 ピクセル) / focus のめやす [320,120]")
+  })
+
+  it("初回も見直しも、同じ交差点の対面の信号と、別の交差点の信号を区別させる", () => {
+    for (const coords of ["box2d", PIXELS] as const) {
+      const review = buildReviewPrompt(input([candidate({ kind: "crossing_no_signal" })]), coords)
+      expect(review).toContain("入口と出口の横断歩道は重複にしない")
+      for (const prompt of [buildSurveyPrompt("path", none, coords), review]) {
+        expect(prompt).toContain("同じ交差点")
+        expect(prompt).toContain("手前の横断歩道と奥の横断歩道")
+        expect(prompt).toContain("stopLine")
+        expect(prompt).toContain("同じ横断歩道の中央と端を2種類に分けない")
+        expect(prompt).toContain("entryCrossing")
+        expect(prompt).toContain("exitCrossing")
+        expect(prompt.indexOf('"signalMap"')).toBeGreaterThan(0)
+        expect(prompt.indexOf('"signalMap"')).toBeLessThan(prompt.indexOf('"signalControlsCrossing"'))
+        expect(prompt).toContain("停止線")
+        expect(prompt).toContain("別の交差点")
+        expect(prompt).toContain("対応が分からなければ null")
+      }
+    }
+  })
+
+  it("横断の見直しでは初回の結論を伏せ、1枚目の場所と拡大後の位置を区別する", () => {
+    const crossing = candidate({ kind: "crossing_no_signal", evidence: "奥の信号は無関係" })
+    const turning = candidate({ kind: "turning_car", evidence: "信号のある交差点", crop: null })
+    const prompt = buildReviewPrompt(input([crossing, turning]), "box2d")
+    expect(prompt).toContain("候補1: 横断 / 1枚目の位置 [750,500]")
+    expect(prompt).toContain("2枚目(拡大) / focus のめやす [200,400]")
+    expect(prompt).toContain("候補2: 横断 / 見る画像: 1枚目")
+    expect(prompt).not.toContain("奥の信号は無関係")
+    expect(prompt).not.toContain("信号のある交差点")
+    expect(buildReviewPrompt(input([crossing]), PIXELS)).toContain("1枚目の位置 [830,1659]")
   })
 
   it("落としてよい理由と、落とす理由にならないことを分けて書く(正しい候補を落としすぎない)", () => {
@@ -140,6 +173,15 @@ describe("Gemini の応答スキーマ", () => {
       expect(point.properties.signalControlsCrossing).toEqual({ type: "BOOLEAN", nullable: true })
       expect(point.required).not.toContain("signalControlsCrossing")
     }
+  })
+
+  it("全景で交差点ごとに入口・出口の横断を挙げてから、各候補を判定する", () => {
+    const path = buildSurveyResponseSchema("path")
+    const review = buildReviewResponseSchema()
+    expect(path.properties.scene.propertyOrdering[0]).toBe("signalMap")
+    expect(review.propertyOrdering).toEqual(["signalMap", "points"])
+    expect(review.properties.signalMap.items.propertyOrdering).toEqual(["entryCrossing", "stopLine", "crossStreet", "exitCrossing", "light"])
+    expect(buildSurveyResponseSchema("hidden").properties.scene.properties).not.toHaveProperty("signalMap")
   })
 
   it("見直しは、確かめたこと(check)を書いてから残すかどうかを決めさせる", () => {

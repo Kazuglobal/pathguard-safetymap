@@ -89,7 +89,7 @@ function pairWithCrops(candidates: readonly RawDangerPoint[], crops: readonly (P
       // selectCandidates が必ず focus を入れる
       focus: toCropPoint(point.focus!, crop?.area ?? null),
       evidence: safeEvidence(point.evidence),
-      crop: crop ? { number, size: crop.size } : null,
+      crop: crop ? { number, size: crop.size, photoFocus: point.focus! } : null,
     }
   })
   return { images, reviewCandidates }

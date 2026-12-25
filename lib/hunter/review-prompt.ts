@@ -8,7 +8,7 @@
 // =============================================
 
 import { KID_LABEL_BY_KIND } from "@/lib/hunter/kid-copy"
-import { CROSSING_SIGNAL_GUIDE, kindGuideLines } from "@/lib/hunter/kind-guide"
+import { CROSSING_SIGNAL_GUIDE, kindGuideLines, SIGNAL_MAP_EXAMPLE } from "@/lib/hunter/kind-guide"
 import { formatPoint, reviewFocusSection, type HunterPromptCoords } from "@/lib/hunter/prompt-coords"
 import { accidentHintBlock } from "@/lib/hunter/survey-prompt"
 import type { HunterAccidentSummary, HunterDangerKind, HunterPoint, HunterScene } from "@/lib/hunter/types"
@@ -21,7 +21,7 @@ export interface ReviewCandidate {
   readonly focus: HunterPoint
   readonly evidence: string | null
   /** この候補を拡大した画像。拡大が無ければ null。 */
-  readonly crop: { readonly number: number; readonly size: ImageSize } | null
+  readonly crop: { readonly number: number; readonly size: ImageSize; readonly photoFocus: HunterPoint } | null
 }
 
 export interface ReviewPromptInput {
@@ -36,7 +36,11 @@ function candidateLines(input: ReviewPromptInput, coords: HunterPromptCoords): s
       const image = c.crop
         ? `${c.crop.number}枚目(拡大${typeof coords === "object" ? `・幅 ${c.crop.size.width} × 高さ ${c.crop.size.height} ピクセル` : ""})`
         : "1枚目"
-      return `- 候補${i + 1}: ${c.kind}(${KID_LABEL_BY_KIND[c.kind]}) / 根拠「${c.evidence ?? "なし"}」 / 見る画像: ${image} / focus のめやす ${formatPoint(c.focus, coords, c.crop?.size)}`
+      // 横断は初回の「信号なし」などの結論を伏せ、拡大範囲の外にある信号との対応を全景で見直す。
+      const description = c.kind === "crossing_no_signal" || c.kind === "turning_car"
+        ? "横断" + (c.crop ? ` / 1枚目の位置 ${formatPoint(c.crop.photoFocus, coords)}` : "")
+        : `${c.kind}(${KID_LABEL_BY_KIND[c.kind]}) / 根拠「${c.evidence ?? "なし"}」`
+      return `- 候補${i + 1}: ${description} / 見る画像: ${image} / focus のめやす ${formatPoint(c.focus, coords, c.crop?.size)}`
     })
     .join("\n")
 }
@@ -56,15 +60,17 @@ export function buildReviewPrompt(input: ReviewPromptInput, coords: HunterPrompt
 ${candidateLines(input, coords)}
 ${sceneLines(input.scene)}
 【確かめ方】候補ごとに、${hasCrops ? "拡大した画像と1枚目の両方" : "1枚目"}を見て、写真で見えたことを check に40字以内で書いてから決める。
+${CROSSING_SIGNAL_GUIDE}
+横断の check は1枚目で signalMap と照合し、どの交差点の入口か出口か、どこから車が曲がってくるかを書く。拡大は路面の位置を確かめるために使う。
+
 keep を false にするのは、次のどれかが写真ではっきり分かるときだけ。
 - 根拠の物が写っていない、または見まちがい(影・看板・家の一部など)
 - 「見えない」と書いてあるのに、その先の道が写真で見えている
 - 歩く子の見通し・歩く所・足もと・頭の上に関係しない(庭の中、ふつうの家の玄関や門、道の向こうがわの家の塀だけのことなど)
-- ほかの候補と同じ場所の、同じ危険(よいほうだけを残す)
+- ほかの候補と同じ場所の、同じ危険(よいほうだけを残す。同じ交差点でも入口と出口の横断歩道は重複にしない)
 次は落とす理由にならない: 遠い・小さい / 横断歩道や大きな交差点ではない / 1つの地点ではなく、歩くあいだ気をつける区間である(歩道のない道など)。
 わき道・路地・出入口の角も blind_corner として正しい。横断歩道がなくても、信号のない道へ出る・わたって進む所は crossing_no_signal として正しい。
 残すものは、種類と位置を確かめて直す。
-${CROSSING_SIGNAL_GUIDE}
 - 種類が合わなければ、下の一覧から正しいものに直す。
 - focus を、下の決まりに合わせて置き直す(めやすは1回目の点で、ずれていることがある)。
 
@@ -85,6 +91,7 @@ ${reviewFocusSection(coords, hasCrops)}
 ${accidentHintBlock(input.accident)}
 次の形の JSON だけを出力する(説明やコードフェンスは付けない)。候補の番号順に全部入れる。keep が false のものは id・check・keep だけでよい。数値は形の例。
 {
+  "signalMap": ${SIGNAL_MAP_EXAMPLE},
   "points": [
     {
       "id": 1,

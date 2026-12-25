@@ -379,6 +379,31 @@ describe("analyzeHunterImage — Claude(Haiku 5.5)を先に使う", () => {
     expect(cornerHazard.focusPoint!.x).toBeCloseTo(464 / 1600, 5)
   })
 
+  it.each([
+    { signal: true, controlled: true, kind: "turning_car" },
+    { signal: true, controlled: false, kind: "crossing_no_signal" },
+    { signal: true, controlled: null, kind: "crossing_no_signal" },
+    { signal: false, controlled: true, kind: "turning_car" },
+    { signal: false, controlled: false, kind: "crossing_no_signal" },
+  ] as const)("Claude で全景の横断位置を見直し、候補ごとの信号判定を使う (%j)", async ({ signal, controlled, kind }) => {
+    mockClaude({
+      hidden: survey([]),
+      path: survey([{ ...nearPx, signalControlsCrossing: false }], { scene: { sidewalk: "unknown", signal } }),
+      review: review([keep(1, { kind: "crossing_no_signal", signalControlsCrossing: controlled, confidence: 0.8 })]),
+    })
+    const r = await analyzeHunterImage(PNG, { ...opts, cropper: quarterCrops })
+    const { prompt } = claudeCalls("review")[0]
+    expect(prompt).toContain("候補1: 横断 / 1枚目の位置 [1120,840]")
+    expect(prompt).not.toContain(nearPx.evidence)
+    expect(r.reviewed).toBe(true)
+    expect(r.scene?.signal).toBe(signal)
+    expect(kinds(r)).toEqual([kind])
+    expect(r.hazards[0].kidExplanation).toContain(controlled ? "曲がってくる" : "信号が ない")
+    expect(r.hazards[0].safeAction).toBe(KID_ACTION_BY_KIND[kind])
+    const { question, explanation } = pickQuiz(kind, opts.sessionId, 0)
+    expect(r.quiz[0]).toMatchObject({ kind: "choice", question, explanation })
+  })
+
   it("1 回目の両方で Claude が失敗したら Gemini に切り替え、見直しでは Claude を試さない", async () => {
     mockClaude({ hidden: new Error("overloaded"), path: new Error("overloaded") })
     mockGemini()

@@ -33,6 +33,22 @@ const regionSchema = {
 const intArraySchema = { type: "ARRAY", items: { type: "INTEGER" } }
 const crossingSignalSchema = { type: "BOOLEAN", nullable: true } as const
 
+/** 全景で先に確認する位置関係。carPaths と同じく観察用で、判定には候補ごとの回答だけを使う。 */
+const signalMapSchema = {
+  type: "ARRAY",
+  items: {
+    type: "OBJECT",
+    properties: {
+      entryCrossing: { type: "STRING" },
+      stopLine: { type: "STRING" },
+      crossStreet: { type: "STRING" },
+      exitCrossing: { type: "STRING" },
+      light: { type: "STRING" },
+    },
+    propertyOrdering: ["entryCrossing", "stopLine", "crossStreet", "exitCrossing", "light"],
+  },
+} as const
+
 /** 座標の形式ごとの properties・生成順。 */
 function coordFields(format: HunterCoordFormat): {
   properties: Record<string, unknown>
@@ -74,6 +90,7 @@ const SCENE_SCHEMA_BY_THEME = {
   path: {
     type: "OBJECT",
     properties: {
+      signalMap: signalMapSchema,
       standing: { type: "STRING" },
       sidewalk: { type: "STRING", enum: ["separated", "narrow", "none", "unknown"] },
       signal: { type: "BOOLEAN" },
@@ -81,7 +98,7 @@ const SCENE_SCHEMA_BY_THEME = {
       detail: { type: "STRING" },
     },
     required: ["sidewalk", "signal", "carPaths"],
-    propertyOrdering: ["standing", "sidewalk", "signal", "carPaths", "detail"],
+    propertyOrdering: ["signalMap", "standing", "sidewalk", "signal", "carPaths", "detail"],
   },
 } as const
 
@@ -125,6 +142,7 @@ export function buildReviewResponseSchema() {
   return {
     type: "OBJECT",
     properties: {
+      signalMap: signalMapSchema,
       points: {
         type: "ARRAY",
         items: {
@@ -153,6 +171,7 @@ export function buildReviewResponseSchema() {
       },
     },
     required: ["points"],
+    propertyOrdering: ["signalMap", "points"],
   } as const
 }
 
