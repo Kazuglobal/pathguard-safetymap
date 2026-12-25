@@ -9,6 +9,9 @@
   4. 全国の場所の件数を足すと、「まとめた事故」の件数になる(1件を二重に数えていない)
   5. 全国・都道府県・政令指定都市のファイルから出す上位30が、すべての場所から出す上位30と、画面のどの条件でも同じ
   6. 道路の死亡事故は、すべてどこかの場所に入っている
+  7. 1件だけの場所のファイル(singles)の事故は、どれも CSV の1件と位置・内訳がぴったり同じ。場所の件数と合わせると、道路の事故の全件になる
+  8. 場所の中心と1件だけの場所は、どの2つも30mより離れている(まとめ残しがない)
+  9. 「この地点のまわり」で読む町を決める範囲(areas.json)に、その町のファイルの事故がすべて入っている
 """
 import argparse
 import csv
@@ -63,6 +66,63 @@ def decode(text: str) -> list[tuple[int, int, bool, bool, bool, bool]]:
             bits = bits * 64 + LETTERS.index(letter)
         result.append((2019 + (bits >> 18), bits >> 13 & 31, bool(bits >> 12 & 1), bool(bits >> 11 & 1), bool(bits >> 10 & 1), bool(bits & 1)))
     return result
+
+
+def read_singles() -> dict[str, np.ndarray]:
+    """町ごとの [緯度, 経度, 年, 時, 歩行者, 自転車, 死亡, 土日祝](緯度・経度は × 10^5)"""
+    value = np.zeros(128, dtype=np.int64)
+    value[[ord(letter) for letter in LETTERS]] = np.arange(64)
+    result = {}
+    for path in sorted((DATA / 'singles').glob('*.json')):
+        file = json.loads(path.read_text(encoding='utf-8'))
+        digits = value[np.frombuffer(file['spots'].encode('ascii'), dtype=np.uint8)].reshape(-1, 10)
+        number = lambda *columns: sum(digits[:, column] * 64 ** power for power, column in enumerate(reversed(columns)))
+        bits = number(6, 7, 8, 9)
+        result[path.stem] = np.column_stack([file['south'] + number(0, 1, 2), file['west'] + number(3, 4, 5), 2019 + (bits >> 18), bits >> 13 & 31, *(bits >> shift & 1 for shift in (12, 11, 10, 0))])
+    return result
+
+
+def check_singles(files: dict[str, dict], keys: np.ndarray, repeated: int, table: np.ndarray, problems: list[str]) -> None:
+    singles = read_singles()
+    if set(singles) != set(files):
+        problems.append('町のファイルと、1件だけの場所のファイルの数が違う')
+    rows = np.concatenate(list(singles.values()))
+    if len(rows) + repeated != len(table):
+        problems.append(f'場所の事故 {repeated} 件 + 1件だけの場所 {len(rows)} 件が、道路の事故 {len(table)} 件と違う')
+
+    # 1件 = 1つの大きな数にして、CSV にある数より多くないかを見る
+    _, _, year, hour, walk, bike, fatal, latitude, longitude, day_off = table.T
+    pack = lambda lat, lon, *rest: ((((((lat * 100_000_000 + lon) * 8 + rest[0] - 2019) * 24 + rest[1]) * 2 + rest[2]) * 2 + rest[3]) * 2 + rest[4]) * 2 + rest[5]
+    integers = lambda *columns: [np.round(column).astype(np.int64) for column in columns]
+    known, times = np.unique(pack(*integers(latitude * 1e5, longitude * 1e5, year, hour, walk, bike, fatal, day_off)), return_counts=True)
+    ours, used = np.unique(pack(*rows.T), return_counts=True)
+    at = np.minimum(np.searchsorted(known, ours), len(known) - 1)
+    missing = int(used[known[at] != ours].sum()) + int((used > times[at])[known[at] == ours].sum())
+    if missing:
+        problems.append(f'1件だけの場所のうち {missing} 件が CSV にない')
+    print(f'7. 1件だけの場所 {len(rows):,} 件が CSV とぴったり同じ。場所の事故 {repeated:,} 件と合わせて {len(rows) + repeated:,} 件(道路の事故の全件 {len(table):,} 件)', flush=True)
+
+    points, geod, close = np.concatenate([keys, rows[:, :2]]) / 1e5, Geod(ellps='GRS80'), 0
+    limit = RADIUS - 2 * ROUNDING  # 2つの点のどちらも、約1mの幅で丸めてある
+    for band in np.unique(np.round(points[:, 0])):
+        near = points[np.abs(points[:, 0] - band) < 0.502]
+        pairs = cKDTree(np.column_stack([near[:, 0] * 111_000, near[:, 1] * 111_000 * np.cos(np.radians(band))])).query_pairs(limit * 1.03, output_type='ndarray')
+        if len(pairs):
+            a, b = near[pairs[:, 0]], near[pairs[:, 1]]
+            close += int((geod.inv(a[:, 1], a[:, 0], b[:, 1], b[:, 0])[2] < limit).sum())
+    if close:
+        problems.append(f'30mより近いのに、別の場所になっている組が {close} 組ある')
+    print(f'8. 場所の中心と1件だけの場所 {len(points):,} か所は、どの2つも30mより離れている', flush=True)
+
+    outside = 0
+    for code, _, _, _, bounds in json.loads((DATA / 'areas.json').read_text(encoding='utf-8'))['towns']:
+        inside = np.concatenate([np.array([row[:2] for row in files[code]['places']], dtype=np.int64).reshape(-1, 2), singles[code][:, :2]])
+        if len(inside):
+            south, west, north, east = np.array(bounds or [0, 0, 0, 0]) * 100
+            outside += int(((inside[:, 0] < south) | (inside[:, 0] > north) | (inside[:, 1] < west) | (inside[:, 1] > east)).sum())
+    if outside:
+        problems.append(f'町の範囲(areas.json)の外にある事故・場所が {outside} ある')
+    print(f'9. {len(singles):,} の市区町村の範囲に、ファイルの事故がすべて入っている', flush=True)
 
 
 def screen_top(rows: list[list], scope: str, singles: bool, matches, top: int) -> list[tuple[int, int, int]]:
@@ -205,6 +265,7 @@ def main() -> None:
     if deaths != listed:
         problems.append(f'道路の死亡事故 {deaths} 件のうち、場所に入っているのは {listed} 件')
     print(f'6. 道路の死亡事故 {deaths:,} 件がすべて場所に入っている', flush=True)
+    check_singles(files, keys, int(counts.sum()), table[street], problems)
 
     checked = check_regions(files, problems)
     print(f'5. 全国・都道府県・政令指定都市の上位: {checked:,} 通りの範囲と条件で比べた', flush=True)

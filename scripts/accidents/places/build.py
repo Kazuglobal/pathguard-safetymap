@@ -5,6 +5,7 @@
 出すもの(すべて公開データ。元の事故の番号・日付・細かい時刻は出さない):
   public/data/accidents/areas.json             都道府県・市区町村の一覧(読みがな・件数)
   public/data/accidents/towns/<市区町村>.json  その町の「同じ場所(半径30m)で2件以上」の場所ぜんぶ。1件だけの場所は、少ない町と死亡事故だけ
+  public/data/accidents/singles/<市区町村>.json  towns に入れなかった、1件だけの場所の事故。まわりの事故をもれなく出す「事故の再生」(/accidents/replay)で、towns と合わせて読む
   public/data/accidents/regions/<範囲>.json    全国・都道府県・政令指定都市で、条件ごとの上位に入る場所
   lib/data/accident-places.json                期間・件数・出典(画面の「データについて」)
 """
@@ -17,8 +18,9 @@ from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
+from scipy.spatial import cKDTree
 
-from .grouping import MINIMUM, RADIUS_METERS, group_places
+from .grouping import MINIMUM, RADIUS_METERS, group_places, to_metric
 from .junctions import load_junctions, match_junctions
 from .load import FIRST_YEAR, INTERSECTION_SHAPES, LAST_YEAR, ROOT, Accidents, in_japan, is_expressway, load
 from .towns import HAMAMATSU_NORTH, HAMAMATSU_OLD, current_area, match_towns
@@ -37,6 +39,7 @@ WEEKDAY_ONLY = {'go', 'back'}
 RECENT_FROM = LAST_YEAR - 2
 REGION_TOP = 30
 FEW_PLACES = 10  # 2件以上の場所がこれより少ない町では、1件だけの場所も出す(何も出ない町をなくす)
+OFFSET_LIMIT = 64 ** 3  # singles の位置は、町の南西の角からの差(度 × 10^5)を3文字で書く。約2.6度まで
 
 
 def record_bits(a: Accidents) -> np.ndarray:
@@ -52,6 +55,17 @@ def record_bits(a: Accidents) -> np.ndarray:
 
 def encode(bits: np.ndarray) -> str:
     return ''.join(ALPHABET[value >> shift & 63] for value in np.sort(bits).tolist() for shift in (18, 12, 6, 0))
+
+
+def singles_file(code: int, latitude: np.ndarray, longitude: np.ndarray, bits: np.ndarray) -> dict:
+    """1件だけの場所を、1件 = 10文字(南からの差3・西からの差3・事故の条件4)でならべる(lib/accidents/places.ts の parseSinglesFile と同じ並び)"""
+    south, west = (int(values.min()) if len(values) else 0 for values in (latitude, longitude))
+    order = np.lexsort((bits, longitude, latitude))
+    rows = np.column_stack([latitude - south, longitude - west, bits])[order]
+    if len(rows) and rows[:, :2].max() >= OFFSET_LIMIT:
+        raise ValueError(f'{code}: 事故の位置が広がりすぎていて、3文字で書けません')
+    letters = lambda value, count: ''.join(ALPHABET[value >> 6 * at & 63] for at in range(count - 1, -1, -1))
+    return {'code': f'{code:05d}', 'south': south, 'west': west, 'spots': ''.join(letters(a, 3) + letters(b, 3) + letters(c, 4) for a, b, c in rows.tolist())}
 
 
 def majority(place: np.ndarray, count: int, flag: np.ndarray, size: np.ndarray) -> np.ndarray:
@@ -247,6 +261,15 @@ def main() -> None:
         for code in touched | {int(area[p])}:
             listed[code].append(p)
 
+    # 残りの、1件だけの場所。画面に町の名前は出さないので、いちばん近い場所と同じ町のファイルに入れる(町の範囲が広がりすぎない)
+    rest = np.flatnonzero(place < 0)
+    _, nearest = cKDTree(to_metric(latitude / 1e5, longitude / 1e5)).query(to_metric(street.latitude[rest], street.longitude[rest]))
+    rest_area = area[nearest]
+    rest_latitude, rest_longitude = (np.round(values[rest] * 1e5).astype(np.int64) for values in (street.latitude, street.longitude))
+    rest_bits = record_bits(street.take(rest))
+    rest_of = {code: np.flatnonzero(rest_area == code) for code in sorted(towns)}
+    print(f'towns に入れない1件だけの場所 {len(rest):,}', flush=True)
+
     def summary(flag: np.ndarray) -> dict:
         return {
             'total': int(flag.sum()), 'walk': int((flag & accidents.pedestrian).sum()), 'bike': int((flag & accidents.bicycle).sum()),
@@ -257,6 +280,8 @@ def main() -> None:
     for code in sorted(towns):
         places = np.array(listed.get(code, []), dtype=np.int64)
         sizes[code] = write(OUTPUT / f'towns/{code:05d}.json', {'code': f'{code:05d}', 'name': towns[code], **({'few': 1} if code in quiet else {}), **summary(police == code), **table.file(places, names, code)})
+
+    single_sizes = {code: write(OUTPUT / f'singles/{code:05d}.json', singles_file(code, rest_latitude[own], rest_longitude[own], rest_bits[own])) for code, own in rest_of.items()}
 
     regions = {'jp': np.ones(len(size), bool)}
     regions |= {f'{prefecture:02d}': area // 1000 == prefecture for prefecture in range(1, 48)}
@@ -275,11 +300,11 @@ def main() -> None:
         region_sizes[name] = write(OUTPUT / f'regions/{name}.json', {'code': name, 'name': title, 'spots': int((regions[name] & (size >= MINIMUM)).sum()), **summary(flag), **table.file(chosen, names, None)})
 
     def bounds(code: int) -> list[int] | int:
-        # 場所のある範囲 [南, 西, 北, 東](度 × 1000)。「この地点のまわり」で、どの町のファイルを読むかを決める
-        places = listed.get(code)
-        if not places:
+        # 場所のある範囲 [南, 西, 北, 東](度 × 1000)。「この地点のまわり」で、どの町のファイル(towns と singles)を読むかを決める
+        places, own = np.array(listed.get(code, []), dtype=np.int64), rest_of[code]
+        if len(places) + len(own) == 0:
             return 0
-        lat, lon = latitude[places], longitude[places]
+        lat, lon = np.concatenate([latitude[places], rest_latitude[own]]), np.concatenate([longitude[places], rest_longitude[own]])
         return [int(lat.min() // 100), int(lon.min() // 100), int(-(-lat.max() // 100)), int(-(-lon.max() // 100))]
 
     totals = {code: int(count) for code, count in zip(*np.unique(police, return_counts=True))}
@@ -292,9 +317,11 @@ def main() -> None:
     write(ROOT / 'lib/data/accident-places.json', {
         'firstYear': FIRST_YEAR, 'lastYear': LAST_YEAR, 'recentFrom': RECENT_FROM, 'radiusMeters': int(RADIUS_METERS), 'minimum': MINIMUM, 'regionTop': REGION_TOP,
         'accidents': len(accidents), 'highway': int(highway.sum()), 'unknown': int((~located).sum()), 'grouped': grouped, 'places': repeated, 'fewPlaces': FEW_PLACES,
+        'street': len(street),
         'junctionNamesAt': stamp[:10], 'cityCodes': [f'{parent:05d}' for parent in children],
     })
-    print(json.dumps({'町': len(sizes), '町のファイル': sum(sizes.values()), '最大': max(sizes.items(), key=lambda item: item[1]), '範囲': len(region_sizes), '範囲のファイル': sum(region_sizes.values()),
+    print(json.dumps({'町': len(sizes), '町のファイル': sum(sizes.values()), '最大': max(sizes.items(), key=lambda item: item[1]),
+                      '1件だけの場所のファイル': sum(single_sizes.values()), 'その最大': max(single_sizes.items(), key=lambda item: item[1]), '範囲': len(region_sizes), '範囲のファイル': sum(region_sizes.values()),
                       '範囲の最大': max(region_sizes.items(), key=lambda item: item[1]), '一覧': area_bytes}, ensure_ascii=False))
 
 
