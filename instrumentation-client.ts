@@ -6,8 +6,10 @@ import { scrubBreadcrumbUrls, scrubEventUrls, scrubReplayFrameUrls, scrubSpanUrl
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN
 
 if (dsn) {
-  // 事故の再生の共有リンクは、# のうしろに場所が入る。録画の最初の記録には URL がそのまま残り、消す処理も通らないので、そのときは録画しない
-  const recordsErrors = window.location.hash === ''
+  // 事故の再生の共有リンクは、# のうしろに場所が入る。録画には URL がそのまま残る記録があり(始めと、1分ごと)、消す処理も通らない。
+  // # があるときは録画を始めず、あとから付いたときは、ためた分を送らずに止める
+  const hasHash = () => window.location.hash !== ''
+  window.addEventListener('hashchange', () => { if (hasHash()) void Sentry.getReplay()?.stop({ flush: false }) })
   Sentry.init({
     dsn,
     tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.1 : 1.0,
@@ -19,7 +21,7 @@ if (dsn) {
     beforeSendTransaction: (event) => scrubEventUrls(event),
     beforeSendSpan: scrubSpanUrls,
     beforeBreadcrumb: scrubBreadcrumbUrls,
-    integrations: recordsErrors ? [
+    integrations: hasHash() ? [] : [
       Sentry.replayIntegration({
         maskAllText: true,
         blockAllMedia: true,
@@ -27,7 +29,7 @@ if (dsn) {
         block: ['.mapboxgl-map'],
         beforeAddRecordingEvent: scrubReplayFrameUrls,
       }),
-    ] : [],
+    ],
     debug: process.env.NODE_ENV === 'development',
     enabled: process.env.NODE_ENV !== 'test',
   })
