@@ -112,7 +112,7 @@
   .app[data-folded=true] .mapTools span { display: none; }
   .app .mapTools button { font-size: 12px; padding: 5px 9px; min-height: 34px; }
   .reopen { top: 8px; left: 8px; min-height: 38px; padding-inline: 9px; font-size: 13px; max-width: calc(100% - 167px); }
-  .scale { left: 8px; right: auto; bottom: 31px; padding: 6px 10px; font-size: 11px; gap: 5px; }
+  .scale { left: 8px; right: auto; bottom: 31px; padding: 6px 10px; gap: 5px; }
   .story { flex-direction: column; text-align: center; gap: 5px; padding: 0 0 9px; }
   .story strong { font-size: 17px; }
   .story span, .story small, .weather p, .walk p { font-size: 12px; }
@@ -120,7 +120,6 @@
   .app .walk button, .app .kidBar button, .app .weather button { font-size: 12px; padding: 6px; }
   .walk .row { gap: 4px; }
   .walk .row button { max-width: 30%; font-size: 12px; }
-  .walk span { font-size: 11px; }
   .journey { font-size: 12px; gap: 5px; }
   .modal { padding: 20px; }
   .kidBar { gap: 5px; }
@@ -134,12 +133,14 @@
 @media (max-width: 619px) and (max-height: 700px) {
   .app { min-height: 660px; }
   .app[data-folded=true] { min-height: 540px; }
-  .app .scale { left: auto; right: 40px; bottom: 4px; font-size: 10px; gap: 3px; }
+  /* 地図が低いので、凡例はロゴの右にならべる。見ている時間は再生の欄に出ている */
+  .app .scale { left: auto; right: 40px; bottom: 4px; gap: 3px; padding-inline: 8px; }
+  .app .scale span { display: none; }
 }
 @media (min-width: 620px) and (max-height: 560px) {
   .app header { gap: 2px; padding-inline: 4px; }
   .app header h1 { font-size: 12px; }
-  .app header button { font-size: 11px; min-width: 26px; gap: 2px; }
+  .app header button { font-size: 12px; min-width: 26px; gap: 2px; }
   .app header svg { width: 16px; }
   .app header .brand { display: none; }
   .app .quick button { min-height: 30px; font-size: 12px; }
@@ -148,12 +149,14 @@
   .app[data-folded=true] .reopen { top: 45px; }
   .story { flex-direction: row; min-height: 65px; text-align: left; }
   .story strong { font-size: 14px; }
-  .story small, .story span { font-size: 11px; }
-  .app[data-folded=true] .periodNote { margin-bottom: 0; font-size: 11px; }
+  .story small, .story span { font-size: 12px; }
+  .app[data-folded=true] .periodNote { margin-bottom: 0; }
   .app[data-folded=true] .mapTools { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .story i { animation: none; } }
 @media print {
+  /* チェックシートだけを刷る(サイトのフッターは、この部品の外にある) */
+  :global(body):has(.sheet) :global(footer) { display: none; }
   .app { display: block !important; height: auto !important; min-height: 0 !important; }
   .app > :not(.sheet) { display: none !important; }
   .sheet { display: block; color: #101b1a; font-size: 11pt; line-height: 1.6; }

@@ -56,7 +56,8 @@ export default function ReplayPlayer({ counts, totals, period, hour, playing, sp
         return <button key={id} aria-pressed={id === period} aria-label={`${label}、${range}、${n}件`}
           onClick={() => onPeriod(id)}>
           <Icon size={19} aria-hidden />
-          <span>{label}<small>{range}</small></span>
+          {/* 幅のせまいスマホでは、「平日」と時間のあいだで折り返す */}
+          <span>{label}<small>{range.replace('平日', '平日 ').split(' ').map(part => <em key={part}>{part}</em>)}</small></span>
           <strong>{n.toLocaleString()}<small>件</small></strong>
         </button>
       })}
