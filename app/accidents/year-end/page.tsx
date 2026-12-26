@@ -6,7 +6,7 @@ import { publicPageMetadata } from '@/lib/seo'
 
 export const metadata = publicPageMetadata(
   '/accidents/year-end',
-  '年末年始、事故が増えるのはどこ？',
+  '年末年始の人身事故マップ｜地域別の増減を比較',
   '警察庁の交通事故統計から、年末年始の人身事故が通常期と比べてどれだけ増減したかを47都道府県の地図で比較できます。'
 )
 

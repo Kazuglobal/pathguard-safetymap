@@ -4,6 +4,31 @@ import { YearEndMap } from '@/components/accidents/year-end-map'
 
 beforeEach(() => { history.replaceState(null, '', '/accidents/year-end') })
 
+it('keeps prefecture, period, detail and shared list in sync and returns focus to the selected row', () => {
+  const mount = render(<YearEndMap />)
+  const display = () => within(screen.getByRole('group', { name: '都道府県の表示方法' }))
+  fireEvent.click(display().getByRole('button', { name: '一覧' }))
+  const list = within(screen.getByRole('region', { name: '都道府県別の増減率' }))
+  const rows = list.getAllByRole('button')
+  expect(rows).toHaveLength(47)
+  const row = rows[1]
+  expect(row).toHaveAccessibleName(/青森県.*通常期.*6\.68.*年末年始.*7\.73.*\+15\.6%/)
+  fireEvent.click(row)
+  expect(screen.getByText('青森県の増減率（通常期比）')).toBeVisible()
+  fireEvent.click(within(screen.getByRole('group', { name: '比較する期間' })).getByRole('button', { name: /^年始/ }))
+  expect(row).toHaveTextContent('+0.1%')
+  expect(location.hash).toBe('#national/02/january?view=list')
+  fireEvent.click(within(screen.getByRole('complementary')).getByRole('button', { name: '一覧に戻る' }))
+  expect(row).toHaveFocus()
+  mount.unmount()
+  render(<YearEndMap />)
+  expect(display().getByRole('button', { name: '一覧' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByLabelText('地域を選択')).toHaveValue('02')
+  fireEvent.click(display().getByRole('button', { name: '地図' }))
+  expect(screen.getByRole('button', { name: '青森県 +0.1%' })).toHaveAttribute('aria-pressed', 'true')
+  expect(location.hash).toBe('#national/02/january')
+}, 15000)
+
 it('updates the map, region, daily chart and ranking together across the new year', () => {
   render(<YearEndMap />)
   const map = within(screen.getByRole('group', { name: '都道府県を選択' }))

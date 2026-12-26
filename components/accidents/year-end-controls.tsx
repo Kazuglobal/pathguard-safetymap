@@ -26,13 +26,13 @@ export function Lookup({ choose }: { choose: (place: SearchResult) => void }) {
 
   return (
     <div className={styles.lookup}>
-      <label htmlFor={id}>市区町村を探す</label>
+      <label className={styles.sr} htmlFor={id}>市区町村を探す</label>
       <div>
         <Search size={19} aria-hidden />
         <input id={id} ref={input} type="search" autoComplete="off" role="combobox"
           aria-expanded={show} aria-autocomplete="list" aria-controls={id + '-list'}
           aria-activedescendant={show && hits[index] ? id + '-' + index : undefined}
-          placeholder="例　八戸市・はちのへ" value={query}
+          placeholder="市区町村を検索（漢字・かな）" value={query}
           onChange={e => { setQuery(e.target.value); setOpen(true); setIndex(-1) }}
           onFocus={() => setOpen(true)}
           onBlur={() => { setOpen(false); setIndex(-1) }}

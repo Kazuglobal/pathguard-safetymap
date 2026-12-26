@@ -1,7 +1,7 @@
 'use client'
 
-import { lazy, Suspense, useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight, Map, MapPin, Snowflake } from 'lucide-react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { ArrowUp, ChevronDown, ChevronRight, List, Map, MapPin, Snowflake } from 'lucide-react'
 import {
   baselineDays, comparePeriod, firstYear, lastYear, percent, periods, seasons,
 } from '@/lib/accidents/year-end'
@@ -48,13 +48,21 @@ const comparisons = {
   both: comparePeriod('both'), december: comparePeriod('december'), january: comparePeriod('january'),
 }
 
-function increasingCount(key: keyof typeof comparisons) {
-  return comparisons[key].increasing.length + ' / 47'
-}
-
 export function YearEndMap() {
   const [view, setView] = useState(defaultView)
-  const { local, code, period } = view
+  const detail = useRef<HTMLElement>(null)
+  const chooser = useRef<HTMLDivElement>(null)
+  const { local, code, period, listMode } = view
+  useEffect(() => {
+    if (local || !listMode || code === '00') return
+    const list = chooser.current?.firstElementChild
+    const row = list?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+    if (!list || !row) return
+    const offset = row.getBoundingClientRect().top - list.getBoundingClientRect().top
+    if (offset < 44 || offset + row.offsetHeight > list.clientHeight) {
+      list.scrollTop += offset - (list.clientHeight - row.offsetHeight) / 2
+    }
+  }, [local, listMode, code])
   useEffect(() => {
     function readLocation() { setView(parseView(location.hash)) }
     readLocation()
@@ -71,24 +79,43 @@ export function YearEndMap() {
   const current = regions.find(row => row.code === code) ?? national
   const { label } = periods[period]
   const weeks = baselineDays / seasons / 2 / 7
-  const { december, january } = comparisons
+  function changeFor(key: keyof typeof comparisons) {
+    const data = comparisons[key]
+    return percent((data.regions.find(row => row.code === code) ?? data.national).change)
+  }
+  function selectRegion(next: string) {
+    update({ code: next })
+    const panel = detail.current
+    if (!panel) return
+    const top = panel.getBoundingClientRect().top
+    if (top < 0 || top + 220 > window.innerHeight) {
+      panel.focus({ preventScroll: true })
+      panel.scrollIntoView?.({ block: 'start' })
+    }
+  }
+  function returnToRegions() {
+    const target = chooser.current?.querySelector<HTMLButtonElement>('[data-pref="' + code + '"]')
+      ?? chooser.current
+    target?.focus({ preventScroll: true })
+    if (listMode) chooser.current?.scrollIntoView?.({ block: 'start' })
+    else target?.scrollIntoView?.({ block: 'center' })
+  }
   const localHome = local && code === '00'
   return (
     <main className={styles.page}>
       <div className={styles.heading}>
         <div>
           <p className={styles.kicker}><Snowflake size={17} aria-hidden /> 交通事故データマップ <span>{firstYear}年12月〜{lastYear}年1月</span></p>
-          <h1>年末年始、<wbr />事故が増えるのはどこ？</h1>
-          {!local && <p>通常期より人身事故が増えたのは、<b>年末は{december.increasing.length}都道府県</b>、<b>年始は{january.increasing.length === 1 ? january.increasing[0].name + 'だけ' : january.increasing.length + '都道府県'}</b>です。</p>}
+          <h1>年末年始の人身事故マップ</h1>
         </div>
         <Lookup choose={p => update({ local: true, code: p.code, separate: p.ward })} />
       </div>
       <nav className={styles.modes} aria-label="地図の範囲">
         <button type="button" aria-pressed={!local} onClick={() => {
-          if (local) update({ ...defaultView, code: code.slice(0, 2), period })
+          if (local) update({ ...defaultView, code: code.slice(0, 2), period, listMode })
         }}>都道府県</button>
         <button type="button" aria-pressed={local} onClick={() => update({ local: true })}>
-          <Map size={17} aria-hidden />市区町村
+          市区町村
         </button>
         <ShareView key={viewHash(view)} hash={viewHash(view)} />
       </nav>
@@ -103,24 +130,31 @@ export function YearEndMap() {
           <MunicipalityExplorer view={view} update={update} />
         </Suspense>
       ) : <>
+        <div className={styles.content}>
         <div className={styles.overview}>
-          <PeriodSwitch title="通常期より増加した都道府県数" period={period} select={period => update({ period })}
-            values={{ both: increasingCount('both'), december: increasingCount('december'), january: increasingCount('january') }} />
-          <div>
-            <p>全国の人身事故 <b>1日平均</b></p>
-            <div className={styles.nationalNumbers}>
-              <div>通常期<strong>{counts.format(Math.round(national.usualMean))}件</strong></div>
-              <div>年末<strong>{counts.format(Math.round(december.national.dailyMean))}件</strong></div>
-              <div>年始<strong>{counts.format(Math.round(january.national.dailyMean))}件</strong></div>
-            </div>
-            <p>過去{seasons}回と前後各{weeks}週間を比較。わずかな増加も含みます。</p>
+          <PeriodSwitch title={current.name + 'の増減率（通常期比）'} period={period} select={period => update({ period })}
+            values={{ both: changeFor('both'), december: changeFor('december'), january: changeFor('january') }} />
+          <div className={styles.format} role="group" aria-label="都道府県の表示方法">
+            <button type="button" aria-pressed={!listMode} onClick={() => update({ listMode: false })}><Map size={17} aria-hidden />地図</button>
+            <button type="button" aria-pressed={listMode} onClick={() => update({ listMode: true })}><List size={17} aria-hidden />一覧</button>
           </div>
         </div>
-        <div className={styles.content}>
-        <section className={styles.map} aria-label="都道府県別の増減率">
+        <div ref={chooser} tabIndex={-1} className={styles.chooser}>
+        {listMode ? <section className={styles.regionList} aria-label="都道府県別の増減率">
+          <div><span>都道府県</span><span>通常期</span><span>{label}</span><span>増減率</span></div>
+          {regions.map(row => (
+            <button key={row.code} type="button" data-pref={row.code} aria-pressed={row.code === code}
+              onClick={() => selectRegion(row.code)}>
+              <b>{row.name}</b>
+              <span><span className={styles.sr}>通常期</span>{averages.format(row.usualMean)}<small>件/日</small></span>
+              <span><span className={styles.sr}>{label}</span>{averages.format(row.dailyMean)}<small>件/日</small></span>
+              <strong className={row.change > 0 ? styles.up : styles.down}>{percent(row.change)}</strong>
+            </button>
+          ))}
+        </section> : <section className={styles.map} aria-label="都道府県別の増減率">
           <div className={styles.summary}>
             <div>
-              <h2>通常期より事故が増えた地域</h2>
+              <h2>{label}に事故が増えた地域</h2>
               <p aria-live="polite"><strong>{increasing.length}</strong> / 47 都道府県</p>
             </div>
             <WinterScene />
@@ -137,7 +171,7 @@ export function YearEndMap() {
               <button key={row.code} type="button" className={tone(row.change)}
                 data-pref={row.code} style={{ gridArea: 'p' + row.code }}
                 aria-label={`${row.name} ${percent(row.change)}`} aria-pressed={row.code === code}
-                onClick={() => update({ code: row.code === code ? '00' : row.code })}>
+                onClick={() => selectRegion(row.code === code ? '00' : row.code)}>
                 {row.code === '01' ? row.name : row.name.slice(0, -1)}
                 <span>{percent(row.change)}</span>
               </button>
@@ -148,9 +182,14 @@ export function YearEndMap() {
             {code === '00' ? '地図で地域を選ぶと詳細を表示' :
               `${current.name}　${averages.format(current.dailyMean)}件/日（${percent(current.change)}）`}
           </p>
-        </section>
+        </section>}
+        </div>
 
-        <aside className={styles.detail} aria-label="地域の詳細">
+        <aside ref={detail} tabIndex={-1} className={styles.detail} aria-label="地域の詳細">
+          <div className={styles.detailHead}>
+            <h2>{label}の人身事故</h2>
+            <button type="button" onClick={returnToRegions}><ArrowUp size={16} aria-hidden />{listMode ? '一覧' : '地図'}に戻る</button>
+          </div>
           <div className={styles.selection}>
             <div>
               <select value={code} onChange={event => update({ code: event.target.value })} aria-label="地域を選択">
@@ -167,7 +206,7 @@ export function YearEndMap() {
             <ChevronRight size={22} aria-hidden />
             <div>{label}<strong>{averages.format(current.dailyMean)}<small> 件/日</small></strong></div>
           </div>
-          <p className={styles.total}>{label}の合計　{counts.format(current.count)}件（{days}日間）</p>
+          <p className={styles.total}>過去{seasons}回の合計　{counts.format(current.count)}件（{days}日間）</p>
           {code !== '00' && (
             <button className={styles.drill} type="button" onClick={() => update({ local: true })}>
               {current.name}の市区町村を見る<ChevronRight size={16} aria-hidden />
@@ -178,7 +217,7 @@ export function YearEndMap() {
           <section className={styles.ranking}>
             <h2>{increasing.length > 5 ? '増加率の上位5地域' : '事故が増えた地域'}</h2>
             {increasing.slice(0, 5).map((row, index) => (
-              <button key={row.code} type="button" onClick={() => update({ code: row.code })}
+              <button key={row.code} type="button" onClick={() => selectRegion(row.code)}
                 aria-pressed={current.code === row.code}>
                 <span>{index + 1}</span>{row.name}<strong className={styles.up}>{percent(row.change)}</strong>
                 <ChevronRight size={16} aria-hidden />
@@ -189,6 +228,7 @@ export function YearEndMap() {
       </div></>}
 
       <footer className={styles.notes}>
+        <p>通常期は年末年始の前後各{weeks}週間です。事故件数の比較で、移動1回あたりの危険度は示しません。</p>
         <p>出典　<a href="https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html">警察庁「交通事故統計情報のオープンデータ」</a>（本票、{firstYear}〜{lastYear}年）を加工して作成</p>
         {local && <p>地図　<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2025.html">国土交通省「国土数値情報（行政区域データ）」</a>（2025年1月1日）を簡略化して作成。一部の小島を省略しています。</p>}
         <p>読み仮名　<a href="https://www.post.japanpost.jp/service/search/zipcode/download/utf-zip.html">日本郵便「郵便番号データ」</a>を加工して作成</p>

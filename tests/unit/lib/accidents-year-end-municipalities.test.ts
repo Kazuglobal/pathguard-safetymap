@@ -63,6 +63,10 @@ it('matches every search entry to the map, including designated cities and their
 })
 
 it('preserves shared comparisons, infers ward mode on older links and rejects invalid values', () => {
+  expect(viewHash({ ...defaultView, listMode: true })).toBe('#national/00/both?view=list')
+  expect(parseView('#national/00/both?view=list').listMode).toBe(true)
+  expect(parseView('#national/00/both?view=invalid').listMode).toBe(false)
+  expect(parseView('#municipalities/02/both?view=list').listMode).toBe(false)
   for (const code of ['14', '14109', '14201']) {
     const view = { ...defaultView, local: true, code, byCount: true, separate: true, hours: true, order: 'code' as const }
     expect(parseView(viewHash(view))).toEqual(view)

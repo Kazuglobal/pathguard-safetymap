@@ -34,6 +34,7 @@ export const orders = {
 
 export interface MapView {
   local: boolean
+  listMode: boolean
   code: string
   period: Period
   byCount: boolean
@@ -43,7 +44,7 @@ export interface MapView {
 }
 
 export const defaultView: MapView = {
-  local: false, code: '00', period: 'both', byCount: false, separate: false, order: 'difference', hours: false,
+  local: false, listMode: false, code: '00', period: 'both', byCount: false, separate: false, order: 'difference', hours: false,
 }
 
 export function parseView(hash: string): MapView {
@@ -58,6 +59,7 @@ export function parseView(hash: string): MapView {
   const order = query.get('order')
   return {
     local, code: city ? city.code : Number(prefix) <= 47 ? prefix : '00',
+    listMode: !local && query.get('view') === 'list',
     period: (match[3] as Period) || 'both',
     byCount: local && query.get('metric') === 'count',
     separate: local && (city?.ward || (query.get('wards') === '1' && !dividedCities.has(city?.name ?? ''))),
@@ -68,9 +70,10 @@ export function parseView(hash: string): MapView {
 
 export function viewHash(view: MapView) {
   const { local, code, period, byCount, separate, order, hours } = view
-  if (!local && code === '00' && period === 'both') return ''
+  if (!local && !view.listMode && code === '00' && period === 'both') return ''
   const path = '#' + (local ? 'municipalities' : 'national') + '/' + code + '/' + period
   const params = new URLSearchParams()
+  if (!local && view.listMode) params.set('view', 'list')
   if (local && byCount) params.set('metric', 'count')
   if (local && separate) params.set('wards', '1')
   if (local && order !== 'difference') params.set('order', order)

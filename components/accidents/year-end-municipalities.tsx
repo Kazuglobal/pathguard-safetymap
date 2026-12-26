@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpLeft, X } from 'lucide-react'
+import { ArrowUp, ArrowUpLeft, BarChart3, List, Map, X } from 'lucide-react'
 import { ALL_PREFECTURES } from '@/lib/user-region'
 import { baselineDays, firstYear, percent, periods, seasons, type Period } from '@/lib/accidents/year-end'
 import { areasFor, areaStats, periodCount, type AreaStats } from '@/lib/accidents/year-end-municipalities'
@@ -136,6 +136,7 @@ export default function MunicipalityExplorer({ view, update }: Props) {
   const list = useRef<HTMLElement>(null)
   const [previousRow, setPreviousRow] = useState<{ button: HTMLButtonElement, y: number, code: string } | null>(null)
   const showResult = useRef(false)
+  const stayOnMap = useRef(false)
   const goBack = () => {
     const saved = previousRow
     if (!saved?.button.isConnected) return jump(list.current)
@@ -144,6 +145,10 @@ export default function MunicipalityExplorer({ view, update }: Props) {
   }
 
   useEffect(() => {
+    if (stayOnMap.current) {
+      stayOnMap.current = false
+      return
+    }
     const el = summary.current
     if (!el) return
     const position = el.getBoundingClientRect()
@@ -180,9 +185,9 @@ export default function MunicipalityExplorer({ view, update }: Props) {
               values={{ both: periodCountLabel('both'), december: periodCountLabel('december'), january: periodCountLabel('january') }} />
             <Summary row={current} period={period} reset={() => choose(pref)} />
             <div className={styles.shortcuts}>
-              <button type="button" onClick={() => jump(map.current)}>地図</button>
-              <button type="button" onClick={() => jump(details.current)}>日別・内訳</button>
-              <button type="button" onClick={() => jump(list.current)}>県内で比較</button>
+              <button type="button" onClick={() => jump(map.current)}><Map size={16} aria-hidden />地図</button>
+              <button type="button" onClick={() => jump(details.current)}><BarChart3 size={16} aria-hidden />内訳</button>
+              <button type="button" onClick={() => jump(list.current)}><List size={16} aria-hidden />地域比較</button>
             </div>
             {previousRow?.code === code && <button type="button" className={styles.back} onClick={goBack}>
               <ArrowUpLeft size={16} aria-hidden />一覧の続きに戻る
@@ -191,6 +196,7 @@ export default function MunicipalityExplorer({ view, update }: Props) {
           <div className={styles.details} ref={details} tabIndex={-1}>
             <h3>{current.area.name}の内訳　{periods[period].label}</h3>
             <Breakdown row={current} view={view} update={update} />
+            <button type="button" className={styles.back} onClick={() => jump(summary.current)}><ArrowUp size={16} aria-hidden />地域・期間の選択に戻る</button>
           </div>
         </aside>
         <section className={styles.panel} aria-label="市区町村別の地図" ref={map} tabIndex={-1}>
@@ -211,7 +217,13 @@ export default function MunicipalityExplorer({ view, update }: Props) {
             <span><i className={styles.sparse} />少数</span>
             <span><i className={styles.neutral} />比較不可</span>
           </div>}
-          <MunicipalityShapes key={pref + separate} rows={rows} selected={current.area.code} byCount={byCount} onSelect={choose} />
+          <MunicipalityShapes key={pref + separate} rows={rows} selected={current.area.code} byCount={byCount} onSelect={next => {
+            stayOnMap.current = next !== code
+            choose(next)
+          }} />
+          <button type="button" className={styles.back} onClick={() => jump(summary.current)}>
+            <ArrowUp size={16} aria-hidden />{current.area.name}の集計を見る
+          </button>
           <p className={styles.explain}>交通量や天候は未調整です。移動1回あたりの危険度は示しません。</p>
         </section>
       </div>
