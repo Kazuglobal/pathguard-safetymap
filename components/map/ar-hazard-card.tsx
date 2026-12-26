@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { ArrowLeft, ArrowRight, BookmarkPlus, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react"
+import { ArrowLeft, ArrowRight, BookmarkPlus, CheckCircle2, ChevronDown, ChevronUp, Undo2 } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -24,6 +24,8 @@ interface ARPrimaryHazardCardProps {
   estimatedTimeMinutes: number
   distanceLabel?: string
   estimatedTimeLabel?: string
+  canShowDirection?: boolean
+  accuracy?: number
   learningContent?: ARLearningContent
   childCue?: KidsHazardCue
   isApproaching?: boolean
@@ -47,6 +49,8 @@ export function ARPrimaryHazardCard({
   estimatedTimeMinutes,
   distanceLabel,
   estimatedTimeLabel,
+  canShowDirection = true,
+  accuracy = 0,
   learningContent,
   childCue,
   isApproaching = false,
@@ -65,19 +69,22 @@ export function ARPrimaryHazardCard({
   }, [reportId])
 
   const images = getReportImageEntries(hazard.report)
-  const readableDistance = distanceLabel ?? `${formatDistance(hazard.distance)}先`
-  const readableTime = estimatedTimeLabel ?? `徒歩 約${estimatedTimeMinutes}分`
+  const withinAccuracy = hazard.distance <= accuracy
+  const readableDistance = distanceLabel ?? (withinAccuracy ? "現在地の誤差範囲内" : `約${formatDistance(hazard.distance)}先`)
+  const readableTime = estimatedTimeLabel ?? (estimatedTimeMinutes < 1 ? "徒歩 1分未満" : `徒歩 約${estimatedTimeMinutes}分`)
   // 近づいていないときの子ども向けの注意は、たたむとひとことだけになる。全部はひらいて読む
   const hasDetails = images.length > 0 || Boolean(learningContent) || (Boolean(childCue) && !isApproaching)
   // 手動確認(位置が取れない)のときは距離も方角も分からない。「0m・北」と出さない
-  const showNextMeta = distanceLabel === undefined
+  const showNextMeta = distanceLabel === undefined && nextHazard && nextHazard.distance > accuracy
   const isOffToTheRight = hazard.relativeAngle > 0
-  const showDirection = Math.abs(hazard.relativeAngle) > DIRECTION_HINT_MIN_ANGLE
-  const DirectionIcon = isOffToTheRight ? ArrowRight : ArrowLeft
+  const behind = Math.abs(hazard.relativeAngle) > 135
+  const showDirection = canShowDirection && !withinAccuracy && Math.abs(hazard.relativeAngle) > DIRECTION_HINT_MIN_ANGLE
+  const direction = behind ? "後ろ方向" : isOffToTheRight ? "右方向" : "左方向"
+  const DirectionIcon = behind ? Undo2 : isOffToTheRight ? ArrowRight : ArrowLeft
 
   return (
     <div
-      className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]"
+      className="ar-report-frame pointer-events-none absolute inset-x-0 bottom-0 z-20 mx-auto max-w-md px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]"
       role="article"
       aria-label={`危険個所: ${hazard.report.title}、${readableDistance}`}
     >
@@ -123,15 +130,14 @@ export function ARPrimaryHazardCard({
               <span
                 className="inline-flex items-center gap-1 rounded-full bg-gray-800 px-2.5 py-1 text-xs font-bold text-white"
                 role="status"
-                aria-label={`危険個所は${isOffToTheRight ? "右" : "左"}方向です`}
+                aria-label={`危険個所は${direction}です`}
               >
                 <DirectionIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{isOffToTheRight ? "右方向" : "左方向"}</span>
+                <span>{direction}</span>
               </span>
             )}
             <span className="font-bold">{readableDistance}</span>
-            <span aria-hidden="true">·</span>
-            <span>{readableTime}</span>
+            {(!withinAccuracy || estimatedTimeLabel) && <><span aria-hidden="true">·</span><span>{readableTime}</span></>}
           </p>
 
           {/* 子ども向けの注意。近づいているとき(いま確認するとき)と、ひらいたときは全部出す。
@@ -271,7 +277,7 @@ export function ARPrimaryHazardCard({
               <span className="min-w-0 flex-1 truncate">{nextHazard.report.title}</span>
               {showNextMeta && (
                 <span className="shrink-0 font-medium">
-                  {formatDistance(nextHazard.distance)} · {formatBearing(nextHazard.bearing)}
+                  {formatDistance(nextHazard.distance)}{canShowDirection && ` · ${formatBearing(nextHazard.bearing)}`}
                 </span>
               )}
             </p>

@@ -7,6 +7,17 @@ vi.mock('@/hooks/use-ar-risk-data', () => ({ useARRiskData: mocks.data }))
 const props = { enabled: true, point: { lat: 35, lon: 139 }, heading: 0, orientation: true,
   distance: 500, fov: 60, filters: DEFAULT_HEATMAP_FILTERS, suppressed: false, onStreetView: vi.fn() }
 describe('AR record selection', () => {
+  it('shows when another water lookup is available and keeps accident details readable', () => {
+    mocks.data.mockReturnValue({ accidents: { type: 'FeatureCollection', features: [
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [139, 35.001] }, properties: { id: 1, year: 2024, type: '追突', severity: 2 } },
+    ] }, hazards: null, hazardError: '浸水想定の取得回数が上限に達しました。',
+    hazardRetryAt: new Date(2026, 4, 6, 13, 14, 15).getTime(), retry: vi.fn() })
+    render(<ARRealRisks {...props} />)
+    expect(screen.getByRole('heading', { name: '追突' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /再試行.*13:14:15/ })).toBeDisabled()
+    expect(screen.getByText(/洪水：取得不能/)).toBeInTheDocument()
+  })
+
   it('keeps the opened accident when heading changes while viewing its panorama', () => {
     mocks.data.mockReturnValue({ accidents: { type: 'FeatureCollection', features: [
       { type: 'Feature', geometry: { type: 'Point', coordinates: [139, 35.001] }, properties: { id: 1, year: 2024, type: '追突', severity: 2 } },
@@ -71,6 +82,16 @@ describe('AR accident dock visibility', () => {
 })
 
 describe('AR accidents outside the camera view', () => {
+  it('does not point or ask the user to turn toward a location within the GPS uncertainty', () => {
+    mocks.data.mockReturnValue({ accidents: { type: 'FeatureCollection', features: [
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [139, 34.99995] }, properties: { id: 7, year: 2025, type: '人対車両', severity: 2 } },
+    ] }, hazards: null, retry: vi.fn() })
+    render(<ARRealRisks {...props} point={{ lat: 35, lon: 139, accuracy: 10 }} />)
+    expect(screen.getByText(/現在地の誤差範囲内/)).toBeInTheDocument()
+    expect(screen.queryByText(/向くと見えます|南の方角/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /後ろに実事故/ })).not.toBeInTheDocument()
+  })
+
   it('shows records behind the camera in the dock, the edge guide and the turn hint', () => {
     mocks.data.mockReturnValue({ accidents: { type: 'FeatureCollection', features: [
       { type: 'Feature', geometry: { type: 'Point', coordinates: [139, 34.9993] }, properties: { id: 7, year: 2025, type: '人対車両', severity: 2, roadShape: '交差点' } },
@@ -91,6 +112,30 @@ describe('AR accidents outside the camera view', () => {
 })
 
 describe('AR pins that overlap on screen', () => {
+  it('cycles between near and far pins pushed onto the same row on short screens', () => {
+    mocks.data.mockReturnValue({ accidents: { type: 'FeatureCollection', features: [
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [139, 35.000045] }, properties: { id: 1, year: 2024, type: '追突', severity: 2 } },
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [139, 35.0036] }, properties: { id: 2, year: 2023, type: '出会い頭', severity: 2 } },
+    ] }, hazards: null, retry: vi.fn() })
+    const video = { videoWidth: 1280, videoHeight: 720, clientWidth: 320, clientHeight: 568 } as HTMLVideoElement
+    // -10° の仰角で元の投影位置は50%と38%。上部の案内を避けると両方とも50%に並ぶ。
+    const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, 0, 320, this.classList.contains('ar-pin-limit') ? 284 : 568)
+    })
+    try {
+      const tilt = { beta: 80, gamma: 0, screenAngle: 0, timestamp: performance.now() }
+      render(<ARRealRisks {...props} videoRef={{ current: video }} tiltRef={{ current: tilt }} tiltReady />)
+      const pin = screen.getByRole('button', { name: /実事故 約5m・この方向に2件/ })
+      fireEvent.click(pin)
+      expect(screen.getByRole('heading', { name: '出会い頭' })).toBeInTheDocument()
+      expect(pin).toHaveAttribute('data-ground-top', '50.0')
+      fireEvent.click(pin)
+      expect(screen.getByRole('heading', { name: '追突' })).toBeInTheDocument()
+    } finally {
+      bounds.mockRestore()
+    }
+  })
+
   it('shows the count and lets the far records be chosen by tapping again', () => {
     mocks.data.mockReturnValue({ accidents: { type: 'FeatureCollection', features: [
       { type: 'Feature', geometry: { type: 'Point', coordinates: [139, 35.00027] }, properties: { id: 1, year: 2024, type: '追突', severity: 2 } },

@@ -27,11 +27,11 @@ export function ARSafetySuppressionNotice({
   return (
     <div className={cn("space-y-2", className)}>
       {isLocationAccuracyLow && (
-        <p className="text-xs text-amber-100">位置精度が低いため強調を抑制中</p>
+        <p className="text-xs text-amber-100" role="status">位置が不確かなためピンと接近通知を停止中</p>
       )}
       {isMovingTooFast && (
-        <p className="text-xs text-amber-100">
-          移動速度が速いため接近通知を抑制中
+        <p className="text-xs text-amber-100" role="status">
+          移動が速いためピンと接近通知を停止中
           {showWalkPrompt && "。とまって かくにんしてね"}
         </p>
       )}

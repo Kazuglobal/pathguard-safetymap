@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Car, ChevronLeft, ChevronRight, Undo2 } from 'lucide-react'
 import { groundScreenYPercent, groupOverlappingPins, nextIdInGroup, pinLeftPercent, summarizeOffscreen,
   verticalFovFromHorizontal, type ARAccidentAround } from '@/lib/ar-risk-data'
@@ -27,6 +27,8 @@ function useCameraPitch(tiltRef: React.RefObject<DeviceTilt | null> | undefined,
 }
 
 export interface ARVideoView {
+  width: number
+  height: number
   /** 画面に実際に映っている範囲の画角（度）。object-fit: cover の切り抜き後。 */
   horizontalFovDeg: number
   verticalFovDeg: number
@@ -35,8 +37,9 @@ export interface ARVideoView {
 }
 
 function fallbackView(fov: number): ARVideoView {
-  const aspect = typeof window !== 'undefined' && window.innerWidth ? window.innerHeight / window.innerWidth : 16 / 9
-  return { horizontalFovDeg: fov, verticalFovDeg: verticalFovFromHorizontal(fov, aspect), measured: false }
+  const width = typeof window === 'undefined' ? 0 : window.innerWidth
+  const height = typeof window === 'undefined' ? 0 : window.innerHeight
+  return { width, height, horizontalFovDeg: fov, verticalFovDeg: verticalFovFromHorizontal(fov, width ? height / width : 16 / 9), measured: false }
 }
 
 /**
@@ -48,20 +51,32 @@ export function useARVideoView(videoRef: React.RefObject<HTMLVideoElement | null
   const [view, setView] = useState<ARVideoView>(() => fallbackView(fov))
   useEffect(() => {
     if (!active) return
+    const video = videoRef?.current
     const read = () => {
-      const video = videoRef?.current
       const projection = video ? computeVideoProjection({ videoWidth: video.videoWidth, videoHeight: video.videoHeight,
         displayWidth: video.clientWidth, displayHeight: video.clientHeight, sourceHorizontalFovDeg: fov }) : null
-      const next = projection
-        ? { horizontalFovDeg: projection.horizontalFovDeg, verticalFovDeg: projection.verticalFovDeg, measured: true }
+      const next = projection && video
+        ? { width: video.clientWidth, height: video.clientHeight, horizontalFovDeg: projection.horizontalFovDeg, verticalFovDeg: projection.verticalFovDeg, measured: true }
         : fallbackView(fov)
-      setView(previous => Math.abs(previous.horizontalFovDeg - next.horizontalFovDeg) < .1
+      setView(previous => previous.width === next.width && previous.height === next.height
+        && Math.abs(previous.horizontalFovDeg - next.horizontalFovDeg) < .1
         && Math.abs(previous.verticalFovDeg - next.verticalFovDeg) < .1 && previous.measured === next.measured ? previous : next)
     }
     read()
     // 映像のメタデータ取得・画面回転・リサイズに追従する。
-    const timer = setInterval(read, 500)
-    return () => clearInterval(timer)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read)
+    if (video instanceof HTMLVideoElement) {
+      observer?.observe(video)
+      video.addEventListener('loadedmetadata', read)
+      video.addEventListener('resize', read)
+    }
+    window.addEventListener('resize', read)
+    return () => {
+      observer?.disconnect()
+      video?.removeEventListener?.('loadedmetadata', read)
+      video?.removeEventListener?.('resize', read)
+      window.removeEventListener('resize', read)
+    }
   }, [videoRef, fov, active])
   return view
 }
@@ -71,14 +86,37 @@ export function ARAccidentMarkers({ items, selectedId, distance, verticalFovDeg,
   tiltRef?: React.RefObject<DeviceTilt | null>; tiltReady: boolean; onSelect: (id: number) => void
 }) {
   const pitch = useCameraPitch(tiltRef, tiltReady)
+  // 画角外の案内を避ける余白は、画面の高さ・横持ち・通学路名の有無で変わる。
+  // CSS が確保した高さを投影前に読み、まとめる位置と実際のボタンの位置をそろえる。
+  const limitRef = useRef<HTMLDivElement>(null)
+  const [minTop, setMinTop] = useState(38)
+  useLayoutEffect(() => {
+    const limit = limitRef.current
+    const container = limit?.parentElement
+    if (!limit || !container) return
+    const measure = () => {
+      const height = container.getBoundingClientRect().height
+      if (height > 0) setMinTop(Math.max(38, Math.min(50, 100 * limit.getBoundingClientRect().height / height)))
+    }
+    measure()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(container)
+    observer?.observe(limit)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [])
   const offscreen = useMemo(() => summarizeOffscreen(items), [items])
   // 画面に投影した位置で重なりをまとめる。水平に構えると遠近の違う事故が同じ高さに並ぶため、
   // 距離帯ではなく実際の画面上の重なりで判定する。items は近い順なので各グループの先頭が最寄り。
   const groups = useMemo(() => groupOverlappingPins(items.filter(item => item.inView).map(item => ({
-    item, left: pinLeftPercent(item.x), top: groundScreenYPercent(item.distance, pitch ?? 0, verticalFovDeg),
-  }))), [items, pitch, verticalFovDeg])
+    item, left: pinLeftPercent(item.x), top: groundScreenYPercent(item.distance, pitch ?? 0, verticalFovDeg, { minPct: minTop }),
+  }))), [items, pitch, verticalFovDeg, minTop])
 
   return <div className="ar-accident-markers" aria-label="実事故の方向">
+    <div ref={limitRef} className="ar-pin-limit" aria-hidden="true" />
     {groups.map(group => {
       const ids = group.map(pin => pin.item.feature.properties.id)
       const shown = group.find(pin => pin.item.feature.properties.id === selectedId) ?? group[0]

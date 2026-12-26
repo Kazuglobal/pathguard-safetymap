@@ -362,6 +362,68 @@ describe("最初の1点を早く出す", () => {
     act(() => { coarseSuccess?.(createMockPosition(35.86, 139.97, 800)) })
     expect(result.current.userLocation).toMatchObject({ lat: 35.8676, lon: 139.9759, accuracy: 8 })
   })
+
+  it("再試行と停止のあとに届く古い測位・エラーを破棄する", () => {
+    const { result, rerender } = renderHook((enabled) => useARLocation({ enabled }), { initialProps: true })
+    const oldWatch = capturedSuccessCallback
+    const oldCoarse = coarseSuccess
+    const oldError = capturedErrorCallback
+    act(() => { oldWatch?.(createMockPosition(35, 139)) })
+    act(() => result.current.retry())
+    act(() => {
+      oldWatch?.(createMockPosition(36, 139))
+      oldCoarse?.(createMockPosition(36, 139))
+      oldError?.(createMockGeolocationError(1))
+    })
+    expect(result.current.error).toBeNull()
+    expect(result.current.userLocation).toBeNull()
+    act(() => { capturedSuccessCallback?.(createMockPosition(37, 139)) })
+    expect(result.current.userLocation?.lat).toBe(37)
+    rerender(false)
+    act(() => { capturedSuccessCallback?.(createMockPosition(38, 139)) })
+    expect(result.current.userLocation).toBeNull()
+  })
+
+  it("不正な座標・精度や、前回より古い測位結果は反映しない", () => {
+    const { result } = renderHook(() => useARLocation())
+    const current = createMockPosition(35, 139)
+    act(() => {
+      capturedSuccessCallback?.(current)
+      capturedSuccessCallback?.(createMockPosition(NaN, 139))
+      capturedSuccessCallback?.(createMockPosition(35, 190))
+      capturedSuccessCallback?.(createMockPosition(36, 140, -1))
+      capturedSuccessCallback?.({ ...createMockPosition(37, 139), timestamp: current.timestamp - 1000 })
+    })
+    expect(result.current.userLocation).toMatchObject({ lat: 35, lon: 139, accuracy: 10 })
+  })
+
+  it("拒否された後に到着した概算位置は、エラーを解除しない", () => {
+    const { result } = renderHook(() => useARLocation())
+    act(() => {
+      capturedErrorCallback?.(createMockGeolocationError(1))
+      coarseSuccess?.(createMockPosition(35, 139))
+    })
+    expect(result.current.userLocation).toBeNull()
+    expect(result.current.locationPermission).toBe(false)
+    expect(result.current.error?.type).toBe("location_denied")
+  })
+
+  it("古いキャッシュと更新が止まった位置は、次の測位まで区別する", () => {
+    vi.useFakeTimers()
+    try {
+      const { result } = renderHook(() => useARLocation())
+      act(() => { coarseSuccess?.({ ...createMockPosition(35, 139), timestamp: Date.now() - 85000 }) })
+      expect(result.current.isStale).toBe(true)
+      act(() => { capturedSuccessCallback?.(createMockPosition(35, 139)) })
+      expect(result.current.isStale).toBe(false)
+      act(() => vi.advanceTimersByTime(31000))
+      expect(result.current.isStale).toBe(true)
+      act(() => { capturedSuccessCallback?.(createMockPosition(35, 139)) })
+      expect(result.current.isStale).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe("端末が何も返さないとき", () => {

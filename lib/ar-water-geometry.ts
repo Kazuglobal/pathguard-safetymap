@@ -171,8 +171,11 @@ export function gaugeWaterMarkM(depthMeters: number, gaugeTopM: number): number 
  */
 export function waterLevelLabel(depthMeters: number, timeline: Pick<DepthTimeline, 'openUpper' | 'lowerMeters'>): string {
   if (!isFiniteNumber(depthMeters) || depthMeters <= 0) return ''
-  const atOpenLower = timeline.openUpper && depthMeters >= timeline.lowerMeters - 0.05
-  return `水面 ${depthMeters.toFixed(1)}m${atOpenLower ? '以上' : ''}`
+  const atOpenLower = timeline.openUpper && depthMeters >= timeline.lowerMeters
+  // 浅い区分の下限（1cm）を 0.0m と案内しない。上昇中の端数だけを表示用に丸める。
+  if (depthMeters < 0.01) return '水面 0.01m未満'
+  const label = depthMeters < 1 ? depthMeters.toFixed(2).replace(/(\.\d)0$/, '$1') : depthMeters.toFixed(1)
+  return `水面 ${label}m${atOpenLower ? '以上' : ''}`
 }
 
 export interface DepthRange {

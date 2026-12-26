@@ -19,12 +19,17 @@ export interface HazardPointResult {
   hazards: Record<HazardType, HazardPointRisk>
 }
 
+/** 公的データの区分境界は 0.01m などもある。整数の表記は保ち、端数を丸めない。 */
+export function hazardDepthValue(meters: number): string {
+  return Number.isInteger(meters) ? meters.toFixed(1) : String(meters)
+}
+
 export function hazardDepthLabel(zone: Pick<HazardDepth, 'depthMinMeters' | 'depthMaxMeters'>): string {
   const min = zone.depthMinMeters
   const max = zone.depthMaxMeters
-  if (min !== null && max !== null) return `${min.toFixed(1)}〜${max.toFixed(1)}m`
-  if (min !== null) return `${min.toFixed(1)}m以上`
-  if (max !== null) return `${max.toFixed(1)}m以下`
+  if (min !== null && max !== null) return `${hazardDepthValue(min)}〜${hazardDepthValue(max)}m`
+  if (min !== null) return `${hazardDepthValue(min)}m以上`
+  if (max !== null) return `${hazardDepthValue(max)}m以下`
   return '深さ情報なし'
 }
 
