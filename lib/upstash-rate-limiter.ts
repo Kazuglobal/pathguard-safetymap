@@ -214,6 +214,18 @@ export async function checkContactRateLimit(identifier: string): Promise<RateLim
   return checkLimit('contact', identifier, 5, 600)
 }
 
+/**
+ * 不適切な投稿の通報を、運営へすぐ知らせるメール: 24時間に1人5通・全体20通。
+ * 通報の行を数えると、投稿の削除や退会で行が消えたときに数が戻るので、送る数をここで数える。
+ * 断った分は数に入らない(全体の上限で断ったときだけは、1人の枠が1つ減る)。
+ * 1人の大量の通報で全体の枠を使い切らないよう、先に1人の枠を見る。
+ */
+export async function checkAbuseReportMailLimit(userId: string): Promise<RateLimitResult> {
+  const day = 24 * 60 * 60
+  const person = await checkLimit('abuse-report-mail', `user:${userId}`, 5, day)
+  return person.success ? checkLimit('abuse-report-mail', 'all', 20, day) : person
+}
+
 /** Gemini API: 10リクエスト/分 */
 export async function checkGeminiRateLimit(identifier: string): Promise<RateLimitResult> {
   const blocked = localBudgetRejection('ai')

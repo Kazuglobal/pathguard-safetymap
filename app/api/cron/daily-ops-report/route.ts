@@ -1,6 +1,6 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 import { dangerReportApprovedAt, dangerReportNotificationReadyPredicate } from '@/lib/db/repos/push.repo'
-import { and, count, eq, gte, lt, isNull, like, or, sql } from 'drizzle-orm'
+import { and, count, desc, eq, gte, lt, isNull, like, max, or, sql } from 'drizzle-orm'
 import { NextRequest, NextResponse } from 'next/server'
 
 import { verifyCronSecret } from '@/lib/cron-auth'
@@ -66,6 +66,7 @@ export async function GET(req: NextRequest) {
 
   const now = new Date()
   const since24h = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString()
+  const since48h = new Date(now.getTime() - 48 * 60 * 60 * 1000).toISOString()
   const yearMonth = now.toISOString().slice(0, 7)
   const [year, month] = yearMonth.split('-').map(Number)
   const monthStart = `${yearMonth}-01T00:00:00.000Z`
@@ -79,6 +80,7 @@ export async function GET(req: NextRequest) {
     [failedModerationRow],
     [delayedPushRow],
     [newAbuseRow],
+    flaggedPosts,
     [newContactsRow],
     [failedContactsRow],
     [newAlertsRow],
@@ -97,6 +99,10 @@ export async function GET(req: NextRequest) {
       or(isNull(dangerReports.pushNotifiedAt), like(dangerReports.pushNotifiedAt, 'claim:%')),
     )),
     db.select({ value: count() }).from(reportFlags).where(gte(reportFlags.createdAt, since24h)),
+    // すぐ知らせるメールが出なかった通報も、ここで伝える。実行時刻のずれや、前の日のレポートの失敗で抜けないよう、48時間分を読む
+    db.select({ reportId: reportFlags.targetReportId, flags: count() }).from(reportFlags)
+      .where(gte(reportFlags.createdAt, since48h)).groupBy(reportFlags.targetReportId)
+      .orderBy(desc(count()), desc(max(reportFlags.createdAt))),
     db.select({ value: count() }).from(contactMessages).where(gte(contactMessages.createdAt, since24h)),
     db
       .select({ value: count() })
@@ -154,6 +160,7 @@ export async function GET(req: NextRequest) {
     delayedPushReports: delayedPushRow?.value ?? 0,
     failedModerationReports: failedModerationRow?.value ?? 0,
     newAbuseReports24h: newAbuseRow?.value ?? 0,
+    flaggedPosts,
     newContactMessages24h: newContactsRow?.value ?? 0,
     failedContactDeliveries24h: failedContactsRow?.value ?? 0,
     newLocalSafetyAlerts24h: newAlertsRow?.value ?? 0,

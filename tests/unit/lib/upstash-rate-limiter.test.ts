@@ -136,6 +136,19 @@ describe("checkImageGenerationRateLimit", () => {
     expect(mocks.limit).not.toHaveBeenCalled()
   })
 
+  it("limits abuse-report mails per person first, then in total, over 24 hours", async () => {
+    const { checkAbuseReportMailLimit } = await import("@/lib/upstash-rate-limiter")
+
+    await expect(checkAbuseReportMailLimit("user-1")).resolves.toEqual({ success: true })
+    expect(mocks.slidingWindow.mock.calls).toEqual([[5, "86400 s"], [20, "86400 s"]])
+    expect(mocks.limit.mock.calls).toEqual([["user:user-1"], ["all"]])
+
+    // 1人の上限を超えた分では、全体の枠を使わない
+    mocks.limit.mockClear().mockResolvedValueOnce({ success: false, reset: 123 })
+    await expect(checkAbuseReportMailLimit("user-1")).resolves.toEqual({ success: false, reset: 123 })
+    expect(mocks.limit).toHaveBeenCalledTimes(1)
+  })
+
   it("counts photo-upload attempts in their own namespace without charging provider usage", async () => {
     process.env.RATE_LIMIT_NAMESPACE = "preview:pr-190"
     const { checkHazardAnalysisUploadRateLimit } = await import("@/lib/upstash-rate-limiter")

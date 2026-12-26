@@ -23,6 +23,8 @@ export interface DailyOpsMetrics {
   delayedPushReports?: number
   failedModerationReports: number
   newAbuseReports24h: number
+  /** 直近48時間に通報された投稿。すぐ知らせるメールには上限があるので、出なかった分もここで分かるようにする */
+  flaggedPosts?: { reportId: string; flags: number }[]
   newContactMessages24h: number
   failedContactDeliveries24h: number
   newLocalSafetyAlerts24h: number
@@ -31,6 +33,9 @@ export interface DailyOpsMetrics {
   totalMonthlyCostUsd: number
   backup: BackupStatusSummary
 }
+
+/** 通報された投稿を、本文に載せる数 */
+const FLAGGED_POSTS_LISTED = 200
 
 export function buildDailyOpsReportMail(metrics: DailyOpsMetrics): {
   subject: string
@@ -42,6 +47,7 @@ export function buildDailyOpsReportMail(metrics: DailyOpsMetrics): {
     .toISOString()
     .slice(0, 10)
   const budgetAlertProviders = metrics.providers.filter((p) => p.alert)
+  const flaggedPosts = metrics.flaggedPosts ?? []
   const warnings: string[] = []
 
   if (metrics.delayedPushReports) {
@@ -55,6 +61,9 @@ export function buildDailyOpsReportMail(metrics: DailyOpsMetrics): {
   }
   if (metrics.newAbuseReports24h > 0) {
     warnings.push(`直近24時間に不適切投稿の通報が ${metrics.newAbuseReports24h} 件届いています`)
+  } else if (flaggedPosts.length > 0) {
+    // 前の日のレポートが届いていないかもしれないので、「異常なし」の件名にしない
+    warnings.push(`前の日に通報された投稿が ${flaggedPosts.length} 件あります`)
   }
   if (metrics.failedApiCalls24h > 0) {
     warnings.push(`直近24時間の外部APIエラーが ${metrics.failedApiCalls24h} 件あります`)
@@ -86,6 +95,13 @@ export function buildDailyOpsReportMail(metrics: DailyOpsMetrics): {
     return `- ${p.provider}: $${p.totalCostUsd.toFixed(4)} (${p.requestCount} req)${budgetPart}${flag}`
   })
 
+  const unlisted = flaggedPosts.length - FLAGGED_POSTS_LISTED
+  const flaggedLines = flaggedPosts.length === 0 ? [] : [
+    '  直近48時間に通報された投稿(前の日の分も入ります):',
+    ...flaggedPosts.slice(0, FLAGGED_POSTS_LISTED).map(({ reportId, flags }) => `  - ${flags} 件 https://path-guardian.com/map?reportId=${reportId}`),
+    ...(unlisted > 0 ? [`  - ほかに ${unlisted} 件の投稿`] : []),
+  ]
+
   const lines = [
     `PathGuardian 日次運営レポート (${jstDate} JST)`,
     `集計時刻(UTC): ${metrics.generatedAt}`,
@@ -96,6 +112,7 @@ export function buildDailyOpsReportMail(metrics: DailyOpsMetrics): {
     `- 公開承認・モデレーション待ち合計: ${metrics.pendingModerationReports} 件`,
     `- AIモデレーション失敗中: ${metrics.failedModerationReports} 件`,
     `- 不適切投稿の通報: ${metrics.newAbuseReports24h} 件`,
+    ...flaggedLines,
     `- お問い合わせ受信: ${metrics.newContactMessages24h} 件（転送失敗: ${metrics.failedContactDeliveries24h} 件）`,
     `- 地域安全アラート取得: ${metrics.newLocalSafetyAlerts24h} 件`,
     `- 外部APIエラー: ${metrics.failedApiCalls24h} 件`,
@@ -107,7 +124,7 @@ export function buildDailyOpsReportMail(metrics: DailyOpsMetrics): {
     '=== D1 バックアップ状態 ===',
     `- 最新: ${backupLine}`,
     '',
-    '管理画面: https://path-guardian.com/admin',
+    '管理画面: https://path-guardian.com/admin/dashboard',
   ]
 
   return {
