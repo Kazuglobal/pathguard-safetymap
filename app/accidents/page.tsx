@@ -27,7 +27,10 @@ export default function Page() {
         <AccidentExplorer />
       </Suspense>
       <AboutData />
-      <p className="mx-auto max-w-6xl px-4 pb-10"><Link className="font-bold text-forest-strong underline underline-offset-4" href="/lp/school-route-safety">通学路の危険箇所を、親子で点検する方法</Link></p>
+      <nav aria-label="関連情報" className="mx-auto flex max-w-6xl flex-col items-start px-4 pb-10 font-bold text-forest-strong underline-offset-4">
+        <Link className="py-3 underline" href="/accidents/year-end">年末年始の人身事故を地域別の地図で比べる</Link>
+        <Link className="py-3 underline" href="/lp/school-route-safety">通学路の危険箇所を、親子で点検する方法</Link>
+      </nav>
     </main>
   )
 }
