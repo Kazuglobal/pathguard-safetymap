@@ -101,6 +101,30 @@ describe('AR accidents outside the camera view', () => {
 })
 
 describe('AR pins that overlap on screen', () => {
+  it('cycles between near and far pins pushed onto the same row on short screens', () => {
+    mocks.data.mockReturnValue({ accidents: { type: 'FeatureCollection', features: [
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [139, 35.000045] }, properties: { id: 1, year: 2024, type: '追突', severity: 2 } },
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [139, 35.0036] }, properties: { id: 2, year: 2023, type: '出会い頭', severity: 2 } },
+    ] }, hazards: null, retry: vi.fn() })
+    const video = { videoWidth: 1280, videoHeight: 720, clientWidth: 320, clientHeight: 568 } as HTMLVideoElement
+    // -10° の仰角で元の投影位置は50%と38%。上部の案内を避けると両方とも50%に並ぶ。
+    const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, 0, 320, this.classList.contains('ar-pin-limit') ? 284 : 568)
+    })
+    try {
+      const tilt = { beta: 80, gamma: 0, screenAngle: 0, timestamp: performance.now() }
+      render(<ARRealRisks {...props} videoRef={{ current: video }} tiltRef={{ current: tilt }} tiltReady />)
+      const pin = screen.getByRole('button', { name: /実事故 約5m・この方向に2件/ })
+      fireEvent.click(pin)
+      expect(screen.getByRole('heading', { name: '出会い頭' })).toBeInTheDocument()
+      expect(pin).toHaveAttribute('data-ground-top', '50.0')
+      fireEvent.click(pin)
+      expect(screen.getByRole('heading', { name: '追突' })).toBeInTheDocument()
+    } finally {
+      bounds.mockRestore()
+    }
+  })
+
   it('shows the count and lets the far records be chosen by tapping again', () => {
     mocks.data.mockReturnValue({ accidents: { type: 'FeatureCollection', features: [
       { type: 'Feature', geometry: { type: 'Point', coordinates: [139, 35.00027] }, properties: { id: 1, year: 2024, type: '追突', severity: 2 } },

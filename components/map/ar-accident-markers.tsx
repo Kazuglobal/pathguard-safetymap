@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Car, ChevronLeft, ChevronRight, Undo2 } from 'lucide-react'
 import { groundScreenYPercent, groupOverlappingPins, nextIdInGroup, pinLeftPercent, summarizeOffscreen,
   verticalFovFromHorizontal, type ARAccidentAround } from '@/lib/ar-risk-data'
@@ -86,14 +86,37 @@ export function ARAccidentMarkers({ items, selectedId, distance, verticalFovDeg,
   tiltRef?: React.RefObject<DeviceTilt | null>; tiltReady: boolean; onSelect: (id: number) => void
 }) {
   const pitch = useCameraPitch(tiltRef, tiltReady)
+  // 画角外の案内を避ける余白は、画面の高さ・横持ち・通学路名の有無で変わる。
+  // CSS が確保した高さを投影前に読み、まとめる位置と実際のボタンの位置をそろえる。
+  const limitRef = useRef<HTMLDivElement>(null)
+  const [minTop, setMinTop] = useState(38)
+  useLayoutEffect(() => {
+    const limit = limitRef.current
+    const container = limit?.parentElement
+    if (!limit || !container) return
+    const measure = () => {
+      const height = container.getBoundingClientRect().height
+      if (height > 0) setMinTop(Math.max(38, Math.min(50, 100 * limit.getBoundingClientRect().height / height)))
+    }
+    measure()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(container)
+    observer?.observe(limit)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [])
   const offscreen = useMemo(() => summarizeOffscreen(items), [items])
   // 画面に投影した位置で重なりをまとめる。水平に構えると遠近の違う事故が同じ高さに並ぶため、
   // 距離帯ではなく実際の画面上の重なりで判定する。items は近い順なので各グループの先頭が最寄り。
   const groups = useMemo(() => groupOverlappingPins(items.filter(item => item.inView).map(item => ({
-    item, left: pinLeftPercent(item.x), top: groundScreenYPercent(item.distance, pitch ?? 0, verticalFovDeg),
-  }))), [items, pitch, verticalFovDeg])
+    item, left: pinLeftPercent(item.x), top: groundScreenYPercent(item.distance, pitch ?? 0, verticalFovDeg, { minPct: minTop }),
+  }))), [items, pitch, verticalFovDeg, minTop])
 
   return <div className="ar-accident-markers" aria-label="実事故の方向">
+    <div ref={limitRef} className="ar-pin-limit" aria-hidden="true" />
     {groups.map(group => {
       const ids = group.map(pin => pin.item.feature.properties.id)
       const shown = group.find(pin => pin.item.feature.properties.id === selectedId) ?? group[0]
@@ -106,7 +129,7 @@ export function ARAccidentMarkers({ items, selectedId, distance, verticalFovDeg,
         className={`ar-accident-pin${item.distance <= 50 && !suppressed ? ' ar-accident-pin--near' : ''}`}
         aria-label={`実事故 約${Math.round(item.distance)}m${group.length > 1 ? `・この方向に${group.length}件（タップで次の事故）` : ''}`}
         aria-pressed={pressed} data-ground-top={shown.top.toFixed(1)}
-        style={{ left: `${shown.left}%`, ['--ground-top' as string]: `${shown.top}%`, zIndex: 100 - Math.round(near * 50),
+        style={{ left: `${shown.left}%`, top: `${shown.top}%`, zIndex: 100 - Math.round(near * 50),
           ['--pin-scale' as string]: scale.toFixed(2) }}
         onClick={() => onSelect(nextIdInGroup(ids, selectedId))}>
         <span className="ar-accident-pin-chip"><Car size={20} aria-hidden="true" />
