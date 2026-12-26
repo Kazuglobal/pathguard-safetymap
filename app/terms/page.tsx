@@ -1,12 +1,12 @@
-import type { Metadata } from "next"
+import { publicPageMetadata } from "@/lib/seo"
 import { LegalPageShell, LegalSection } from "@/components/legal/legal-page-shell"
 import { BRAND } from "@/lib/brand"
 
-export const metadata: Metadata = {
-  title: "利用規約",
-  description: "PathGuardian(通学路みまもりアプリ)の利用規約です。",
-  alternates: { canonical: "/terms" },
-}
+export const metadata = publicPageMetadata(
+  "/terms",
+  "利用規約",
+  "PathGuardian(通学路みまもりアプリ)の利用規約です。",
+)
 
 export default function TermsPage() {
   return (

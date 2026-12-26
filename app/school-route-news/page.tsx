@@ -1,5 +1,7 @@
 import { getAllNewsItems } from "@/lib/school-route-news"
+import { toNewsFeedItem } from "@/lib/school-route-news-feed"
 import { NewsFeedClient } from "@/components/school-route-news/news-feed-client"
+import { ArticleCollectionSchema } from "@/components/article-collection-schema"
 import { BRAND } from "@/lib/brand"
 import { publicPageMetadata } from "@/lib/seo"
 
@@ -9,7 +11,11 @@ const DESCRIPTION =
 export const metadata = publicPageMetadata("/school-route-news", `${BRAND.news}（事故・不審者・防犯）`, DESCRIPTION)
 
 export default function SchoolRouteNewsPage() {
-  // 記事全文（content）は詳細ページ専用。フィードに直列化しない
-  const items = getAllNewsItems().map(({ content, ...item }) => item)
-  return <NewsFeedClient items={items} />
+  const items = getAllNewsItems().map(toNewsFeedItem)
+  return (
+    <>
+      <ArticleCollectionSchema path="/school-route-news" description={DESCRIPTION} />
+      <NewsFeedClient items={items} />
+    </>
+  )
 }

@@ -38,7 +38,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const imageUrl = absoluteUrl(article.thumbnailUrl || DEFAULT_SHARE_IMAGE)
 
   return {
-    title,
+    title: { absolute: title },
     description,
     keywords: keywords.join(", "),
     authors: [{ name: "SAFE MAGAZINE編集部" }],

@@ -25,6 +25,7 @@ import {
 import {
   computeDailyDigest,
   findLatestWeeklyTrend,
+  formatNewsDate,
   NEWS_CATEGORIES,
   type DailyDigestSummary,
   type NewsCategory,
@@ -58,6 +59,9 @@ interface NewsFeedClientProps {
   items: SchoolRouteNewsFeedItem[]
 }
 
+// 全記事へのリンクを初回 HTML に残しながら、画像付きのカードは新着から順に表示する。
+const CARD_COUNT = 12
+
 function formatDigestDate(dateKey: string): string {
   const [year, month, day] = dateKey.split("-").map(Number)
   if (!year || !month || !day) return dateKey
@@ -70,6 +74,7 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
   const [mounted, setMounted] = React.useState(false)
   const [selectedPrefecture, setSelectedPrefecture] = React.useState<string>(NATIONWIDE)
   const [activeCategory, setActiveCategory] = React.useState<NewsCategory | "all">("all")
+  const [cardLimit, setCardLimit] = React.useState(CARD_COUNT)
   // 「今日」の判定はクライアントの時計に依存するため、SSR/静的HTMLとの
   // hydration mismatchを避けてマウント後にのみ計算する
   const [digest, setDigest] = React.useState<DailyDigestSummary | null>(null)
@@ -87,6 +92,7 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
   }, [mounted, items, selectedPrefecture])
 
   const handlePrefectureChange = React.useCallback((pref: string) => {
+    setCardLimit(CARD_COUNT)
     setSelectedPrefecture(pref)
     setStoredRegion(pref)
     void syncPushSubscriptionRegion(pref)
@@ -98,7 +104,7 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
   })
 
   const weeklyTrend = findLatestWeeklyTrend(items)
-  const feedItems = items.filter((item) => item.newsType !== "weekly_trend")
+  const feedItems = items.filter((item) => item !== weeklyTrend)
 
   const regionSelected = selectedPrefecture !== NATIONWIDE
   const regionItems = regionSelected
@@ -111,6 +117,12 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
     activeCategory === "all"
       ? nationalItems
       : nationalItems.filter((item) => item.category === activeCategory)
+  const earlierItems = filteredNationalItems.slice(cardLimit)
+
+  function selectCategory(category: NewsCategory | "all") {
+    setActiveCategory(category)
+    setCardLimit(CARD_COUNT)
+  }
 
   const unreadCount = hydrated
     ? items.filter((item) => !isRead(item.slug)).length
@@ -124,6 +136,7 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
           <div className="flex items-center gap-3">
             <Link
               href="/landing"
+              aria-label="ホームへ戻る"
               className="flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-gray-100"
             >
               <ArrowLeft className="h-5 w-5 text-gray-600" />
@@ -159,7 +172,7 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
                 </>
               ) : (
                 <p className="text-sm font-medium text-gray-500">
-                  きょうのダイジェストを確認しています…
+                  全国の通学路の事故・不審者情報・地域の見守り活動を、家庭で話し合うポイントと一緒に紹介します。
                 </p>
               )}
             </div>
@@ -185,6 +198,10 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
         </section>
 
         <SchoolRouteGuideLink />
+        <nav aria-label="関連する安全情報" className="mb-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold text-emerald-800 underline underline-offset-4">
+          <Link href="/accidents/prefectures" prefetch={false}>都道府県別の交通事故統計</Link>
+          <Link href="/safe-magazine" prefetch={false}>交通安全・防犯の特集記事</Link>
+        </nav>
         {/* 地域フィルター */}
         <div className="mb-5 flex items-center gap-2 overflow-x-auto pb-2 [&::-webkit-scrollbar]:hidden">
           <span className="flex-shrink-0 text-xs font-bold text-gray-500">地域:</span>
@@ -311,7 +328,7 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
           {/* カテゴリーフィルター */}
           <div className="flex gap-2 overflow-x-auto pb-4 [&::-webkit-scrollbar]:hidden">
             <button
-              onClick={() => setActiveCategory("all")}
+              onClick={() => selectCategory("all")}
               aria-pressed={activeCategory === "all"}
               className={`flex-shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
                 activeCategory === "all"
@@ -328,7 +345,7 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
                 return (
                   <button
                     key={key}
-                    onClick={() => setActiveCategory(key)}
+                    onClick={() => selectCategory(key)}
                     aria-pressed={active}
                     className={`flex flex-shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
                       active
@@ -350,7 +367,7 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
           </div>
 
           <div className="space-y-4">
-            {filteredNationalItems.map((item) => (
+            {filteredNationalItems.slice(0, cardLimit).map((item) => (
               <NewsItemCard
                 key={item.id}
                 item={item}
@@ -359,6 +376,33 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
               />
             ))}
           </div>
+
+          {earlierItems.length > 0 && (
+            <section className="mt-5">
+              <h3 className="mb-3 font-bold text-gray-900">これまでのニュース（{earlierItems.length}件）</h3>
+              <button
+                className="mb-3 min-h-11 w-full rounded-xl border border-emerald-700 bg-white px-4 text-sm font-bold text-emerald-800"
+                onClick={() => setCardLimit(limit => limit + CARD_COUNT)}
+              >
+                次の{Math.min(CARD_COUNT, earlierItems.length)}件も要約付きで表示
+              </button>
+              <ul className="divide-y divide-gray-200 rounded-xl bg-white px-4">
+                {earlierItems.map(item => (
+                  <li key={item.slug}>
+                    <Link
+                      href={`/school-route-news/${item.slug}`}
+                      prefetch={false}
+                      onClick={() => markRead(item.slug)}
+                      className="block py-3 text-sm font-medium leading-6 text-gray-900 hover:underline sm:flex sm:gap-4"
+                    >
+                      <time dateTime={item.publishedDate} className="block shrink-0 text-gray-600">{formatNewsDate(item.publishedDate)}</time>
+                      <span>{hydrated && isRead(item.slug) && <span className="mr-2 text-gray-500">既読</span>}{item.title}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {filteredNationalItems.length === 0 && (
             <div className="py-12 text-center">
@@ -373,7 +417,7 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
             <CheckCircle2 className="h-6 w-6 text-emerald-600" />
             <p className="text-sm font-bold text-emerald-800">今日のチェックは以上です</p>
             <p className="text-xs text-emerald-700">
-              次の更新は明日の朝7:30です。いつもの見守り、おつかれさまです。
+              いつもの見守り、おつかれさまです。
             </p>
           </div>
         </section>

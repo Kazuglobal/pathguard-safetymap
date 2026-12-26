@@ -1,15 +1,15 @@
-import type { Metadata } from "next"
+import { publicPageMetadata } from "@/lib/seo"
 import { LegalPageShell, LegalSection } from "@/components/legal/legal-page-shell"
 import { BRAND } from "@/lib/brand"
 import { PRODUCT_FACTS } from "@/lib/product-facts"
 import { RETENTION_DAYS } from "@/lib/retention/policy"
 import { GA_MEASUREMENT_ID } from "@/lib/google-analytics"
 
-export const metadata: Metadata = {
-  title: "プライバシーポリシー",
-  description: "PathGuardian(通学路みまもりアプリ)が預かる情報と、預からない情報、その使い方と保存の期間です。",
-  alternates: { canonical: "/privacy" },
-}
+export const metadata = publicPageMetadata(
+  "/privacy",
+  "プライバシーポリシー",
+  "PathGuardian(通学路みまもりアプリ)が預かる情報と、預からない情報、その使い方と保存の期間です。",
+)
 
 const years = (days: number) => (days % 365 === 0 ? `${days / 365}年` : `${days}日`)
 

@@ -1,4 +1,5 @@
 import { ACCIDENT_PLACES_META } from '@/lib/accidents/places'
+import { ACCIDENT_SOURCE } from '@/lib/accidents/prefectures'
 
 const { firstYear, lastYear, radiusMeters, minimum, fewPlaces, accidents, highway, unknown, junctionNamesAt } = ACCIDENT_PLACES_META
 const count = (value: number) => value.toLocaleString('ja-JP')
@@ -12,7 +13,7 @@ export function AboutData() {
       <div className="mt-3 grid gap-x-10 gap-y-6 leading-7 md:grid-cols-2">
         <div>
           <h3 className="font-bold">もとのデータ</h3>
-          <p>警察庁が公開している<a className={link} href="https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html" target="_blank" rel="noopener noreferrer">交通事故統計情報のオープンデータ</a>です。{firstYear}〜{lastYear}年に全国で起きた、けがや死亡のあった事故 {count(accidents)}件をもとにしています。車が傷ついただけの事故(物損事故)は入っていません。</p>
+          <p>警察庁が公開している<a className={link} href={ACCIDENT_SOURCE} target="_blank" rel="noopener noreferrer">交通事故統計情報のオープンデータ</a>です。{firstYear}〜{lastYear}年に全国で起きた、けがや死亡のあった事故 {count(accidents)}件をもとにしています。車が傷ついただけの事故(物損事故)は入っていません。</p>
         </div>
         <div>
           <h3 className="font-bold">数え方</h3>
