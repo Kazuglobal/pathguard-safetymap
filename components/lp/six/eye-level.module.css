@@ -1,9 +1,18 @@
 .stage { position: relative; height: 100svh; min-height: 600px; overflow: hidden; background: #a9c6e4; color: #fff; }
-/* 位置を計算するまで(JS が動く前・動かないとき)は、道の写真だけを枠いっぱいに出す */
 .scene { position: absolute; inset: 0; transform-origin: 0 0; }
-.stage:not([data-ready="true"]) .scene > *, .stage:not([data-ready="true"]) .scene > picture > img { display: none; }
-.stage:not([data-ready="true"]) .scene > :first-child { display: block; width: 100%; height: 100%; object-fit: cover; }
 .scene > :not(picture), .scene > picture > img { position: absolute; left: 0; top: 0; max-width: none; height: auto; pointer-events: none; user-select: none; will-change: transform; }
+/* 起動中も道と生け垣を本来の位置に表示する。操作開始後は useEyeLevel の変形に引き継ぐ。 */
+.stage:not([data-ready]) { container-type: size; }
+.stage:not([data-ready]) .scene { inset: 50% auto auto 50%; width: var(--wide-width); aspect-ratio: 3 / 2; transform: var(--wide-origin); }
+@container (aspect-ratio < 1 / 1) {
+  .stage:not([data-ready]) .scene { width: var(--tall-width); transform: var(--tall-origin); }
+}
+.stage:not([data-ready]) .scene > img { width: 100%; }
+.stage:not([data-ready]) .hedge { left: var(--hedge-left); top: var(--hedge-top); width: var(--hedge-width); }
+.stage:not([data-ready]) .car { display: none; }
+@media (scripting: none), (prefers-reduced-motion: reduce) {
+  .stage:not([data-ready]) .car { display: block; left: var(--car-left); top: var(--ground); width: var(--car-width); transform: translateY(-100%); }
+}
 .shadow { background: radial-gradient(closest-side, rgb(8 10 12 / 0.92), rgb(8 10 12 / 0.78) 62%, transparent); }
 .stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; pointer-events: none; }
 .stage video[data-on="true"] { opacity: 1; }

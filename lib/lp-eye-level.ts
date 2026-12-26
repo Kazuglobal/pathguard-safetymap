@@ -32,6 +32,8 @@ const OVERSCAN = 1.1
 
 export const CAR_WIDTH_RATIO = 0.235
 export const HEDGE_WIDTH_RATIO = 0.86
+/** 初回の静止画と操作中の写真で共有する、大人の視点での位置(道の幅・高さに対する割合) */
+export const ADULT_VIEW = { ground: 0.568, hedgeRight: 0.6, hedgeTop: 0.52 } as const
 export const SHADOW_WIDTH_RATIO = CAR_WIDTH_RATIO * 1.08
 export const SHADOW_HEIGHT_RATIO = 0.03
 /** 車が画面の外から来る位置・生け垣のかげで止まる位置・飛び出して止まる位置 */
@@ -81,19 +83,19 @@ export function eyeTransforms(layout: EyeLayout, pose: EyePose, down = smooth(cl
   // 縦の画面では、飛び出した車・のぞいた先の車が入るように、視線を横へ動かす
   const panX = -walk * (tall ? 0.27 : 0.04) * w + (tall ? lean * 0.1 * w : 0)
   const carX = (pose.carX - lean * 0.05) * w
-  const ground = (0.568 - down * 0.055) * h
+  const ground = (ADULT_VIEW.ground - down * 0.055) * h
   const carHeight = (w * CAR_WIDTH_RATIO * CAR.height) / CAR.width
   return {
     scene: `translate(${(layout.offsetX + panX - ((zoom - 1) * w) / 2).toFixed(2)}px, ${(layout.offsetY - ((zoom - 1) * h) / 2).toFixed(2)}px) scale(${zoom.toFixed(4)})`,
     road: translate(-lean * w * 0.035, -down * h * 0.045),
     car: translate(carX, ground - carHeight),
     shadow: translate(carX - w * CAR_WIDTH_RATIO * 0.04, ground - h * 0.0185),
-    hedge: translate((0.6 - HEDGE_WIDTH_RATIO - lean * 0.5) * w, (0.52 - down * 0.265) * h),
+    hedge: translate((ADULT_VIEW.hedgeRight - HEDGE_WIDTH_RATIO - lean * 0.5) * w, (ADULT_VIEW.hedgeTop - down * 0.265) * h),
   }
 }
 
 /** 車の屋根と生け垣の上の高さ(道の写真の高さに対する割合。小さいほど上)。大人には見え、6歳には隠れることをテストで確かめる */
 export function sightLine(layout: EyeLayout, crouch: number, down = smooth(clamp01(crouch))) {
   const carHeight = (layout.width * CAR_WIDTH_RATIO * CAR.height) / CAR.width / layout.height
-  return { carRoof: 0.568 - down * 0.055 - carHeight, hedgeTop: 0.52 - down * 0.265 }
+  return { carRoof: ADULT_VIEW.ground - down * 0.055 - carHeight, hedgeTop: ADULT_VIEW.hedgeTop - down * 0.265 }
 }
