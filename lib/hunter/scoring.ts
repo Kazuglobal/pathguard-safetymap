@@ -120,7 +120,10 @@ export function nearestUnfound(
 
 /**
  * 単発のベース判定 (コンボ非適用)。
- * - 未発見 hazard の hit ゾーン(広め)に内包する候補のうち severity重み×confidence 最大 -> hit
+ * - hit ゾーン(広め)にタップが入る hazard のうち、見るべき点がタップにいちばん近いものを選ぶ。
+ *   未発見なら hit。見つけ済みなら hit にしない(alreadyFound)。
+ *   当たり枠が重なる写真で、押した所とちがう危険の質問を出さない・同じ所を 2 回押して 2 つ見つかったことにしないため。
+ *   同じ近さなら未発見を先に、それも同じなら severity重み×confidence の高い方。
  * - hit 無し: 最近傍の未発見 hazard が near ゾーン内 -> near、外 -> miss
  * - near/miss には nearestId/temperature/direction を付与(自己修正用)
  * - 全 hazard 発見済みなら near を返さず最近傍も null(ヒント抑止)
@@ -134,21 +137,17 @@ export function judgeTap(
   const hitMargin = options?.hitMargin ?? HIT_MARGIN
   const nearMargin = options?.nearMargin ?? NEAR_OUTER
 
-  // hit: 広めゾーンに入る未発見候補から、最も「危険で確からしい」1件を選ぶ
-  let hit: HunterHazard | null = null
-  let hitScore = -Infinity
-  for (const hazard of hazards) {
-    if (foundIds.has(hazard.id)) continue
-    if (tapWithinRegion(tap, hitZoneOf(hazard), hitMargin)) {
-      const score = WEIGHT_BY_SEVERITY[hazard.severity] * hazard.confidence
-      if (score > hitScore) {
-        hitScore = score
-        hit = hazard
-      }
-    }
-  }
-  if (hit) {
-    return { result: "hit", hazardId: hit.id, points: SEVERITY_POINTS[hit.severity] }
+  const [best] = hazards
+    .filter((h) => tapWithinRegion(tap, hitZoneOf(h), hitMargin))
+    .map((hazard) => ({
+      hazard,
+      gap: distance(tap, anchorOf(hazard)),
+      found: foundIds.has(hazard.id),
+      weight: WEIGHT_BY_SEVERITY[hazard.severity] * hazard.confidence,
+    }))
+    .sort((a, b) => a.gap - b.gap || Number(a.found) - Number(b.found) || b.weight - a.weight)
+  if (best && !best.found) {
+    return { result: "hit", hazardId: best.hazard.id, points: SEVERITY_POINTS[best.hazard.severity] }
   }
 
   // 見つけ済みの当たり枠をもう一度押した(はずれに数えないための印。付くのは true のときだけ)

@@ -34,10 +34,20 @@ interface ReasonTable<K extends string> {
   readonly confusable: ReadonlyArray<ReadonlyArray<K>>
 }
 
+/**
+ * 並べると「それも正しい」と言えてしまう理由の組(角では車も曲がってくる / 工事では物もたおれる / 水たまりはみぞをかくす)。
+ * 誤答を選ぶときだけ使う。同じ場所の危険を 1 つにまとめる判断(areSimilarKinds)には使わない。
+ */
+const ALSO_TRUE_REASONS: ReadonlyArray<ReadonlyArray<HunterDangerKind>> = [
+  ["blind_corner", "turning_car", "crossing_no_signal"],
+  ["construction", "falling_object"],
+  ["flood_dip", "open_ditch"],
+]
+
 const DANGER_TABLE: ReasonTable<HunterDangerKind> = {
   kinds: KID_DANGER_KINDS,
   reasons: KID_REASON_BY_KIND,
-  confusable: CONFUSABLE_KIND_GROUPS,
+  confusable: [...CONFUSABLE_KIND_GROUPS, ...ALSO_TRUE_REASONS],
 }
 
 const SAFE_TABLE: ReasonTable<HunterSafeKind> = {
@@ -65,8 +75,8 @@ export function canAskSafeReason(kind: HunterSafeKind | undefined | null): boole
 
 /** 誤答の候補。写真に出ている種類はなるべく避け、足りなければ戻す。 */
 function distractorPool<K extends string>(table: ReasonTable<K>, kind: K, present: ReadonlySet<K>): K[] {
-  const group = table.confusable.find((g) => g.includes(kind))
-  const confusable = new Set<K>(group ?? [kind])
+  // 1 つの種類が複数の組に入ることがある(車の出入口は「見えない」と「車が来る」の両方)ので、全部の組を見る
+  const confusable = new Set<K>([kind, ...table.confusable.filter((g) => g.includes(kind)).flat()])
   const candidates = table.kinds.filter((k) => k !== kind && askable(table, k) && !confusable.has(k))
   const notPresent = candidates.filter((k) => !present.has(k))
   return notPresent.length >= DISTRACTOR_COUNT ? notPresent : candidates

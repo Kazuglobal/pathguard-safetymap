@@ -28,7 +28,7 @@ describe("buildRevealItems", () => {
         { hazardId: "b", understood: false },
         { hazardId: "a", understood: true },
       ],
-      [{ hazardId: "a", evidence: "角の へいが 車を かくす" }],
+      [{ hazardId: "a", evidence: "角の へいが 車を かくす", onSite: "子どもの目の高さで見る" }, { hazardId: "b", evidence: null }],
     )
     expect(items.map((i) => [i.number, i.id, i.status])).toEqual([
       [1, "a", "understood"],
@@ -37,6 +37,8 @@ describe("buildRevealItems", () => {
     ])
     expect(items[0].evidence).toBe("角の へいが 車を かくす")
     expect(items[1].evidence).toBeNull()
+    // 実際の道で確かめることは、ある危険にだけ付く
+    expect(items.map((i) => i.onSite)).toEqual(["子どもの目の高さで見る", null, null])
     expect(items[1].reason).toBe(KID_REASON_BY_KIND.turning_car)
     expect(items[2].reason).toBeNull()
     expect(items[0]).toMatchObject({ title: "t", detail: "x", action: "y", severity: "high" })

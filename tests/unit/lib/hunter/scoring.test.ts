@@ -83,13 +83,31 @@ describe("judgeTap — やさしい当たり判定", () => {
     expect(out.points).toBe(0)
   })
 
-  it("hit 候補が複数なら severity重み×confidence の高い方を選ぶ", () => {
+  it("hit 候補が複数なら、危険度ではなく、押した所にいちばん近い方を選ぶ", () => {
     const high = makeHazard("H", "high", { x: 0.3, y: 0.3, w: 0.1, h: 0.1 }, 0.9)
     const low = makeHazard("L", "low", { x: 0.4, y: 0.4, w: 0.1, h: 0.1 }, 0.9)
-    const out = judgeTap({ x: 0.42, y: 0.42 }, [low, high], noneFound)
-    expect(out.result).toBe("hit")
-    expect(out.hazardId).toBe("H")
-    expect(out.points).toBe(150)
+    // どちらの当たりにも入る所。中心は L が (0.45, 0.45)、H が (0.35, 0.35)
+    expect(judgeTap({ x: 0.42, y: 0.42 }, [high, low], noneFound)).toMatchObject({ result: "hit", hazardId: "L", points: 50 })
+    expect(judgeTap({ x: 0.38, y: 0.38 }, [low, high], noneFound)).toMatchObject({ result: "hit", hazardId: "H", points: 150 })
+  })
+
+  it("いちばん近い危険が見つけ済みなら、重なっている別の危険を当てたことにしない(同じ所を 2 回押しても 1 つ)", () => {
+    const high = makeHazard("H", "high", { x: 0.3, y: 0.3, w: 0.1, h: 0.1 }, 0.9)
+    const low = makeHazard("L", "low", { x: 0.4, y: 0.4, w: 0.1, h: 0.1 }, 0.9)
+    const again = judgeTap({ x: 0.42, y: 0.42 }, [high, low], new Set(["L"]))
+    expect(again.result).not.toBe("hit")
+    expect(again.alreadyFound).toBe(true) // 虫めがねは減らない
+    expect(judgeTap({ x: 0.38, y: 0.38 }, [high, low], new Set(["L"])).hazardId).toBe("H")
+  })
+
+  it("見るべき点の近さが同じなら severity重み×confidence の高い方を選ぶ(並び順によらない)", () => {
+    const region = { x: 0.3, y: 0.3, w: 0.2, h: 0.2 }
+    const high = makeHazard("H", "high", region, 0.9)
+    const low = makeHazard("L", "low", region, 0.9)
+    expect(judgeTap({ x: 0.42, y: 0.42 }, [low, high], noneFound).hazardId).toBe("H")
+    expect(judgeTap({ x: 0.42, y: 0.42 }, [high, low], noneFound).hazardId).toBe("H")
+    // 点がまったく同じ 2 つでも、片方を見つけたあとにもう片方を見つけられる
+    expect(judgeTap({ x: 0.42, y: 0.42 }, [high, low], new Set(["H"]))).toMatchObject({ result: "hit", hazardId: "L" })
   })
 
   it("hit ゾーン外でも near ゾーン内なら near + 温度/方向/最近傍", () => {

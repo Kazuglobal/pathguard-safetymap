@@ -34,6 +34,19 @@ describe("buildReasonChoices", () => {
     }
   })
 
+  it("never offers a wrong answer that is also true for the spot", () => {
+    const alsoTrue: [HunterDangerKind, HunterDangerKind[]][] = [
+      ["blind_corner", ["turning_car", "crossing_no_signal"]],
+      ["crossing_no_signal", ["blind_corner", "turning_car"]],
+      ["construction", ["falling_object"]],
+      ["flood_dip", ["open_ditch"]],
+    ]
+    for (const [kind, banned] of alsoTrue) {
+      const offered = Array.from({ length: 60 }, (_, i) => buildReasonChoices({ id: `s${i}`, kind }, [{ kind }])!.map((c) => c.kind)).flat()
+      expect(offered.filter((k) => banned.includes(k)), kind).toEqual([])
+    }
+  })
+
   it("avoids kinds that are present in the same photo when it can", () => {
     const hazards = [{ kind: "blind_corner" as const }, { kind: "narrow_sidewalk" as const }]
     for (let i = 0; i < 20; i += 1) {

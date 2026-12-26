@@ -3,18 +3,17 @@ import { NextRequest, NextResponse } from "next/server"
 import { getActor } from "@/lib/auth/actor"
 import { saveHunterPhoto } from "@/lib/db/repos/hunter.repo"
 import { fetchNearbyAccidentStats } from "@/lib/traffic-accident/server"
-import {
-  buildAccidentPromptContext,
-  buildAccidentSummary,
-} from "@/lib/hunter/accident-context"
+import { buildAccidentSummary } from "@/lib/hunter/accident-context"
 import { analyzeHunterImage, type HunterAiUsage } from "@/lib/hunter/hunter-ai"
+import { imagesCropperFor } from "@/lib/hunter/photo-crop"
+import { AI_CALLS_PER_ANALYSIS } from "@/lib/hunter/survey-prompt"
 import { logApiUsage } from "@/lib/api-usage-logger"
 import { calculateCost } from "@/lib/api-cost-calculator"
 import { buildGuideMode } from "@/lib/hunter/fallback-hazards"
 import { putAnswerKey } from "@/lib/hunter/answer-cache"
 import { toCachedHazardKey } from "@/lib/hunter/answer-key"
 import { HUNTER_RULES_VERSION } from "@/lib/hunter/explore-replay"
-import { logAnalyzeFallback } from "@/lib/hunter/observability"
+import { logAnalyzeFallback, logReviewMissing } from "@/lib/hunter/observability"
 import { parseAnalyzeBody } from "@/lib/hunter/validation"
 import {
   createPhotoSignedUrl,
@@ -139,7 +138,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "認証が必要です" }, { status: 401 })
   }
 
-  const rate = await checkGeminiRateLimit(`hunter-analyze:${actor.id}`)
+  const rate = await checkGeminiRateLimit(`hunter-analyze:${actor.id}`, AI_CALLS_PER_ANALYSIS)
   if (!rate.success) {
     return rateLimitedResponse(rate.reset)
   }
@@ -160,7 +159,6 @@ export async function POST(request: NextRequest) {
 
   // 事故統計は失敗してもゲームを止めない (graceful degrade)。
   const accidentStats = await fetchNearbyAccidentStats(pin)
-  const accidentContext = buildAccidentPromptContext(accidentStats)
   const accidentSummary = buildAccidentSummary(accidentStats)
 
   const sessionId =
@@ -170,16 +168,17 @@ export async function POST(request: NextRequest) {
     // 専用ハンターAIは throw しない (失敗/空/解析不能はガイドモードで吸収)。
     const analysis = await analyzeHunterImage(imageBase64, {
       sessionId,
-      accidentContext,
       accidentSummary,
       purpose: "hunter-explore",
       onUsage: logHunterAiUsage,
+      cropper: imagesCropperFor(actor.id),
     })
 
     // フォールバック理由は HTTP では検知できないため必ず構造化ログへ。
     if (analysis.usedFallback && analysis.fallbackReason) {
       logAnalyzeFallback(analysis.fallbackReason, sessionId)
     }
+    if (analysis.reviewed === false) logReviewMissing(sessionId)
 
     // トラスト境界の格上げ(任意): 正解鍵のみを匿名・短TTLで保存し、session 再採点を
     // サーバ権威にする。Upstash 未設定なら no-op(=従来のクライアント供給で採点)。
@@ -210,6 +209,8 @@ export async function POST(request: NextRequest) {
       safePoints: analysis.safePoints,
       // おうちの人むけの根拠(こたえあわせで使う)。保存はしない。
       parentNotes: analysis.parentNotes ?? [],
+      // 道のようす(おうちの人むけ)。保存はしない。
+      scene: analysis.scene ?? null,
       accident: accidentSummary,
       usedFallback: analysis.usedFallback,
       fallbackReason: analysis.fallbackReason,

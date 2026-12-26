@@ -74,3 +74,48 @@ describe("MaskConfirm の顔の自動検出(UIUX改装 項目57)", () => {
     expect(screen.getByRole("button", { name: /この しゃしんを つかう/ })).toBeEnabled()
   })
 })
+
+describe("MaskConfirm の写真の見えやすさと送る大きさ", () => {
+  /** 全部同じ明るさ(v)の写真。暗さ・ぼけの判定に使う。 */
+  const flatPixels = (v: number) => (_x: number, _y: number, w: number, h: number) => {
+    const data = new Uint8ClampedArray(w * h * 4).fill(255)
+    for (let i = 0; i < w * h; i += 1) data.set([v, v, v], i * 4)
+    return { data }
+  }
+  function withPixels(getImageData: unknown) {
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({
+      clearRect: vi.fn(), drawImage: vi.fn(), save: vi.fn(), restore: vi.fn(), strokeRect: vi.fn(), setLineDash: vi.fn(), getImageData,
+    } as unknown as CanvasRenderingContext2D)
+  }
+
+  it.each([[4, /すこし くらいみたい/], [128, /すこし ぼけているみたい/]])("明るさ %i の写真では、撮り直すと見つけやすいと伝え、進むのは止めない", async (v, message) => {
+    withPixels(vi.fn(flatPixels(v)))
+    mocks.detectFaces.mockResolvedValue({ faces: [], available: true })
+    await renderLoaded()
+    expect(await screen.findByRole("status")).toHaveTextContent(message)
+    expect(screen.getByRole("button", { name: /この しゃしんを つかう/ })).toBeEnabled()
+  })
+
+  it("調べられない端末では何も言わない", async () => {
+    withPixels(vi.fn(() => { throw new Error("tainted") }))
+    mocks.detectFaces.mockResolvedValue({ faces: [], available: true })
+    await renderLoaded()
+    await screen.findByText(/かおは 見つからなかったよ/)
+    expect(screen.queryByRole("status")).not.toBeInTheDocument()
+  })
+
+  it("AI が見られる上限の大きさで書き出す(1600px に縮めない)", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/webp;base64,AAAA")
+    mocks.detectFaces.mockResolvedValue({ faces: [], available: true })
+    const onConfirm = vi.fn()
+    render(<MaskConfirm file={new File(["x"], "photo.jpg", { type: "image/jpeg" })} onConfirm={onConfirm} onCancel={vi.fn()} />)
+    const image = mocks.images[mocks.images.length - 1] as unknown as { naturalWidth: number; naturalHeight: number; onload: () => void }
+    image.naturalWidth = 3024
+    image.naturalHeight = 4032
+    await act(async () => image.onload())
+    fireEvent.click(await screen.findByRole("button", { name: /この しゃしんを つかう/ }))
+    const canvas = screen.getByRole("img", { name: /ぼかしを かける しゃしん/ }) as HTMLCanvasElement
+    expect([canvas.width, canvas.height]).toEqual([1659, 2212])
+    expect(onConfirm).toHaveBeenCalledWith("data:image/webp;base64,AAAA", 0)
+  })
+})

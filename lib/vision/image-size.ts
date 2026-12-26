@@ -194,7 +194,8 @@ export function claudeProcessedSize(
 
 /**
  * モデル名から画像の枠を決める。Claude 4.7 以降・5 世代は高解像度、それ以外は標準。
- * (アプリは写真を長い辺 1600px までに縮めて送るので、高解像度の枠ではそのまま収まる。)
+ * (投稿の写真は長い辺 1600px までに縮めて送るので、高解像度の枠ではそのまま収まる。
+ *  きけんハンターは、この枠いっぱいの細かさで送る。lib/hunter/masked-image.ts)
  */
 export function claudeImageLimits(model: string): { maxEdge: number; maxTokens: number } {
   const m = model.match(/claude-(?:opus|sonnet|haiku|fable|mythos)-(\d+)(?:-(\d+))?/)

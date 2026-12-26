@@ -59,6 +59,7 @@ export const FURIGANA_DICT: Readonly<Record<string, string>> = {
   名前: "なまえ",
   学校名: "がっこうめい",
   入口: "いりぐち",
+  出入口: "でいりぐち",
   家: "いえ",
   顔: "かお",
   // ミッション/きろく画面の語(hunter-game / daily-mission / result-card で使用)
