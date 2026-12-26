@@ -12,6 +12,28 @@ export interface LandingSafeMagazinePreviewItem {
 
 const LANDING_SAFE_MAGAZINE_PREVIEW_ITEMS: LandingSafeMagazinePreviewItem[] = [
   {
+    id: "2026-12-26-crosswalk-pedestrian-priority-5years",
+    slug: "crosswalk-pedestrian-priority-5years",
+    title: "【5年で2,843件】歩行者の死亡事故の7割は横断中——遠回りの価値",
+    excerpt: "警察庁によると、令和3年から令和7年までの5年間で自動車と歩行者が衝突した交通死亡事故は4,158件。うち約7割の2,843件は歩行者が横断中で、さらに約6割の1,784件は横断歩道以外の場所での横断でした。冬休みは子どもが通学路の外を歩きます。遠回りして横断歩道まで歩くことの意味を、数字で説明できるようにまとめます。",
+    categoryLabel: "危険度情報",
+    categoryColor: "#F97316",
+    categoryIcon: "BarChart2",
+    publishedDate: "2026-12-26",
+    thumbnailUrl: "/images/safe-magazine/thumbnails/crosswalk-pedestrian-priority-5years.jpg",
+  },
+  {
+    id: "2026-12-26-child-crime-victims-r7",
+    slug: "child-crime-victims-r7",
+    title: "【4年連続増】13歳未満の被害は13,780件——冬休みに効く3つの備え",
+    excerpt: "令和7年中、13歳未満の子供が被害者となった刑法犯の認知件数は13,780件で、令和3年の8,688件から4年連続の増加です。ただし10年前の平成28年は17,252件で、いまより多い水準でした。数字の中身を正しく読んだうえで、登下校の見守りが2週間止まる冬休みのあいだに済ませておける3つの備えをまとめます。",
+    categoryLabel: "安全対策",
+    categoryColor: "#3B82F6",
+    categoryIcon: "Shield",
+    publishedDate: "2026-12-26",
+    thumbnailUrl: "/images/safe-magazine/thumbnails/child-crime-victims-r7.jpg",
+  },
+  {
     id: "2026-12-19-bicycle-helmet-rate-r8",
     slug: "bicycle-helmet-rate-r8",
     title: "【24.4%に上昇】自転車ヘルメット、県で61ポイント差——冬道の3点",
