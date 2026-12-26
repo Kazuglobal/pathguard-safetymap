@@ -42,6 +42,9 @@ test.describe('公開ページの検索導線', () => {
     await beforeHydration(page, '/lp', async () => {
       await expect(stage).not.toHaveAttribute('data-ready', 'true')
       await expect(photos).toHaveCount(2)
+      // 画面を回転するときに前のサイズを1フレーム残さない。
+      await expect(stage).toHaveCSS('transition-property', 'none')
+      await expect(photos.last()).toHaveCSS('transition-property', 'none')
       await expect.poll(() => photos.evaluateAll(images => images.every(image =>
         image instanceof HTMLImageElement && image.naturalWidth > 0))).toBe(true)
       await expect(photos.last()).toBeVisible()

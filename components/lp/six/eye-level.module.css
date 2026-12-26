@@ -1,5 +1,8 @@
 .stage { position: relative; height: 100svh; min-height: 600px; overflow: hidden; background: #a9c6e4; color: #fff; }
 .scene { position: absolute; inset: 0; transform-origin: 0 0; }
+/* 写真の位置は毎フレーム直接計算する。全体の reduced-motion 設定による
+   短い遷移も、回転時や初期CSSから切り替える時には1フレームのずれになる。 */
+.stage, .scene, .scene img, .shadow { transition-property: none; }
 .scene > :not(picture), .scene > picture > img { position: absolute; left: 0; top: 0; max-width: none; height: auto; pointer-events: none; user-select: none; will-change: transform; }
 /* 起動中も道と生け垣を本来の位置に表示する。操作開始後は useEyeLevel の変形に引き継ぐ。 */
 .stage:not([data-ready]) { container-type: size; }
