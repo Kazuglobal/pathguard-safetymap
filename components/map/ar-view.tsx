@@ -588,7 +588,7 @@ export default function ARView({ mode, onClose }: ARViewProps) {
       tabIndex={-1}
       aria-modal="true"
       aria-labelledby="ar-view-title"
-      className="fixed inset-0 z-50 flex flex-col bg-black focus:outline-none"
+      className="fixed inset-0 z-[80] flex flex-col bg-black focus:outline-none"
     >
       {/* ヘッダー */}
       <div inert={!sensorsEnabled} className="ar-view-header absolute top-0 left-0 right-0 z-40 flex items-center justify-between bg-paper-card px-3 py-2 text-ink">

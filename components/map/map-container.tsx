@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef, useMemo, useCallback } from "react"
+import { createPortal } from "react-dom"
 import dynamic from "next/dynamic"
 import mapboxgl from "mapbox-gl"
 import "mapbox-gl/dist/mapbox-gl.css"
@@ -1701,8 +1702,8 @@ export default function MapContainer({
               : null
           }
         />
-        {/* ARビュー */}
-        {isARMode && (
+        {/* 地図は共通ナビの背面に固定されている。横持ちでもARのヘッダーを操作できるよう外に出す。 */}
+        {isARMode && createPortal(
           <ARView
             mode={
               activeARKind === "parent_child_route" && selectedUserRoute
@@ -1723,7 +1724,8 @@ export default function MapContainer({
                   }
             }
             onClose={() => setIsARMode(false)}
-          />
+          />,
+          document.body
         )}
         <HazardImageModal
           open={isHazardModalOpen}

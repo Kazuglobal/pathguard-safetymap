@@ -107,7 +107,13 @@ export function ARRealRisks({ enabled, point, heading, orientation, distance, fo
           {expanded && risk?.kind === 'no_coverage' && <p className="mb-2 text-xs">この地点の公的データは未収録です。安全という意味ではありません。</p>}
         </div>
       })}
-      {(data.accidentError || data.hazardError) && <button type="button" className="flex items-center gap-2 text-sm text-forest-strong" onClick={data.retry}><RotateCw size={16} />再試行</button>}
+      {(data.accidentError || data.hazardError) && <button type="button"
+        className="flex items-center gap-2 text-sm text-forest-strong disabled:text-ink-soft"
+        disabled={data.hazardRetryAt != null && !data.accidentError} onClick={data.retry}>
+        <RotateCw size={16} aria-hidden="true" />
+        {data.hazardRetryAt == null ? '再試行' : data.accidentError ? '事故データを再試行'
+          : `再試行（${new Date(data.hazardRetryAt).toLocaleTimeString('ja-JP')}以降）`}
+      </button>}
       {expanded && <p className="text-xs text-ink-soft">事故出典：警察庁 交通事故統計オープンデータを加工</p>}
     </section>}
   </>

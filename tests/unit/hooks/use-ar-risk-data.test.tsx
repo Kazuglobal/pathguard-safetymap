@@ -45,6 +45,29 @@ describe('AR risk fetching', () => {
     expect(hook.result.current.accidents).toBeNull()
     expect(hook.result.current.hazards).toBeNull()
   })
+  it('respects the hazard retry window without clearing the accident records', async () => {
+    vi.useFakeTimers()
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '30' } }))
+    const hook = renderHook(() => useARRiskData(props))
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    const records = hook.result.current.accidents
+    expect(records).not.toBeNull()
+    expect(hook.result.current.hazardRetryAt).toBe(Date.now() + 30_000)
+    expect(hook.result.current.hazardError).toContain('取得回数')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(29_999)
+      hook.result.current.retry()
+    })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(hook.result.current.hazards).toBeNull()
+    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+    expect(hook.result.current.hazardRetryAt).toBeNull()
+    await act(async () => { hook.result.current.retry() })
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(hook.result.current.hazards?.hazards.flood.confirmed).toBe(false)
+    expect(hook.result.current.accidents).toBe(records)
+    expect(mocks.accidents).toHaveBeenCalledTimes(1)
+  })
   it('rechecks the actual point when a rough GPS fix improves within the 50 m cache', async () => {
     vi.useFakeTimers()
     const hook = renderHook((point) => useARRiskData({ ...props, point }), {

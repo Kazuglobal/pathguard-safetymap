@@ -7,6 +7,17 @@ vi.mock('@/hooks/use-ar-risk-data', () => ({ useARRiskData: mocks.data }))
 const props = { enabled: true, point: { lat: 35, lon: 139 }, heading: 0, orientation: true,
   distance: 500, fov: 60, filters: DEFAULT_HEATMAP_FILTERS, suppressed: false, onStreetView: vi.fn() }
 describe('AR record selection', () => {
+  it('shows when another water lookup is available and keeps accident details readable', () => {
+    mocks.data.mockReturnValue({ accidents: { type: 'FeatureCollection', features: [
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [139, 35.001] }, properties: { id: 1, year: 2024, type: '追突', severity: 2 } },
+    ] }, hazards: null, hazardError: '浸水想定の取得回数が上限に達しました。',
+    hazardRetryAt: new Date(2026, 4, 6, 13, 14, 15).getTime(), retry: vi.fn() })
+    render(<ARRealRisks {...props} />)
+    expect(screen.getByRole('heading', { name: '追突' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /再試行.*13:14:15/ })).toBeDisabled()
+    expect(screen.getByText(/洪水：取得不能/)).toBeInTheDocument()
+  })
+
   it('keeps the opened accident when heading changes while viewing its panorama', () => {
     mocks.data.mockReturnValue({ accidents: { type: 'FeatureCollection', features: [
       { type: 'Feature', geometry: { type: 'Point', coordinates: [139, 35.001] }, properties: { id: 1, year: 2024, type: '追突', severity: 2 } },
