@@ -54,11 +54,16 @@ test.describe('公開ページの検索導線', () => {
     const stories = page.locator('a[href^="/school-route-news/"]')
     const linked = () => stories.evaluateAll(links => links.map(a => a.getAttribute('href')).sort())
     expect(await linked()).toEqual(expected)
-    const cards = stories.locator('h3')
-    await expect(cards).toHaveCount(Math.min(12, expected.length))
-    if (expected.length <= 12) return
+    // 「今週の傾向」の固定記事も全件照合には含め、追加表示の件数からは外す。
+    const national = page.locator('section').filter({ has: page.getByRole('heading', { name: '全国のトピック' }) })
+    await expect(national).toHaveCount(1)
+    const inList = national.locator('a[href^="/school-route-news/"]')
+    const count = await inList.count()
+    const cards = inList.locator('h3')
+    await expect(cards).toHaveCount(Math.min(12, count))
+    if (count <= 12) return
     await page.getByRole('button', { name: /件も要約付きで表示/ }).click()
-    await expect(cards).toHaveCount(Math.min(24, expected.length))
+    await expect(cards).toHaveCount(Math.min(24, count))
     expect(await linked()).toEqual(expected)
   })
 
