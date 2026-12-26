@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation"
 import { ACCIDENT_PREFECTURES } from "@/lib/accidents/prefectures"
 import { ArticleSources } from "@/components/article-sources"
+import { EditorialCover } from "@/components/editorial-cover"
 import { SchoolRouteGuideLink } from "@/components/school-route-guide-link"
 import Link from "next/link"
 import Image from "next/image"
@@ -94,13 +95,7 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
       {/* サムネイル画像 */}
       {item.thumbnailUrl && (
         <div className="relative w-full aspect-[16/9] bg-gray-100">
-          <Image
-            src={item.thumbnailUrl}
-            alt={item.title}
-            fill
-            className="object-contain"
-            priority
-          />
+          <EditorialCover src={item.thumbnailUrl} alt={item.title} hero />
         </div>
       )}
 

@@ -1,0 +1,32 @@
+import { editorialCoverVariants } from "@/lib/editorial-covers"
+
+type Props = {
+  src: string
+  alt: string
+  hero?: boolean
+  sizes?: string
+}
+
+export function EditorialCover({ src, alt, hero = false, sizes }: Props) {
+  // 生成工程を通したビルドだけで WebP を案内し、開発時も元画像で表示できるようにする。
+  const variants = process.env.NEXT_PUBLIC_EDITORIAL_WEBP === "1" ? editorialCoverVariants(src) : []
+  return (
+    <picture className="absolute inset-0">
+      {variants.length > 0 && (
+        <source
+          type="image/webp"
+          sizes={sizes ?? (hero ? "100vw" : "(min-width: 768px) 192px, calc(100vw - 32px)")}
+          srcSet={variants.map(v => `${v.src} ${v.width}w`).join(", ")}
+        />
+      )}
+      <img
+        src={src}
+        alt={alt}
+        decoding="async"
+        loading={hero ? "eager" : "lazy"}
+        fetchPriority={hero ? "high" : undefined}
+        className={hero ? "size-full object-contain" : "size-full object-cover"}
+      />
+    </picture>
+  )
+}

@@ -10,7 +10,7 @@ import { ArticleCollectionSchema } from "@/components/article-collection-schema"
 import { MagazineTopics } from "@/components/safe-magazine/topics"
 import { SchoolRouteGuideLink } from "@/components/school-route-guide-link"
 import Link from "next/link"
-import Image from "next/image"
+import { EditorialCover } from "@/components/editorial-cover"
 import { ArrowLeft, AlertTriangle, BarChart2, Users, Shield, FileText, Clock, Tag } from "lucide-react"
 import { getAllArticles, CATEGORIES, formatDate, type CategoryKey } from "@/lib/safe-magazine"
 
@@ -74,13 +74,7 @@ export default function SafeMagazinePage() {
                   {/* サムネイル画像 */}
                   {article.thumbnailUrl && (
                     <div className="relative w-full md:w-48 h-32 md:h-auto flex-shrink-0">
-                      <Image
-                        src={article.thumbnailUrl}
-                        alt={article.title}
-                        fill
-                        className="object-cover"
-                        sizes="(max-width: 768px) 100vw, 192px"
-                      />
+                      <EditorialCover src={article.thumbnailUrl} alt={article.title} />
                     </div>
                   )}
 
