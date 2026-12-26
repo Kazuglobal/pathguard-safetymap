@@ -39,7 +39,8 @@ interface Origin extends Around {
 
 /** 続けて操作しても前の選択が消えないように、描画を待たず、いまの URL から読む */
 const currentState = (): ExplorerState => readExplorerState(new URLSearchParams(window.location.search))
-const goTo = (state: ExplorerState, how: 'push' | 'replace') => window.history[how === 'push' ? 'pushState' : 'replaceState'](null, '', explorerPath(state))
+const goTo = (state: ExplorerState, how: 'push' | 'replace', hash = '') =>
+  window.history[how === 'push' ? 'pushState' : 'replaceState'](null, '', explorerPath(state) + hash)
 
 /** カードを、地図のすぐ下(パソコンでは画面の上)に出す。scrollIntoView は、紹介ページの枠の中で開いたときに外のページまで動かすので使わない */
 function revealCard(placeId: string) {
@@ -102,7 +103,7 @@ export default function AccidentExplorer() {
   useEffect(() => {
     if (area.prefecture) return
     const { prefecture, town } = getStoredAccidentsArea()
-    if (prefecture) goTo({ ...state, area: { prefecture, municipality: town } }, 'replace')
+    if (prefecture) goTo({ ...state, area: { prefecture, municipality: town } }, 'replace', window.location.hash)
     else setPickerOpen(true)
     // 開いた直後の1回だけ。あとで「全国」を選んだときに、前の町へ戻さない
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -110,7 +111,7 @@ export default function AccidentExplorer() {
 
   // 一覧にない町の番号(前の区の番号など)なら、その都道府県を開く
   useEffect(() => {
-    if (index && area.municipality && !areaName(index, area)) goTo({ ...state, area: { ...area, municipality: '' }, placeId: '' }, 'replace')
+    if (index && area.municipality && !areaName(index, area)) goTo({ ...state, area: { ...area, municipality: '' }, placeId: '' }, 'replace', window.location.hash)
   }, [index, area, state])
 
   const lookAround = useEventCallback((next: Omit<Origin, 'meters' | 'turn'>) => {

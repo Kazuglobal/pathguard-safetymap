@@ -12,7 +12,7 @@ export type NewsCategory = "accident" | "suspicious" | "infrastructure" | "polic
 export type SchoolRouteNewsType = "daily" | "weekly_trend"
 
 /** フィード表示用の記事型。本文（content）を持たない */
-export type SchoolRouteNewsFeedItem = Omit<SchoolRouteNewsItem, "content">
+export type SchoolRouteNewsFeedItem = Omit<SchoolRouteNewsItem, "content" | "contentImages" | "sources" | "verifiedAt">
 
 // カテゴリーの定義
 export const NEWS_CATEGORIES = {
@@ -60,8 +60,7 @@ export const NEWS_CATEGORIES = {
 
 // 日付をフォーマット
 export function formatNewsDate(dateString: string): string {
-  const date = new Date(dateString)
-  return `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')}`
+  return toJstDateKey(dateString).replaceAll("-", ".")
 }
 
 // ---- 今日のダイジェスト（デイリーハビット設計 v3） ----

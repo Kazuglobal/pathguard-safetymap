@@ -65,6 +65,13 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); go('/') })
 
 describe('町の交通事故が多い場所', () => {
+  it('保存した町を復元しても都道府県一覧へのリンクを保つ', async () => {
+    window.localStorage.setItem('pathguardian:accidents-area:v1', JSON.stringify({ prefecture: '08', town: '08201' }))
+    await open('/accidents#prefectures')
+    expect(await screen.findByRole('heading', { name: '水戸市で事故が多い場所' })).toBeInTheDocument()
+    expect(window.location.hash).toBe('#prefectures')
+  })
+
   it('はじめて開くと町を選ぶところが開いていて、ひらがなで町をさがせる', async () => {
     await open('/accidents')
     expect(screen.getByRole('heading', { name: '全国で事故が多い場所' })).toBeInTheDocument()

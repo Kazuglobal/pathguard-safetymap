@@ -15,6 +15,15 @@ export function absoluteUrl(path: string): string {
   return new URL(path, `${SITE_URL}/`).href
 }
 
+export function breadcrumbList(pages: readonly { name: string; path: string }[]) {
+  return {
+    "@type": "BreadcrumbList",
+    itemListElement: [{ name: BRAND.name, path: "/lp" }, ...pages].map(({ name, path }, index) => ({
+      "@type": "ListItem", position: index + 1, name, item: absoluteUrl(path),
+    })),
+  }
+}
+
 export const DEFAULT_SHARE_IMAGE = "/images/lp/og-share.png"
 
 export function publicPageMetadata(path: string, title: string, description: string): Metadata {
@@ -92,6 +101,7 @@ export const STATIC_SITEMAP_PAGES: readonly StaticSitemapPage[] = [
   { path: "/landing", changeFrequency: "daily", priority: 0.7 },
   { path: "/accidents", changeFrequency: "monthly", priority: 0.7 },
   { path: "/safety-quest", changeFrequency: "monthly", priority: 0.6 },
+  { path: "/safety-quest/adventure", changeFrequency: "monthly", priority: 0.6 },
   { path: "/contact", changeFrequency: "yearly", priority: 0.3 },
   { path: "/privacy", changeFrequency: "yearly", priority: 0.2 },
   { path: "/terms", changeFrequency: "yearly", priority: 0.2 },
@@ -113,20 +123,27 @@ export function buildLpJsonLd(input: {
   awards?: readonly string[]
 }) {
   const award = input.awards && input.awards.length > 0 ? { award: [...input.awards] } : {}
-  const site = { "@type": "WebSite", "@id": `${SITE_URL}/#website`, url: absoluteUrl("/lp"), name: BRAND.name, alternateName: BRAND.descriptor, inLanguage: "ja-JP" }
+  const site = {
+    "@type": "WebSite", "@id": absoluteUrl("/#website"), url: absoluteUrl("/lp"),
+    name: BRAND.name, alternateName: BRAND.reading, inLanguage: "ja-JP",
+    publisher: { "@id": absoluteUrl("/#organization") },
+    about: { "@id": absoluteUrl("/lp#app") },
+  }
   const organization = {
     "@type": "Organization",
     "@id": `${SITE_URL}/#organization`,
     name: BRAND.name,
-    url: SITE_URL,
+    alternateName: BRAND.reading,
+    url: absoluteUrl("/lp"),
     logo: absoluteUrl("/icon-512.png"),
     sameAs: [BRAND.instagram.url],
     ...award,
   }
   const application = {
     "@type": "WebApplication",
+    "@id": absoluteUrl("/lp#app"),
     name: BRAND.name,
-    alternateName: BRAND.descriptor,
+    alternateName: BRAND.reading,
     url: absoluteUrl("/lp"),
     description: input.description,
     applicationCategory: "LifestyleApplication",
@@ -140,6 +157,9 @@ export function buildLpJsonLd(input: {
   }
   const faq = {
     "@type": "FAQPage",
+    "@id": absoluteUrl("/lp#faq"),
+    isPartOf: { "@id": site["@id"] },
+    about: { "@id": application["@id"] },
     mainEntity: input.faq.map((item) => ({
       "@type": "Question",
       name: item.q,

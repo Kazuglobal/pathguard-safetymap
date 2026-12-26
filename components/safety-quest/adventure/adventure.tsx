@@ -64,6 +64,17 @@ function loadShelf(): Shelf {
   return { current: first.id, books: [first] }
 }
 
+function AdventureGuide() {
+  return (
+    <section className="mx-auto grid max-w-3xl gap-2 py-8 text-sm leading-7">
+      <h2 className="text-lg">保護者の方へ　通学路の危険予測ゲーム「ルペとぼうけん」</h2>
+      <p>壁の向こうや工事中の道など、通学路の{stages.length}つの場面で、次に何が起きそうかを親子で考える無料のゲームです。写真の撮影やログインは必要ありません。</p>
+      <p>子どもの目線で気になった場所を選び、上からの映像で見え方を比べます。遊んだ後は「いつもの道にも似た場所がある？」と話してみてください。</p>
+      <Link className="underline underline-offset-4" href="/lp/school-route-safety">親子で通学路を点検するチェックリスト</Link>
+    </section>
+  )
+}
+
 export function Adventure() {
   const [shelf, setShelf] = useState<Shelf>()
   const [error, setError] = useState("")
@@ -102,7 +113,12 @@ export function Adventure() {
   if (!shelf)
     return (
       <main className={s.page}>
-        <div className={s.loading}>ノートを ひらいているよ…</div>
+        <div className={s.loading}>
+          <h1 className="text-2xl">きけんハンター</h1>
+          <p role="status">ノートを ひらいているよ…</p>
+          <noscript>ゲームを始めるにはJavaScriptを有効にしてください。</noscript>
+        </div>
+        <AdventureGuide />
       </main>
     )
   const book = shelf.books.find((b) => b.id === shelf.current)!
@@ -307,6 +323,7 @@ export function Adventure() {
                 <small>おうちの人と、とまった ところで あそぼう。あるきながら スマホを みないでね。</small>
               </aside>
             </div>
+            <AdventureGuide />
           </>
         )}
         {modal && (

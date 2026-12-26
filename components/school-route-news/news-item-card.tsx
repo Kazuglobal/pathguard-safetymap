@@ -98,7 +98,7 @@ export function NewsItemCard({ item, isRead, onRead }: NewsItemCardProps) {
                 )}
                 <div className="flex items-center gap-1 text-xs text-gray-500">
                   <Clock className="h-3.5 w-3.5" />
-                  {formatNewsDate(item.publishedDate)}
+                  <time dateTime={item.publishedDate}>{formatNewsDate(item.publishedDate)}</time>
                 </div>
               </div>
             </div>

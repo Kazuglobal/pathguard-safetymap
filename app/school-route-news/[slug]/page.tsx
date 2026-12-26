@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation"
+import { ACCIDENT_PREFECTURES } from "@/lib/accidents/prefectures"
+import { ArticleSources } from "@/components/article-sources"
 import { SchoolRouteGuideLink } from "@/components/school-route-guide-link"
 import Link from "next/link"
 import Image from "next/image"
@@ -8,7 +10,8 @@ import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import type { Metadata } from "next"
 import { BRAND } from "@/lib/brand"
-import { DEFAULT_SHARE_IMAGE, absoluteUrl, jsonLdString } from "@/lib/seo"
+import { DEFAULT_SHARE_IMAGE, jsonLdString } from "@/lib/seo"
+import { generateArticleSchema } from "@/lib/seo-generator"
 
 const CATEGORY_ICONS = {
   "AlertTriangle": AlertTriangle,
@@ -57,18 +60,9 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
     notFound()
   }
 
-  // 構造化データ(記事)。中身は画面に出している題・要約・日付・画像と同じ
-  const articleJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "NewsArticle",
-    headline: item.title,
-    description: item.excerpt,
-    datePublished: item.publishedDate,
-    image: item.thumbnailUrl ? [absoluteUrl(item.thumbnailUrl)] : undefined,
-    mainEntityOfPage: absoluteUrl(`/school-route-news/${item.slug}`),
-    inLanguage: "ja-JP",
-    publisher: { "@type": "Organization", name: BRAND.name, logo: { "@type": "ImageObject", url: absoluteUrl("/icon-512.png") } },
-  }
+  const articleJsonLd = generateArticleSchema(item, "school-route-news")
+  const region = (item.category === "accident" || item.category === "infrastructure")
+    ? ACCIDENT_PREFECTURES.find(({ name }) => name === item.location.prefecture) : undefined
 
   const category = NEWS_CATEGORIES[item.category as NewsCategory]
   const IconComponent = category ? CATEGORY_ICONS[category.icon as keyof typeof CATEGORY_ICONS] : AlertTriangle
@@ -82,13 +76,16 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
           <div className="flex items-center gap-3">
             <Link
               href="/school-route-news"
+              aria-label="通学路の安全ニュース一覧に戻る"
               className="flex items-center justify-center w-10 h-10 rounded-full hover:bg-gray-100 transition-colors"
             >
               <ArrowLeft className="w-5 h-5 text-gray-600" />
             </Link>
             <div className="flex items-center gap-2">
               <Zap className="w-4 h-4 text-red-500" />
-              <span className="text-sm font-medium text-gray-500">通学路の安全ニュース</span>
+              <nav aria-label="パンくず" className="text-sm font-medium text-gray-600">
+                <Link href="/lp">{BRAND.name}</Link> › <Link href="/school-route-news">{BRAND.news}</Link>
+              </nav>
             </div>
           </div>
         </div>
@@ -134,6 +131,7 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
           </div>
         </div>
 
+        <p className="mb-2 text-sm text-gray-600">編集　{BRAND.name}</p>
         {/* タイトル */}
         <h1 className="text-2xl font-bold text-gray-900 leading-tight mb-4">
           {item.title}
@@ -278,13 +276,7 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
             <ExternalLink className="w-5 h-5" />
             出典・参考資料
           </h2>
-          <ul className="space-y-2">
-            {item.sources.map((source, index) => (
-              <li key={index} className="text-sm text-gray-600 leading-relaxed">
-                • {source}
-              </li>
-            ))}
-          </ul>
+          <ArticleSources sources={item.sources} />
           {item.verifiedAt && (
             <p className="mt-3 text-xs text-gray-500">
               検証日時: {formatNewsDate(item.verifiedAt)}
@@ -295,6 +287,11 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
 
       {/* フッターナビゲーション */}
       <div className="max-w-3xl mx-auto px-4 pb-12">
+        {region && (
+          <Link className="mb-5 block font-bold text-emerald-800 underline underline-offset-4" href={region.path}>
+            {region.name}の交通事故統計を時間帯・市区町村別に見る
+          </Link>
+        )}
         <SchoolRouteGuideLink />
         <Link
           href="/school-route-news"

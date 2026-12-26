@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { BRAND } from "@/lib/brand"
-import { absoluteUrl, jsonLdString, publicPageMetadata } from "@/lib/seo"
+import { absoluteUrl, breadcrumbList, jsonLdString, publicPageMetadata } from "@/lib/seo"
 
 const path = "/lp/school-route-safety"
 const title = "通学路の危険箇所の見つけ方と安全マップの作り方"
@@ -25,13 +25,7 @@ const schema = {
   inLanguage: "ja-JP",
   citation: source,
   isPartOf: { "@id": absoluteUrl("/#website") },
-  breadcrumb: {
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: BRAND.name, item: absoluteUrl("/lp") },
-      { "@type": "ListItem", position: 2, name: title, item: absoluteUrl(path) },
-    ],
-  },
+  breadcrumb: breadcrumbList([{ name: title, path }]),
 }
 
 export default function SchoolRouteSafetyPage() {
@@ -48,7 +42,7 @@ export default function SchoolRouteSafetyPage() {
         <h2>事故地図で何がわかる？</h2>
         <p>警察庁の交通事故オープンデータを使った地図で、都道府県と市区町村を選びます。徒歩通学なら歩行者、自転車通学なら自転車の事故に絞り、通学路に重なる交差点や道路を探してください。</p>
         <p className="my-4"><Link className="inline-block rounded-lg bg-[#ffca64] px-5 py-3 font-bold" href="/accidents">地域の交通事故を地図で調べる →</Link></p>
-        <p>地図が示すのは過去の事故です。事故件数だけでは、今の通学路の安全性や、子ども一人あたりの事故の起きやすさは判断できません。</p>
+        <p>時間帯を比べるには、<Link href="/accidents#prefectures">都道府県別の交通事故統計</Link>で、歩行者と自転車の件数を確認できます。事故件数だけでは、今の通学路の安全性や、子ども一人あたりの事故の起きやすさは判断できません。</p>
 
         <h2>親子で歩くときの点検リスト</h2>
         <p>安全な場所で立ち止まり、行きと帰りで見え方を比べます。印刷したリストに、気になった場所と時間帯を書き込めます。</p>

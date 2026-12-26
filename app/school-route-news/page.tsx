@@ -9,7 +9,9 @@ const DESCRIPTION =
 export const metadata = publicPageMetadata("/school-route-news", `${BRAND.news}（事故・不審者・防犯）`, DESCRIPTION)
 
 export default function SchoolRouteNewsPage() {
-  // 記事全文（content）は詳細ページ専用。フィードに直列化しない
-  const items = getAllNewsItems().map(({ content, ...item }) => item)
+  // 一覧で使う項目だけをブラウザに送る。出典や図版・本文は記事で表示する。
+  const items = getAllNewsItems().map(({ content, contentImages, sources, verifiedAt, ...item }) => ({
+    ...item, tags: item.tags.slice(0, 3), keyPoints: item.keyPoints.slice(0, 2),
+  }))
   return <NewsFeedClient items={items} />
 }
