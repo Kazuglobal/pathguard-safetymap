@@ -3,6 +3,7 @@ import Link from 'next/link'
 
 import { AboutData } from '@/components/accidents/about-data'
 import AccidentExplorer from '@/components/accidents/explorer'
+import { MapLoading } from '@/components/accidents/map-loading'
 import { PrefectureLinks } from '@/components/accidents/prefecture-links'
 import { BrandLogo } from '@/components/brand/brand-logo'
 import { ACCIDENT_PLACES_META } from '@/lib/accidents/places'
@@ -37,7 +38,7 @@ export default function Page() {
           <Link className="inline-block font-bold text-forest-strong underline underline-offset-4" href="/accidents/prefectures">全国・都道府県別の統計を見る</Link>
         </p>
       </header>
-      <Suspense fallback={<p role="status" className="mx-auto max-w-6xl px-4 py-10">読み込み中…</p>}>
+      <Suspense fallback={<MapLoading />}>
         <AccidentExplorer />
       </Suspense>
       <PrefectureLinks />

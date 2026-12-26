@@ -1,12 +1,68 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+// JSの転送だけを止め、検索から開いた直後のHTMLと、操作可能になった画面を比較する。
+async function beforeHydration(page: Page, path: string, check: () => Promise<void>) {
+  let resume!: () => void
+  const ready = new Promise<void>(resolve => { resume = resolve })
+  await page.route(/\/_next\/static\/.*\.js(?:\?|$)/, async route => {
+    await ready
+    await route.continue()
+  })
+  try {
+    await page.goto(path, { waitUntil: 'commit' })
+    await expect(page.locator('h1')).toBeVisible()
+    await check()
+  } finally {
+    resume()
+  }
+}
 
 test.describe('公開ページの検索導線', () => {
+  test('地図の読み込みで都道府県のリンクが画面外へ飛ばない', async ({ page }) => {
+    const regions = page.locator('#prefectures')
+    await beforeHydration(page, '/accidents', async () => {
+      await expect(page.getByText('地図と事故の一覧を読み込んでいます…')).toBeVisible()
+      await expect(regions.locator('a')).toHaveCount(47)
+      await expect(regions).not.toBeInViewport()
+    })
+    await expect(page.getByRole('searchbox', { name: '町の名前・学校の名前でさがす' })).toBeVisible()
+    await expect(page.getByRole('region', { name: '地図', exact: true })).toBeVisible()
+    await expect(regions).not.toBeInViewport()
+  })
+
+  test('紹介ページはJSの起動を待たずに道と生け垣を同じ位置に描く', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const stage = page.getByRole('region', { name: '6歳の目の高さで通学路を見る体験' })
+    const photos = stage.locator('img[src*="/road."], img[src*="/hedge."]')
+    const bounds = () => photos.evaluateAll(images => images.flatMap(image => {
+      const { x, y, width, height } = image.getBoundingClientRect()
+      return [x, y, width, height]
+    }))
+    let initial: number[] = []
+    await beforeHydration(page, '/lp', async () => {
+      await expect(stage).not.toHaveAttribute('data-ready', 'true')
+      await expect(photos).toHaveCount(2)
+      // 画面を回転するときに前のサイズを1フレーム残さない。
+      await expect(stage).toHaveCSS('transition-property', 'none')
+      await expect(photos.last()).toHaveCSS('transition-property', 'none')
+      await expect.poll(() => photos.evaluateAll(images => images.every(image =>
+        image instanceof HTMLImageElement && image.naturalWidth > 0))).toBe(true)
+      await expect(photos.last()).toBeVisible()
+      initial = await bounds()
+    })
+    await expect(stage).toHaveAttribute('data-ready', 'true')
+    const loaded = await bounds()
+    expect(loaded).toHaveLength(8)
+    loaded.forEach((value, i) => expect(Math.abs(value - initial[i])).toBeLessThan(1))
+  })
+
   test('初回HTMLから都道府県別統計をたどり、市区町村の地図を選べる', async ({ browser, baseURL }) => {
     const page = await browser.newPage({ baseURL, javaScriptEnabled: false })
     try {
       await page.goto('/accidents')
       const prefectures = page.locator('#prefectures a')
       await expect(prefectures).toHaveCount(47)
+      await expect(page.locator('#prefectures')).toBeInViewport()
       const tokyo = page.getByRole('link', { name: '東京都', exact: true })
       await expect(tokyo).toHaveAttribute('href', '/accidents/prefectures/13')
       const [tokyoPage] = await Promise.all([
@@ -28,6 +84,18 @@ test.describe('公開ページの検索導線', () => {
     } finally {
       await page.close()
     }
+  })
+
+  test('前の町があれば選択欄を閉じ、直接開いた地域の指定を優先する', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('pathguardian:accidents-area:v1', JSON.stringify({ prefecture: '08', town: '08201' }))
+    })
+    await page.goto('/accidents')
+    await expect(page.getByRole('heading', { name: '水戸市で事故が多い場所' })).toBeVisible()
+    await expect(page.getByRole('searchbox')).toHaveCount(0)
+    await page.goto('/accidents?prefecture=13&municipality=13101')
+    await expect(page.getByRole('heading', { name: '千代田区で事故が多い場所' })).toBeVisible()
+    await expect(page.getByRole('searchbox')).toHaveCount(0)
   })
 
   test('保存した町があっても都道府県一覧のリンク先に戻れる', async ({ page }) => {
