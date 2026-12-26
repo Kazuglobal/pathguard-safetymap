@@ -11,8 +11,8 @@ import { absoluteUrl, breadcrumbList, jsonLdString, publicPageMetadata } from '@
 
 type Props = { params: Promise<{ code: string }> }
 
-export const dynamicParams = false
-
+// Workers の初回リクエストでは生成済みページがキャッシュにないことがある。
+// 再生成を許可し、未対応のコードは reportFor で読み込み前に 404 にする。
 export function generateStaticParams() {
   return ACCIDENT_PREFECTURES.map(({ code }) => ({ code }))
 }
