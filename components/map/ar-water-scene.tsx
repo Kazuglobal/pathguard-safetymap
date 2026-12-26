@@ -248,7 +248,7 @@ function DepthReference({ hazard, gaugeTopM, openUpper, lowerMeters, beyondTop, 
       mark.visible = markM > 0
       mark.position.y = -AR_ASSUMED_CAMERA_HEIGHT_M + markM
     }
-    // 文字は0.1m単位で変わったときだけ書き換える（毎フレームの再描画をしない）。
+    // 表示する水位が変わったときだけ文字を書き換える（毎フレームの再描画をしない）。
     // 上限のない区分で下限まで上がったら「以上」を付け、下限を水位として言い切らない。
     const label = waterLevelLabel(depth, { openUpper, lowerMeters })
     const text = label && depth > gaugeTopM ? `${label} ↑` : label

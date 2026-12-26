@@ -33,6 +33,12 @@ describe('AR actual risk projection', () => {
     expect(hazardDepthLabel({ depthMinMeters: 20, depthMaxMeters: null })).toBe('20.0m以上')
     expect(hazardDepthLabel({ depthMinMeters: null, depthMaxMeters: null })).toBe('深さ情報なし')
   })
+  it('keeps the centimetre boundaries returned by the point API', () => {
+    expect(hazardDepthLabel({ depthMinMeters: 0.01, depthMaxMeters: 0.3 })).toBe('0.01〜0.3m')
+    expect(hazardDepthLabel({ depthMinMeters: 0, depthMaxMeters: 0.5 })).toBe('0.0〜0.5m')
+    expect(hazardDepthLabel({ depthMinMeters: 0.25, depthMaxMeters: null })).toBe('0.25m以上')
+    expect(hazardDepthLabel({ depthMinMeters: null, depthMaxMeters: 0.05 })).toBe('0.05m以下')
+  })
   it('faces from the panorama toward the actual accident', () => {
     const info = streetViewLocationInfo([139, 35.0001], { lat: 35, lng: 139 })
     expect(info.distance).toBeCloseTo(11.12, 1)

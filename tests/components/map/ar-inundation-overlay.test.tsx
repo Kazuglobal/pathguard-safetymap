@@ -8,6 +8,15 @@ function setup(min: number | null = .5, max: number | null = 3, suppressed = fal
   return render(<ARInundationOverlay risks={{ flood: inside, tsunami: { kind: 'no_coverage', sources: [] } }} selected="flood" onSelect={vi.fn()} onClose={vi.fn()} suppressed={suppressed} />)
 }
 describe('inundation learning controls', () => {
+  it('keeps the 1 cm minimum in the sheet and both ends of the comparison scale', () => {
+    setup(0.01, 0.3)
+    expect(screen.getByText('0.01〜0.3m')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '立ち止まって再生する' }))
+    const chart = screen.getByLabelText('人物と想定浸水深の高さ比較')
+    expect(chart.querySelector('.ar-depth-endpoint--bottom')).toHaveTextContent('0.01m')
+    expect(chart.querySelector('.ar-depth-endpoint--top')).toHaveTextContent('0.3m')
+    expect(chart.querySelector('.ar-depth-range')).toHaveTextContent('0.01〜0.3m')
+  })
   it('starts only after acknowledgement and supports pause and replay', () => {
     setup()
     expect(screen.queryByLabelText('人物と想定浸水深の高さ比較')).not.toBeInTheDocument()
