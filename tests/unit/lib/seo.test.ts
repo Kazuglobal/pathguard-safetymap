@@ -74,6 +74,14 @@ describe("sitemap.xml", () => {
     expect(magazineIndex?.lastModified).toBeInstanceOf(Date)
   })
 
+  it("記事内の特集リンクはリダイレクトを挟まず正規ページを指す", () => {
+    for (const article of [...getAllArticles(), ...getAllNewsItems()]) {
+      for (const match of article.content.matchAll(/\]\((\/safe-magazine\/[^)?#\s]+)/g)) {
+        expect(paths, article.slug).toContain(match[1])
+      }
+    }
+  })
+
   it("記事にサムネイルがある場合だけ画像と公開日を載せる", () => {
     const items = [
       ...getAllNewsItems().map((item) => ({ ...item, section: "school-route-news" })),

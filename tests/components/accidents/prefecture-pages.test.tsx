@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import Page, { generateMetadata, generateStaticParams } from '@/app/accidents/prefectures/[code]/page'
+import NationalReport, { metadata as nationalMetadata } from '@/app/accidents/prefectures/page'
 import { PrefectureLinks } from '@/components/accidents/prefecture-links'
 import sitemap from '@/app/sitemap'
 import { parseAreaIndex } from '@/lib/accidents/areas'
 import { readExplorerState } from '@/lib/accidents/explorer-url'
 import { ACCIDENT_PLACES_META } from '@/lib/accidents/places'
-import { TOWN_PREFECTURES, TOWN_YEARS, countText } from '@/lib/lp-town'
+import { NATIONAL_HOURS, TOWN_PREFECTURES, TOWN_YEARS, countText, sum } from '@/lib/lp-town'
 import { absoluteUrl } from '@/lib/seo'
 
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NOT_FOUND') } }))
@@ -17,6 +18,24 @@ const areas = parseAreaIndex(read('areas'))
 const paramsFor = (code: string) => ({ params: Promise.resolve({ code }) })
 
 describe('都道府県別の交通事故統計', () => {
+  it('全国の都道府県別と時間帯別の合計は一致し、全47地域への直接リンクがある', async () => {
+    const doc = new DOMParser().parseFromString(renderToStaticMarkup(await NationalReport()), 'text/html')
+    const path = '/accidents/prefectures'
+    expect(nationalMetadata.alternates?.canonical).toBe(path)
+    expect(sitemap().filter(entry => entry.url === absoluteUrl(path))).toHaveLength(1)
+    expect([...doc.querySelectorAll('#regions a')].map(a => a.getAttribute('href')))
+      .toEqual(TOWN_PREFECTURES.map(({ code }) => `${path}/${code}`))
+    expect(doc.querySelectorAll('#hourly tbody tr')).toHaveLength(24)
+    for (const table of doc.querySelectorAll('table')) {
+      const rows = [...table.querySelectorAll('tbody tr')]
+      for (const [column, counts] of [NATIONAL_HOURS.walk, NATIONAL_HOURS.bike].entries()) {
+        const displayed = rows.map(row => Number(row.querySelectorAll('td')[column].textContent!.replaceAll(',', '')))
+        expect(sum(displayed)).toBe(sum(counts))
+        if (rows.length === 24) expect(displayed).toEqual(counts)
+      }
+    }
+  })
+
   it('47都道府県が地図のリンク・事前生成・サイトマップで一致する', () => {
     const nav = renderToStaticMarkup(<PrefectureLinks />)
     const urls = sitemap().map(entry => entry.url)
@@ -44,6 +63,8 @@ describe('都道府県別の交通事故統計', () => {
     expect(metadata.description).toContain(countText(walk))
     expect(metadata.description).toContain(countText(bike))
     expect(doc.body.textContent).toContain(metadata.description)
+    expect(doc.querySelector('a[href="/accidents/prefectures"]')).toBeTruthy()
+    expect(doc.querySelectorAll('#hourly tbody tr')).toHaveLength(24)
     for (const table of doc.querySelectorAll('table')) {
       const rows = [...table.querySelectorAll('tbody tr')]
       const total = (column: number) => rows.reduce((value, row) => {

@@ -100,6 +100,7 @@ export const STATIC_SITEMAP_PAGES: readonly StaticSitemapPage[] = [
   { path: "/safe-magazine", changeFrequency: "weekly", priority: 0.8 },
   { path: "/landing", changeFrequency: "daily", priority: 0.7 },
   { path: "/accidents", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/accidents/prefectures", changeFrequency: "yearly", priority: 0.7 },
   { path: "/safety-quest", changeFrequency: "monthly", priority: 0.6 },
   { path: "/safety-quest/adventure", changeFrequency: "monthly", priority: 0.6 },
   { path: "/contact", changeFrequency: "yearly", priority: 0.3 },

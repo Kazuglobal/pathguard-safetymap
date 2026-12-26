@@ -1,0 +1,79 @@
+import { expect, test } from '@playwright/test'
+
+test.describe('公開ページの検索導線', () => {
+  test('初回HTMLから都道府県別統計をたどり、市区町村の地図を選べる', async ({ browser, baseURL }) => {
+    const page = await browser.newPage({ baseURL, javaScriptEnabled: false })
+    try {
+      await page.goto('/accidents')
+      const prefectures = page.locator('#prefectures a')
+      await expect(prefectures).toHaveCount(47)
+      const tokyo = page.getByRole('link', { name: '東京都', exact: true })
+      await expect(tokyo).toHaveAttribute('href', '/accidents/prefectures/13')
+      const [tokyoPage] = await Promise.all([
+        page.waitForResponse(response => response.request().isNavigationRequest()
+          && new URL(response.url()).pathname === '/accidents/prefectures/13'),
+        tokyo.click(),
+      ])
+      expect(tokyoPage.status()).toBe(200)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('東京都の交通事故統計')
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/accidents\/prefectures\/13$/)
+      await expect(page.locator('#hourly tbody tr')).toHaveCount(24)
+      await expect(page.getByRole('link', { name: '千代田区', exact: true }))
+        .toHaveAttribute('href', '/accidents?prefecture=13&municipality=13101')
+      const okinawa = await page.goto('/accidents/prefectures/47')
+      expect(okinawa?.status()).toBe(200)
+      await expect(page.locator('#municipalities')).toContainText('市区町村不明')
+      const missing = await page.goto('/accidents/prefectures/99')
+      expect(missing?.status()).toBe(404)
+    } finally {
+      await page.close()
+    }
+  })
+
+  test('保存した町があっても都道府県一覧のリンク先に戻れる', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('pathguardian:accidents-area:v1', JSON.stringify({ prefecture: '08', town: '08201' }))
+    })
+    await page.goto('/accidents/prefectures/13')
+    await page.getByRole('link', { name: 'ほかの都道府県' }).click()
+    await expect(page).toHaveURL(/\/accidents\/prefectures$/)
+    await expect(page.getByRole('heading', { name: '全国の交通事故統計' })).toBeInViewport()
+    await expect(page.locator('#regions a')).toHaveCount(47)
+    await expect(page.getByRole('link', { name: '北海道', exact: true })).toBeInViewport()
+  })
+
+  test('ニュースの要約を増やしても古い記事へのリンクを失わない', async ({ page }) => {
+    const sitemap = await page.request.get('/sitemap.xml')
+    expect(sitemap.status()).toBe(200)
+    const expected = [...(await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g)]
+      .map(match => new URL(match[1]).pathname)
+      .filter(path => path.startsWith('/school-route-news/'))
+      .sort()
+    expect(expected.length).toBeGreaterThan(0)
+    await page.goto('/school-route-news')
+    const stories = page.locator('a[href^="/school-route-news/"]')
+    const linked = () => stories.evaluateAll(links => links.map(a => a.getAttribute('href')).sort())
+    expect(await linked()).toEqual(expected)
+    const cards = stories.locator('h3')
+    await expect(cards).toHaveCount(Math.min(12, expected.length))
+    if (expected.length <= 12) return
+    await page.getByRole('button', { name: /件も要約付きで表示/ }).click()
+    await expect(cards).toHaveCount(Math.min(24, expected.length))
+    expect(await linked()).toEqual(expected)
+  })
+
+  test('特集一覧をテーマで絞り込んでから全件に戻せる', async ({ page }) => {
+    await page.goto('/safe-magazine')
+    const topics = page.getByRole('group', { name: '特集のテーマ' })
+    const articles = page.locator('a[href^="/safe-magazine/"]')
+    const count = await articles.count()
+    expect(count).toBeGreaterThan(0)
+    const topic = topics.getByRole('button').nth(1)
+    await topic.click()
+    await expect(topic).toHaveAttribute('aria-pressed', 'true')
+    await expect(articles.first()).toBeVisible()
+    expect(await articles.count()).toBeLessThan(count)
+    await topics.getByRole('button', { name: 'すべて' }).click()
+    await expect(articles).toHaveCount(count)
+  })
+})

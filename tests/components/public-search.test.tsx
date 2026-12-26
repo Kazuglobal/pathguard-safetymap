@@ -2,11 +2,23 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import AdventurePage, { metadata } from "@/app/safety-quest/adventure/page"
 import { ArticleSources } from "@/components/article-sources"
+import { ArticleCollectionSchema } from "@/components/article-collection-schema"
+import { absoluteUrl } from "@/lib/seo"
 import { LpFaq } from "@/components/lp/lp-faq"
 import { LP_FAQ, LP_FAQ_OPEN_COUNT } from "@/lib/lp-content"
 import { adventurePath } from "@/lib/hunter/adventure/stages"
 
 describe("公開ページの初回 HTML", () => {
+  it.each(["/safe-magazine", "/school-route-news"] as const)("%s の構造化データとパンくずが同じ一覧を指す", (path) => {
+    const html = renderToStaticMarkup(<ArticleCollectionSchema path={path} description="記事一覧" />)
+    const doc = new DOMParser().parseFromString(html, "text/html")
+    const data = JSON.parse(doc.querySelector('script[type="application/ld+json"]')!.textContent!)
+    expect(data["@type"]).toBe("CollectionPage")
+    expect(data.url).toBe(absoluteUrl(path))
+    expect(data.breadcrumb.itemListElement.at(-1).item).toBe(data.url)
+    expect(data.publisher["@id"]).toBe(absoluteUrl("/#organization"))
+  })
+
   it("開閉状態にかかわらず紹介ページの FAQ に全回答を載せる", () => {
     const doc = new DOMParser().parseFromString(renderToStaticMarkup(<LpFaq />), "text/html")
     expect(doc.querySelectorAll("details[open]")).toHaveLength(LP_FAQ_OPEN_COUNT)

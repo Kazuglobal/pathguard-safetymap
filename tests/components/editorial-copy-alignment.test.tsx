@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import SchoolRouteNewsPage from "@/app/school-route-news/page"
 import NewsDetailPage from "@/app/school-route-news/[slug]/page"
@@ -6,13 +6,14 @@ import SafeMagazinePage from "@/app/safe-magazine/page"
 import { SchoolRouteNewsSection } from "@/components/landing/SchoolRouteNewsSection"
 import { getLandingNewsPreview } from "@/lib/landing-news-preview"
 import { getAllNewsItems } from "@/lib/school-route-news"
+import { CATEGORIES, getAllArticles, type CategoryKey } from "@/lib/safe-magazine"
 
 vi.mock("next/image", () => ({
   default: ({ fill: _fill, priority: _priority, ...props }: any) => <img {...props} />,
 }))
 
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...props }: any) => (
+  default: ({ href, prefetch: _prefetch, children, ...props }: any) => (
     <a href={typeof href === "string" ? href : "#"} {...props}>
       {children}
     </a>
@@ -89,5 +90,21 @@ describe("editorial copy alignment", () => {
 
     expect(screen.getByText("通学路の安全に関する特集記事")).toBeInTheDocument()
     expect(screen.queryByText("通学路の安全に関する最新情報")).not.toBeInTheDocument()
+  })
+
+  it("特集一覧の全記事へ直接移動でき、テーマを選んだ後も全件に戻れる", () => {
+    const { container } = render(<SafeMagazinePage />)
+    const articles = getAllArticles()
+    const urls = () => [...container.querySelectorAll('a[href^="/safe-magazine/"]')].map(link => link.getAttribute("href"))
+    const allUrls = articles.map(item => `/safe-magazine/${item.slug}`)
+    expect(urls()).toEqual(allUrls)
+    const filter = within(screen.getByRole("group", { name: "特集のテーマ" }))
+    const category = articles[0].category as CategoryKey
+    const choice = filter.getByRole("button", { name: CATEGORIES[category].label })
+    fireEvent.click(choice)
+    expect(choice).toHaveAttribute("aria-pressed", "true")
+    expect(urls()).toEqual(allUrls.filter((_, i) => articles[i].category === category))
+    fireEvent.click(filter.getByRole("button", { name: "すべて" }))
+    expect(urls()).toEqual(allUrls)
   })
 })

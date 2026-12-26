@@ -136,6 +136,7 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
           <div className="flex items-center gap-3">
             <Link
               href="/landing"
+              aria-label="ホームへ戻る"
               className="flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-gray-100"
             >
               <ArrowLeft className="h-5 w-5 text-gray-600" />
@@ -197,6 +198,10 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
         </section>
 
         <SchoolRouteGuideLink />
+        <nav aria-label="関連する安全情報" className="mb-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold text-emerald-800 underline underline-offset-4">
+          <Link href="/accidents/prefectures" prefetch={false}>都道府県別の交通事故統計</Link>
+          <Link href="/safe-magazine" prefetch={false}>交通安全・防犯の特集記事</Link>
+        </nav>
         {/* 地域フィルター */}
         <div className="mb-5 flex items-center gap-2 overflow-x-auto pb-2 [&::-webkit-scrollbar]:hidden">
           <span className="flex-shrink-0 text-xs font-bold text-gray-500">地域:</span>

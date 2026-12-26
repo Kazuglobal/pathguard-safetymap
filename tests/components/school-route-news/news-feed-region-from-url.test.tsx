@@ -26,6 +26,7 @@ vi.mock("@/hooks/use-push-subscription", () => ({
 import { NewsFeedClient } from "@/components/school-route-news/news-feed-client"
 import NewsIndex from "@/app/school-route-news/page"
 import { getAllNewsItems } from "@/lib/school-route-news"
+import { toNewsFeedItem } from "@/lib/school-route-news-feed"
 import { REGION_STORAGE_KEY } from "@/lib/user-region"
 
 describe("安全ニュース: 通知から開いたときの地域", () => {
@@ -44,8 +45,11 @@ describe("安全ニュース: 通知から開いたときの地域", () => {
     const links = [...doc.querySelectorAll('a[href^="/school-route-news/"]')].map(a => a.getAttribute("href"))
     expect(links.sort()).toEqual(items.map(item => `/school-route-news/${item.slug}`).sort())
     expect(doc.querySelectorAll("img").length).toBeLessThanOrEqual(13)
-    expect(NewsIndex().props.items[0]).not.toHaveProperty("sources")
-    expect(NewsIndex().props.items[0]).not.toHaveProperty("content")
+    for (const story of items.map(toNewsFeedItem)) {
+      for (const field of ["content", "sources", "verifiedAt", "contentImages"]) {
+        expect(story).not.toHaveProperty(field)
+      }
+    }
     const weekly = items.slice(0, 2).map(item => ({ ...item, newsType: "weekly_trend" as const }))
     const trends = renderToStaticMarkup(<NewsFeedClient items={weekly} />)
     for (const item of weekly) expect(trends).toContain(`/school-route-news/${item.slug}`)
