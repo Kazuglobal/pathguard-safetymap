@@ -1,5 +1,5 @@
 import Link from "next/link"
-import Image from "next/image"
+import { EditorialCover } from "@/components/editorial-cover"
 import { AlertTriangle, BarChart2, Users, Clock, Shield, FileText } from "lucide-react"
 import {
   formatLandingSafeMagazineDate,
@@ -42,13 +42,7 @@ export function SafeMagazineCard({ article }: SafeMagazineCardProps) {
         style={{ backgroundColor: `${article.categoryColor}15` }}
       >
         {article.thumbnailUrl ? (
-          <Image
-            src={article.thumbnailUrl}
-            alt=""
-            fill
-            className="object-cover"
-            sizes="(max-width: 768px) 100vw, 33vw"
-          />
+          <EditorialCover src={article.thumbnailUrl} alt="" sizes="(max-width: 768px) 100vw, 33vw" />
         ) : IconComponent && (
           <div className="absolute inset-0 flex items-center justify-center">
             <IconComponent

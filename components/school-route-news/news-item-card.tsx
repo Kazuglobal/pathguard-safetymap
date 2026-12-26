@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import Image from "next/image"
+import { EditorialCover } from "@/components/editorial-cover"
 import {
   AlertTriangle,
   AlertCircle,
@@ -49,13 +49,7 @@ export function NewsItemCard({ item, isRead, onRead }: NewsItemCardProps) {
           style={{ backgroundColor: `${item.categoryColor}15` }}
         >
           {item.thumbnailUrl ? (
-            <Image
-              src={item.thumbnailUrl}
-              alt={item.title}
-              fill
-              className="object-cover"
-              sizes="(max-width: 768px) 100vw, 192px"
-            />
+            <EditorialCover src={item.thumbnailUrl} alt={item.title} />
           ) : (
             <div className="absolute inset-0 flex items-center justify-center">
               <IconComponent

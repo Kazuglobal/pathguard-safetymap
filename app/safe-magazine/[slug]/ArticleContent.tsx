@@ -1,4 +1,5 @@
 import { ArticleSources } from "@/components/article-sources"
+import { EditorialCover } from "@/components/editorial-cover"
 import { BRAND } from "@/lib/brand"
 import { SchoolRouteGuideLink } from "@/components/school-route-guide-link"
 import Link from "next/link"
@@ -47,13 +48,7 @@ export function ArticleContent({ article }: ArticleContentProps) {
       {/* サムネイル画像 */}
       {article.thumbnailUrl && (
         <div className="relative w-full aspect-[16/9] bg-gray-100">
-          <Image
-            src={article.thumbnailUrl}
-            alt={article.title}
-            fill
-            className="object-contain"
-            priority
-          />
+          <EditorialCover src={article.thumbnailUrl} alt={article.title} hero />
         </div>
       )}
 
