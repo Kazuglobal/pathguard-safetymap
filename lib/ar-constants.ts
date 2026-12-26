@@ -17,14 +17,9 @@ export interface ARError {
   suggestion: string
 }
 
-export type Throttled<T extends (...args: any[]) => void> = ((...args: Parameters<T>) => void) & {
-  cancel: () => void
-}
-
 // ========== 定数 ==========
 
 // パフォーマンス
-export const DRAW_TARGET_FPS = 30
 export const ORIENTATION_THROTTLE_MS = 33
 
 // カメラ
@@ -41,12 +36,12 @@ export const LOCATION_FIRST_FIX_TIMEOUT_MS = 8000
 /** 端末から成功も失敗も返らないときに、待ち続けずに打ち切るまでの時間。 */
 export const LOCATION_WATCHDOG_MS = 12000
 export const LOCATION_TIMEOUT_MS = 10000
+/** 監視の更新が止まったとき、最後の位置を現在地として使い続けない。 */
+export const LOCATION_STALE_MS = 30000
 
 // AR表示
-export const SCREEN_X_SCALE = 0.7
 export const SCREEN_Y_OFFSET = 0.3
 export const SCREEN_Y_SCALE = 0.4
-export const SCREEN_X_MARGIN = 50
 export const ROAD_Y_RATIO = 0.85
 
 // 角度・距離
@@ -88,30 +83,6 @@ export const MARKER_ROAD_Y_PADDING = 20
 export const MARKER_FG_COLOR = "#ffffff"
 
 // ========== ユーティリティ ==========
-
-export function throttle<T extends (...args: any[]) => void>(
-  func: T,
-  limit: number
-): Throttled<T> {
-  let inThrottle = false
-  let timeoutId: ReturnType<typeof setTimeout> | null = null
-  const throttled = ((...args: Parameters<T>) => {
-    if (!inThrottle) {
-      func(...args)
-      inThrottle = true
-      timeoutId = setTimeout(() => {
-        inThrottle = false
-        timeoutId = null
-      }, limit)
-    }
-  }) as Throttled<T>
-  throttled.cancel = () => {
-    if (timeoutId) clearTimeout(timeoutId)
-    timeoutId = null
-    inThrottle = false
-  }
-  return throttled
-}
 
 const ERROR_MESSAGES: Record<ARErrorType, Omit<ARError, "type">> = {
   camera_denied: {

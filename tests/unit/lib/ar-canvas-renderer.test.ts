@@ -29,7 +29,6 @@ import {
   MARKER_ICON_BASE_SIZE,
   MARKER_ROAD_Y_PADDING,
   ROAD_Y_RATIO,
-  SCREEN_X_MARGIN,
   MARKER_FG_COLOR,
 } from "@/lib/ar-constants"
 
@@ -328,6 +327,15 @@ describe("AR Canvas描画ユーティリティ", () => {
   })
 
   describe("drawHazardOverlay - オーバーレイ描画", () => {
+    it("切り抜き後の水平画角でピンを投影し、画面の外は描かない", () => {
+      const inside = createMockHazard({ relativeAngle: 5, distance: 80 })
+      const outside = createMockHazard({ relativeAngle: 11, distance: 80 })
+      drawHazardOverlay(ctx as unknown as CanvasRenderingContext2D, [inside, outside], 390, 844, 20, 500)
+      expect(ctx.fillText).toHaveBeenCalledOnce()
+      const expected = 195 * (1 + Math.tan(5 * Math.PI / 180) / Math.tan(10 * Math.PI / 180))
+      expect(ctx.fillText).toHaveBeenCalledWith("80m", expect.closeTo(expected, 2), expect.any(Number))
+    })
+
     it("ctx.save()とctx.restore()を呼び出す", () => {
       drawHazardOverlay(ctx as unknown as CanvasRenderingContext2D, [], 1280, 720, 60, 500)
       expect(ctx.save).toHaveBeenCalledOnce()

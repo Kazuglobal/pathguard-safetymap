@@ -27,6 +27,8 @@ function useCameraPitch(tiltRef: React.RefObject<DeviceTilt | null> | undefined,
 }
 
 export interface ARVideoView {
+  width: number
+  height: number
   /** 画面に実際に映っている範囲の画角（度）。object-fit: cover の切り抜き後。 */
   horizontalFovDeg: number
   verticalFovDeg: number
@@ -35,8 +37,9 @@ export interface ARVideoView {
 }
 
 function fallbackView(fov: number): ARVideoView {
-  const aspect = typeof window !== 'undefined' && window.innerWidth ? window.innerHeight / window.innerWidth : 16 / 9
-  return { horizontalFovDeg: fov, verticalFovDeg: verticalFovFromHorizontal(fov, aspect), measured: false }
+  const width = typeof window === 'undefined' ? 0 : window.innerWidth
+  const height = typeof window === 'undefined' ? 0 : window.innerHeight
+  return { width, height, horizontalFovDeg: fov, verticalFovDeg: verticalFovFromHorizontal(fov, width ? height / width : 16 / 9), measured: false }
 }
 
 /**
@@ -48,20 +51,32 @@ export function useARVideoView(videoRef: React.RefObject<HTMLVideoElement | null
   const [view, setView] = useState<ARVideoView>(() => fallbackView(fov))
   useEffect(() => {
     if (!active) return
+    const video = videoRef?.current
     const read = () => {
-      const video = videoRef?.current
       const projection = video ? computeVideoProjection({ videoWidth: video.videoWidth, videoHeight: video.videoHeight,
         displayWidth: video.clientWidth, displayHeight: video.clientHeight, sourceHorizontalFovDeg: fov }) : null
-      const next = projection
-        ? { horizontalFovDeg: projection.horizontalFovDeg, verticalFovDeg: projection.verticalFovDeg, measured: true }
+      const next = projection && video
+        ? { width: video.clientWidth, height: video.clientHeight, horizontalFovDeg: projection.horizontalFovDeg, verticalFovDeg: projection.verticalFovDeg, measured: true }
         : fallbackView(fov)
-      setView(previous => Math.abs(previous.horizontalFovDeg - next.horizontalFovDeg) < .1
+      setView(previous => previous.width === next.width && previous.height === next.height
+        && Math.abs(previous.horizontalFovDeg - next.horizontalFovDeg) < .1
         && Math.abs(previous.verticalFovDeg - next.verticalFovDeg) < .1 && previous.measured === next.measured ? previous : next)
     }
     read()
     // 映像のメタデータ取得・画面回転・リサイズに追従する。
-    const timer = setInterval(read, 500)
-    return () => clearInterval(timer)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read)
+    if (video instanceof HTMLVideoElement) {
+      observer?.observe(video)
+      video.addEventListener('loadedmetadata', read)
+      video.addEventListener('resize', read)
+    }
+    window.addEventListener('resize', read)
+    return () => {
+      observer?.disconnect()
+      video?.removeEventListener?.('loadedmetadata', read)
+      video?.removeEventListener?.('resize', read)
+      window.removeEventListener('resize', read)
+    }
   }, [videoRef, fov, active])
   return view
 }
@@ -91,7 +106,7 @@ export function ARAccidentMarkers({ items, selectedId, distance, verticalFovDeg,
         className={`ar-accident-pin${item.distance <= 50 && !suppressed ? ' ar-accident-pin--near' : ''}`}
         aria-label={`実事故 約${Math.round(item.distance)}m${group.length > 1 ? `・この方向に${group.length}件（タップで次の事故）` : ''}`}
         aria-pressed={pressed} data-ground-top={shown.top.toFixed(1)}
-        style={{ left: `${shown.left}%`, top: `${shown.top}%`, zIndex: 100 - Math.round(near * 50),
+        style={{ left: `${shown.left}%`, ['--ground-top' as string]: `${shown.top}%`, zIndex: 100 - Math.round(near * 50),
           ['--pin-scale' as string]: scale.toFixed(2) }}
         onClick={() => onSelect(nextIdInGroup(ids, selectedId))}>
         <span className="ar-accident-pin-chip"><Car size={20} aria-hidden="true" />

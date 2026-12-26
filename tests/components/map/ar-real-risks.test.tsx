@@ -71,6 +71,16 @@ describe('AR accident dock visibility', () => {
 })
 
 describe('AR accidents outside the camera view', () => {
+  it('does not point or ask the user to turn toward a location within the GPS uncertainty', () => {
+    mocks.data.mockReturnValue({ accidents: { type: 'FeatureCollection', features: [
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [139, 34.99995] }, properties: { id: 7, year: 2025, type: '人対車両', severity: 2 } },
+    ] }, hazards: null, retry: vi.fn() })
+    render(<ARRealRisks {...props} point={{ lat: 35, lon: 139, accuracy: 10 }} />)
+    expect(screen.getByText(/現在地の誤差範囲内/)).toBeInTheDocument()
+    expect(screen.queryByText(/向くと見えます|南の方角/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /後ろに実事故/ })).not.toBeInTheDocument()
+  })
+
   it('shows records behind the camera in the dock, the edge guide and the turn hint', () => {
     mocks.data.mockReturnValue({ accidents: { type: 'FeatureCollection', features: [
       { type: 'Feature', geometry: { type: 'Point', coordinates: [139, 34.9993] }, properties: { id: 7, year: 2025, type: '人対車両', severity: 2, roadShape: '交差点' } },

@@ -29,6 +29,11 @@ vi.mock("@/lib/ar-canvas-renderer", () => ({
   drawHazardOverlay: mocks.drawHazardOverlay,
 }))
 
+// 事故・浸水の非同期取得は use-ar-risk-data と ar-real-risks のテストで検証する。
+vi.mock("@/hooks/use-ar-risk-data", () => ({
+  useARRiskData: () => ({ accidents: { type: "FeatureCollection", features: [] }, hazards: null }),
+}))
+
 vi.mock("@/components/map/ar-image-gallery", () => ({
   ARImageGallery: () => <div data-testid="ar-image-gallery" />,
 }))
@@ -163,6 +168,23 @@ describe("ARView parent-child route mode", () => {
     })
   })
 
+  it("親子モードでGPSの応答がなければ再取得のほかに手動確認も選べる", async () => {
+    const user = userEvent.setup()
+    mocks.useARLocation.mockReturnValue({
+      userLocation: null, locationPermission: false, timedOut: true, error: null, retry: vi.fn(),
+    })
+    const view = render(<ARView mode={{
+      kind: "parent_child_route", routeId: "r-timeout", routeName: "通学路", childId: null, childName: null,
+      sessionId: "test-manual", reports: [createMockDangerReport({ id: "r1", title: "曲がり角" })],
+    }} onClose={vi.fn()} />)
+    await user.click(screen.getByRole("checkbox"))
+    await user.click(screen.getByRole("button", { name: "同意して開始" }))
+    await user.click(await screen.findByRole("button", { name: "手動で確認を続ける" }))
+    expect(screen.getByText("曲がり角")).toBeInTheDocument()
+    expect(screen.queryByText("北向き")).not.toBeInTheDocument()
+    expect(view.container.querySelector("canvas")).toBeNull()
+  })
+
   it("方位センサー拒否時は通常マップ確認へ誘導する", async () => {
     const user = userEvent.setup()
     mocks.useAROrientation.mockReturnValue({
@@ -239,6 +261,78 @@ describe("ARView の情報切り替えタブ", () => {
     expect(reports).toBeInTheDocument()
     expect(reports).toHaveTextContent("2")
     expect(screen.queryByRole("button", { name: "投稿の学習" })).not.toBeInTheDocument()
+  })
+
+  it("方位がなくても背後の報告を読み、方位が戻っても開いた報告を失わない", async () => {
+    const retry = vi.fn()
+    mocks.useAROrientation.mockReturnValue({ userHeading: null, needsPermission: true, retry })
+    const mode = { kind: "nearby" as const, reports: [
+      createMockDangerReport({ id: "south", title: "南側の交差点", latitude: 35.6885, longitude: 139.6917 }),
+    ] }
+    const view = render(<ARView mode={mode} onClose={vi.fn()} />)
+    expect(screen.queryByText("北向き")).not.toBeInTheDocument()
+    expect(screen.getByText(/位置精度 約12m/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "方位を有効にする" }))
+    expect(retry).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole("button", { name: /みんなの報告/ }))
+    expect(screen.getByText("南側の交差点")).toBeInTheDocument()
+    expect(screen.queryByText(/右方向|左方向|後ろ方向/)).not.toBeInTheDocument()
+    expect(view.container.querySelector("canvas")).toBeNull()
+
+    mocks.useAROrientation.mockReturnValue({ userHeading: 0, orientationPermission: true, retry })
+    view.rerender(<ARView mode={mode} onClose={vi.fn()} />)
+    expect(screen.getByText("北向き")).toBeInTheDocument()
+    expect(screen.getByText("南側の交差点")).toBeInTheDocument()
+    expect(screen.getByText("後ろ方向")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "みんなの報告（近くに1件）" })).toBeInTheDocument()
+  })
+
+  it("精度が低い間はピンと左右の案内を止め、位置を更新できる", () => {
+    const retry = vi.fn()
+    mocks.useARLocation.mockReturnValue({
+      userLocation: { lat: 35.6895, lon: 139.6917, accuracy: 180 }, locationPermission: true, retry,
+    })
+    const view = render(<ARView mode={{ kind: "nearby", reports: [
+      createMockDangerReport({ id: "r1", latitude: 35.69, longitude: 139.6926 }),
+    ] }} onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole("button", { name: /みんなの報告/ }))
+    expect(screen.getByText(/位置精度 約180m/)).toBeInTheDocument()
+    expect(screen.queryByText(/右方向|左方向/)).not.toBeInTheDocument()
+    expect(view.container.querySelector("canvas")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "位置を更新" }))
+    expect(retry).toHaveBeenCalledOnce()
+  })
+
+  it("測位が古いときは前の位置の事故、浸水・報告を表示しない", () => {
+    const retry = vi.fn()
+    mocks.useARLocation.mockReturnValue({
+      userLocation: { lat: 35.6895, lon: 139.6917, accuracy: 8 }, isStale: true, locationPermission: true, retry,
+    })
+    render(<ARView mode={{ kind: "nearby", reports: [] }} onClose={vi.fn()} />)
+    expect(screen.queryByRole("region", { name: "実事故と浸水想定" })).not.toBeInTheDocument()
+    expect(screen.getByText("現在地を更新できていません")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "位置を更新" }))
+    expect(retry).toHaveBeenCalledOnce()
+  })
+
+  it("報告がないだけで安全とは断定せず、表示距離を示す", () => {
+    render(<ARView mode={{ kind: "nearby", reports: [] }} onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole("button", { name: /みんなの報告/ }))
+    expect(screen.getByText(/500m以内に表示できる報告はありません/)).toBeInTheDocument()
+    expect(screen.queryByText("近くに危険個所はありません")).not.toBeInTheDocument()
+  })
+
+  it("設定から距離を調整でき、Escapeでは設定だけを閉じる", () => {
+    const close = vi.fn()
+    render(<ARView mode={{ kind: "nearby", reports: [] }} onClose={close} />)
+    const settings = screen.getByRole("button", { name: "AR設定" })
+    fireEvent.click(settings)
+    const slider = screen.getByRole("slider", { name: "表示距離" })
+    fireEvent.change(slider, { target: { value: 750 } })
+    expect(slider).toHaveValue("750")
+    fireEvent.keyDown(document, { key: "Escape" })
+    expect(settings).toHaveAttribute("aria-expanded", "false")
+    expect(close).not.toHaveBeenCalled()
   })
 
   it("親子モードでは学習であることが分かる名前にする", async () => {

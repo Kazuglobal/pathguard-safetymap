@@ -25,8 +25,15 @@ vi.mock("@/components/ui/use-toast", () => ({
 
 // DeviceOrientationEvent のイベントリスナーをキャプチャ
 let capturedOrientationHandler: ((event: Event) => void) | null = null
+let capturedAbsoluteHandler: ((event: Event) => void) | null = null
+function sendReading(reading: Record<string, unknown>, absoluteChannel = false) {
+  const type = absoluteChannel ? "deviceorientationabsolute" : "deviceorientation"
+  const listener = absoluteChannel ? capturedAbsoluteHandler : capturedOrientationHandler
+  act(() => listener?.(Object.assign(new Event(type), { beta: 90, gamma: 0 }, reading)))
+}
 const mockAddEventListener = vi.fn(
   (type: string, handler: EventListener) => {
+    if (type === "deviceorientationabsolute") capturedAbsoluteHandler = handler
     if (type === "deviceorientation") {
       capturedOrientationHandler = handler
     }
@@ -34,6 +41,7 @@ const mockAddEventListener = vi.fn(
 )
 const mockRemoveEventListener = vi.fn(
   (type: string) => {
+    if (type === "deviceorientationabsolute") capturedAbsoluteHandler = null
     if (type === "deviceorientation") {
       capturedOrientationHandler = null
     }
@@ -48,6 +56,7 @@ describe("useAROrientation", () => {
     vi.clearAllMocks()
     toastMock.state.current = vi.fn()
     capturedOrientationHandler = null
+    capturedAbsoluteHandler = null
 
     window.addEventListener = mockAddEventListener as typeof window.addEventListener
     window.removeEventListener = mockRemoveEventListener as typeof window.removeEventListener
@@ -69,6 +78,7 @@ describe("useAROrientation", () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     window.addEventListener = originalAddEventListener
     window.removeEventListener = originalRemoveEventListener
     vi.restoreAllMocks()
@@ -87,7 +97,7 @@ describe("useAROrientation", () => {
     it("初期状態が正しいこと", () => {
       const { result } = renderHook(() => useAROrientation())
 
-      expect(result.current.userHeading).toBe(0)
+      expect(result.current.userHeading).toBeNull()
       expect(result.current.orientationPermission).toBe(true)
     })
 
@@ -100,38 +110,113 @@ describe("useAROrientation", () => {
         "deviceorientation",
         expect.any(Function)
       )
+      expect(capturedAbsoluteHandler).toBeNull()
     })
   })
 
   describe("方向検出", () => {
-    it("alpha 値が heading に反映されること", () => {
+    it("北を基準にしていない alpha は使わず、傾きだけ取得する", () => {
       const { result } = renderHook(() => useAROrientation())
-
-      act(() => {
-        const event = new Event("deviceorientation") as Event & {
-          alpha: number | null
-        }
-        Object.defineProperty(event, "alpha", { value: 90 })
-        capturedOrientationHandler?.(event)
-      })
-
-      // throttle により即座に反映されるか、次のフレームで反映される
-      // throttle の初回呼び出しは即時実行される
-      expect(result.current.userHeading).toBe(90)
+      sendReading({ alpha: 90, absolute: false })
+      expect(result.current.userHeading).toBeNull()
+      expect(result.current.tiltReady).toBe(true)
     })
 
-    it("alpha が null の場合 heading が変わらないこと", () => {
+    it.each([
+      [0, 90, 0, 0], [90, 90, 0, 270], [270, 90, 0, 90], [180, 90, 0, 180],
+      [270, 0, 90, 0], [90, 0, -90, 0], [300, 90, 15, 45],
+    ])("背面カメラの方位を求める alpha=%i beta=%i gamma=%i", (alpha, beta, gamma, heading) => {
       const { result } = renderHook(() => useAROrientation())
+      sendReading({ alpha, beta, gamma, absolute: true })
+      expect(result.current.userHeading).toBeCloseTo(heading)
+    })
 
-      act(() => {
-        const event = new Event("deviceorientation") as Event & {
-          alpha: number | null
-        }
-        Object.defineProperty(event, "alpha", { value: null })
-        capturedOrientationHandler?.(event)
-      })
+    it("絶対方位チャンネルを相対角で上書きせず、途絶したら方位だけ無効にする", () => {
+      vi.useFakeTimers()
+      const { result } = renderHook(() => useAROrientation())
+      sendReading({ alpha: 270, absolute: true }, true)
+      expect(result.current.userHeading).toBeCloseTo(90)
+      act(() => vi.advanceTimersByTime(2200))
+      sendReading({ alpha: 47, absolute: false })
+      expect(result.current.userHeading).toBeCloseTo(90)
+      act(() => vi.advanceTimersByTime(950))
+      expect(result.current.userHeading).toBeNull()
+      expect(result.current.tiltReady).toBe(true)
+      sendReading({ alpha: 180, absolute: true }, true)
+      expect(result.current.userHeading).toBeCloseTo(180)
+    })
 
+    it("iOS はコンパス値を優先し、無効な精度を受けたら直ちに無効化する", () => {
+      const { result } = renderHook(() => useAROrientation())
+      sendReading({ webkitCompassHeading: 72, webkitCompassAccuracy: 8, alpha: 220 })
+      expect(result.current.userHeading).toBe(72)
+      sendReading({ webkitCompassHeading: 70, webkitCompassAccuracy: -1 })
+      expect(result.current.userHeading).toBeNull()
+    })
+
+    it("真下・角度欠落・非数のときは向きを推定しない", () => {
+      const { result } = renderHook(() => useAROrientation())
+      for (const invalid of [{ beta: 0 }, { beta: null }, { alpha: null }, { alpha: NaN }, { gamma: Infinity }]) {
+        sendReading({ alpha: 15, absolute: true, ...invalid })
+        expect(result.current.userHeading).toBeNull()
+      }
+    })
+
+    it("北をまたぐ小さな揺れを抑え、短い間隔の最後の向きも反映する", () => {
+      vi.useFakeTimers()
+      const { result } = renderHook(() => useAROrientation())
+      sendReading({ webkitCompassHeading: 359 })
+      sendReading({ webkitCompassHeading: 1 })
+      act(() => vi.advanceTimersByTime(50))
+      const heading = result.current.userHeading!
+      expect(heading > 359 || heading < 1).toBe(true)
+      sendReading({ webkitCompassHeading: 114 })
+      act(() => vi.advanceTimersByTime(50))
+      expect(result.current.userHeading).toBe(114)
+    })
+
+    it("許可待ちのまま終了したときに遅れてリスナーを作らない", async () => {
+      let grant: (response: string) => void
+      const requestPermission = vi.fn(() => new Promise<string>(resolve => { grant = resolve }))
+      Object.assign(window.DeviceOrientationEvent, { requestPermission })
+      const { result, unmount } = renderHook(() => useAROrientation())
+      act(() => result.current.retry())
+      expect(requestPermission).toHaveBeenCalledWith(true)
+      unmount()
+      await act(async () => { grant("granted") })
+      expect(capturedOrientationHandler).toBeNull()
+      expect(capturedAbsoluteHandler).toBeNull()
+    })
+
+    it("自動で許可を求められないときはボタンを待ち、許可と方位の到着を区別する", async () => {
+      const requestPermission = vi.fn().mockResolvedValue("granted")
+      Object.assign(window.DeviceOrientationEvent, { requestPermission })
+      const { result } = renderHook(() => useAROrientation())
+      expect(requestPermission).not.toHaveBeenCalled()
+      expect(result.current.needsPermission).toBe(true)
+      await act(async () => result.current.retry())
+      expect(result.current.needsPermission).toBe(false)
+      expect(result.current.orientationPermission).toBe(true)
+      expect(result.current.userHeading).toBeNull()
+      sendReading({ webkitCompassHeading: 0, webkitCompassAccuracy: 4 })
       expect(result.current.userHeading).toBe(0)
+      sendReading({ webkitCompassHeading: 135, webkitCompassAccuracy: 80 })
+      expect(result.current.userHeading).toBeNull()
+    })
+
+    it("再試行と停止時に方位と遅延中の更新を破棄する", () => {
+      vi.useFakeTimers()
+      const { result, rerender } = renderHook((enabled) => useAROrientation({ enabled }), { initialProps: true })
+      sendReading({ webkitCompassHeading: 130 })
+      sendReading({ webkitCompassHeading: 160 })
+      act(() => result.current.retry())
+      act(() => vi.advanceTimersByTime(100))
+      expect(result.current.userHeading).toBeNull()
+      sendReading({ webkitCompassHeading: 260 })
+      expect(result.current.userHeading).toBe(260)
+      rerender(false)
+      expect(result.current.userHeading).toBeNull()
+      expect(result.current.orientationPermission).toBe(false)
     })
   })
 

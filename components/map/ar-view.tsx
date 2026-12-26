@@ -6,7 +6,6 @@ import {
   Navigation,
   AlertCircle,
   Settings,
-  Compass,
   RefreshCw,
   ShieldCheck,
   Map,
@@ -16,8 +15,9 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import type { ARViewProps } from "@/lib/ar-view-types"
 import type { DangerReport } from "@/lib/types"
-import { calculateARHazardData, getARVisibilityOptions, type ARHazardData } from "@/lib/ar-utils"
-import { formatHeadingDisplay } from "@/lib/ar-display-utils"
+import { calculateARHazardData, type ARHazardData } from "@/lib/ar-utils"
+import { ARReportOverlay } from "./ar-report-overlay"
+import { ARTrackingStatus } from "./ar-tracking-status"
 import {
   buildARLearningTourStops,
   summarizeARLearningTour,
@@ -25,14 +25,10 @@ import {
 } from "@/lib/ar-learning-tour"
 import { buildKidsChecklist, generateKidsQuiz } from "@/lib/ar-learning-quiz"
 import { summarizeRouteLearningProgress } from "@/lib/ar-learning-route-progress"
-import { drawHazardOverlay } from "@/lib/ar-canvas-renderer"
 import {
   type ARError,
   DEFAULT_MAX_DISTANCE,
   DEFAULT_FOV,
-  CAMERA_IDEAL_WIDTH,
-  CAMERA_IDEAL_HEIGHT,
-  DRAW_TARGET_FPS,
   WALKING_SPEED_KMH,
 } from "@/lib/ar-constants"
 import { useARCamera } from "@/hooks/use-ar-camera"
@@ -44,7 +40,6 @@ import { trackEvent } from "@/lib/analytics"
 import { buildRouteLearningSessionPayload } from "@/lib/route-learning-session-payload"
 import { getARSafetySuppression } from "@/lib/ar-safety"
 import { PRODUCT_FACTS } from "@/lib/product-facts"
-import { ARSafetySuppressionNotice } from "./ar-safety-suppression-notice"
 import { ARSettingsPanel } from "./ar-settings-panel"
 import { ARPrimaryHazardCard } from "./ar-hazard-card"
 import SpotGuide, { type SpotGuideCloseReason, type SpotGuideStep } from "./spot-guide"
@@ -93,17 +88,21 @@ export default function ARView({ mode, onClose }: ARViewProps) {
     isLoading,
     loadingStep,
     estimatedFov,
-    cameraPermission,
     error: cameraError,
     stopCamera,
     retry: retryCamera,
   } = useARCamera({ enabled: sensorsEnabled && !streetViewTarget })
-  const { userLocation, locationPermission, timedOut: locationTimedOut, error: locationError, retry: retryLocation } = useARLocation({
+  const {
+    userLocation: lastLocation, locationPermission, timedOut: locationTimedOut,
+    isStale, error: locationError, retry: retryLocation,
+  } = useARLocation({
     enabled: sensorsEnabled && !manualLocationMode,
   })
+  const userLocation = isStale || manualLocationMode || locationError ? null : lastLocation
   const {
     userHeading,
     orientationPermission,
+    needsPermission,
     tiltRef,
     tiltReady,
     error: orientationError,
@@ -112,14 +111,13 @@ export default function ARView({ mode, onClose }: ARViewProps) {
   const learningSession = useARLearningSession({
     routeId: isParentChildMode ? mode.routeId : "nearby",
     sessionId: isParentChildMode ? mode.sessionId : "nearby",
-    enabled: sensorsEnabled,
+    enabled: sensorsEnabled && isParentChildMode,
   })
 
   // ローカルstate
   const dialogRef = useRef<HTMLDivElement>(null)
   const lastActiveElementRef = useRef<HTMLElement | null>(null)
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const animationFrameRef = useRef<number | null>(null)
+  const settingsButtonRef = useRef<HTMLButtonElement>(null)
   const sessionCompletedTrackedRef = useRef(false)
   const remoteSavedQuizCompletedAtRef = useRef<string | null>(null)
   const [maxDistance, setMaxDistance] = useState<number>(DEFAULT_MAX_DISTANCE)
@@ -150,6 +148,8 @@ export default function ARView({ mode, onClose }: ARViewProps) {
   const tourProgress = isParentChildMode ? learningSession.state.progress : localTourProgress
   // 安全抑制はモードを問わず適用する(個人利用の歩きスマホ対策。lib/ar-safety.ts に一元化)
   const { isLocationAccuracyLow, isMovingTooFast } = getARSafetySuppression(userLocation)
+  const suppressed = isLocationAccuracyLow || isMovingTooFast
+  const canProject = userHeading != null && Boolean(userLocation) && !suppressed
   const canUpdateTourStatus = !isParentChildMode || learningSession.hasHydrated
   const isLocationFallbackAvailable =
     isParentChildMode &&
@@ -169,7 +169,7 @@ export default function ARView({ mode, onClose }: ARViewProps) {
   // はじめてARを開いたとき、切りかえ・下のシート・設定の場所を案内する(1回だけ)。
   // 自分から出すのは、位置が取れて下のシートが出てから。カメラだけ映った時点で出すと、シートの手順を
   // 飛ばしたまま「見た」と記録してしまう。ヘッダーの「?」は、カメラが映っていれば押せる
-  const isGuideReady = sensorsEnabled && !isLoading && !arError && isCameraActive
+  const isGuideReady = sensorsEnabled && !isLoading && !arError && isCameraActive && !showSettings
   const canOfferGuide = isGuideReady && canRenderHazardContent
   // 下のシートは、選んでいるタブのぶんしか画面に無い。案内のあいだはタブを切りかえられないので、
   // もう一方のタブのシートは、そのタブをはじめて開いたときに案内する(タブごとに別に覚える)
@@ -196,13 +196,6 @@ export default function ARView({ mode, onClose }: ARViewProps) {
     getARGuideIdsSeen(shownTargets).forEach(markSpotGuideSeen)
   }, [])
 
-  // パーミッション集約
-  const permissions = useMemo(() => ({
-    camera: cameraPermission,
-    location: locationPermission,
-    orientation: orientationPermission,
-  }), [cameraPermission, locationPermission, orientationPermission])
-
   // カメラ推定FOVの統合
   useEffect(() => {
     if (estimatedFov !== null) {
@@ -219,27 +212,12 @@ export default function ARView({ mode, onClose }: ARViewProps) {
     if (!userLocation || reports.length === 0) {
       return []
     }
-    return calculateARHazardData(
-      userLocation.lat,
-      userLocation.lon,
-      userHeading,
-      reports,
-      getARVisibilityOptions({
-        orientationPermission,
-        maxDistance,
-        fov,
-      })
-    )
-  }, [
-    fov,
-    isParentChildMode,
-    manualLocationMode,
-    maxDistance,
-    orientationPermission,
-    reports,
-    userHeading,
-    userLocation,
-  ])
+    // 方位で学習対象を絞ると、端末を回すだけで件数や開いていた報告が変わる。
+    // 表示距離内の全件を保持し、画角で絞るのはピンの描画時だけにする。
+    return calculateARHazardData(userLocation.lat, userLocation.lon, userHeading ?? 0, reports, {
+      maxDistance, showBehind: true, fov,
+    })
+  }, [fov, isParentChildMode, manualLocationMode, maxDistance, reports, userHeading, userLocation])
 
   const learningStops = useMemo(() => {
     return buildARLearningTourStops(arHazards, tourProgress)
@@ -429,80 +407,15 @@ export default function ARView({ mode, onClose }: ARViewProps) {
     routeProgressSummary.savedCount,
   ])
 
-  // Canvas描画エラーハンドラー
-  const handleCanvasError = useCallback((message: string) => {
-    // Canvas描画エラーは致命的ではないがログに残す
-    if (process.env.NODE_ENV === "development") {
-      console.error(`AR Canvas: ${message}`)
-    }
-  }, [])
-
-  // キャンバスへの描画
-  useEffect(() => {
-    // 実事故・浸水の表示では背景を <video> に統一し、2D Canvasの映像コピーを止める。
-    if (!canvasRef.current || !videoRef.current || !isCameraActive || showRealRisks) {
-      return
-    }
-
-    const canvas = canvasRef.current
-    const video = videoRef.current
-    let lastDrawTime = 0
-    const frameInterval = 1000 / DRAW_TARGET_FPS
-    let stopped = false
-
-    const draw = (timestamp: number) => {
-      if (stopped) return
-      if (timestamp - lastDrawTime < frameInterval) {
-        animationFrameRef.current = requestAnimationFrame(draw)
-        return
-      }
-      lastDrawTime = timestamp
-
-      const ctx = canvas.getContext("2d")
-      if (!ctx) {
-        handleCanvasError("描画コンテキストが失われました")
-        stopped = true
-        return
-      }
-
-      const videoWidth = video.videoWidth || CAMERA_IDEAL_WIDTH
-      const videoHeight = video.videoHeight || CAMERA_IDEAL_HEIGHT
-      if (canvas.width !== videoWidth || canvas.height !== videoHeight) {
-        canvas.width = videoWidth
-        canvas.height = videoHeight
-      }
-
-      try {
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-      } catch {
-        handleCanvasError("描画に失敗しました")
-        stopped = true
-        return
-      }
-
-      if (!showRealRisks) drawHazardOverlay(ctx, arHazards, canvas.width, canvas.height, fov, maxDistance)
-
-      animationFrameRef.current = requestAnimationFrame(draw)
-    }
-
-    animationFrameRef.current = requestAnimationFrame(draw)
-
-    return () => {
-      stopped = true
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current)
-      }
-    }
-  }, [isCameraActive, arHazards, fov, maxDistance, videoRef, handleCanvasError, showRealRisks])
-
-  // イベントハンドラー
   const handleClose = useCallback(() => {
     stopCamera()
-    if (animationFrameRef.current) {
-      cancelAnimationFrame(animationFrameRef.current)
-    }
     onClose()
   }, [onClose, stopCamera])
+
+  const closeSettings = useCallback(() => {
+    setShowSettings(false)
+    settingsButtonRef.current?.focus()
+  }, [])
 
   // Escapeキーハンドラ + フォーカストラップ
   useEffect(() => {
@@ -515,12 +428,21 @@ export default function ARView({ mode, onClose }: ARViewProps) {
 
     const timer = setTimeout(() => {
       if (dialogRef.current) {
-        const focusable = dialogRef.current.querySelector<HTMLElement>(focusableSelector)
-        focusable?.focus()
+        const prompt = dialogRef.current.querySelector<HTMLElement>('[role="alertdialog"]')
+        const target = prompt?.querySelector<HTMLElement>(focusableSelector) ?? dialogRef.current
+        target.focus({ preventScroll: true })
       }
     }, 0)
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
+      if (dialogRef.current?.querySelector("#ar-settings-panel")) {
+        if (event.key === "Escape") {
+          event.preventDefault()
+          closeSettings()
+        }
+        return
+      }
       if (event.key === "Escape") {
         event.preventDefault()
         handleClose()
@@ -528,7 +450,8 @@ export default function ARView({ mode, onClose }: ARViewProps) {
       }
 
       if (event.key === "Tab" && dialogRef.current) {
-        const focusableElements = dialogRef.current.querySelectorAll<HTMLElement>(focusableSelector)
+        const focusableElements = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(focusableSelector))
+          .filter(element => !element.closest("[inert], [hidden]"))
         if (focusableElements.length === 0) return
 
         const firstElement = focusableElements[0]
@@ -552,7 +475,7 @@ export default function ARView({ mode, onClose }: ARViewProps) {
         lastActiveElementRef.current.focus()
       }
     }
-  }, [handleClose, streetViewTarget])
+  }, [handleClose, streetViewTarget, closeSettings])
 
   const handleRetry = useCallback(() => {
     if (!arError) return
@@ -655,23 +578,27 @@ export default function ARView({ mode, onClose }: ARViewProps) {
     [isParentChildMode, learningSession, mode]
   )
 
+  const showReportCard = canRenderHazardContent && !showRealRisks && activeStop && (!isTourComplete || isRevisitingStop)
+
   return (
     <div
       ref={dialogRef}
+      data-ar-report={showReportCard || undefined}
       role="dialog"
+      tabIndex={-1}
       aria-modal="true"
       aria-labelledby="ar-view-title"
-      className="fixed inset-0 z-50 flex flex-col bg-black"
+      className="fixed inset-0 z-50 flex flex-col bg-black focus:outline-none"
     >
       {/* ヘッダー */}
-      <div className="absolute top-0 left-0 right-0 z-40 flex items-center justify-between bg-paper-card px-4 py-3 text-ink">
-        <div className="flex items-center gap-2">
-          <Navigation className="h-5 w-5 text-forest" />
+      <div inert={!sensorsEnabled} className="ar-view-header absolute top-0 left-0 right-0 z-40 flex items-center justify-between bg-paper-card px-3 py-2 text-ink">
+        <div className="flex min-w-0 items-center gap-2">
+          <Navigation className="h-5 w-5 shrink-0 text-forest max-[360px]:hidden" aria-hidden="true" />
           <h2 id="ar-view-title" className="text-base font-bold text-ink">
             {isInundationLearning ? 'ARで浸水を学ぶ' : isParentChildMode ? "親子で通学路確認" : "AR危険個所ビュー"}
           </h2>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center">
           <Button
             variant="ghost"
             size="icon"
@@ -685,7 +612,8 @@ export default function ARView({ mode, onClose }: ARViewProps) {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => setShowSettings(!showSettings)}
+            ref={settingsButtonRef}
+            onClick={() => setShowSettings(true)}
             className="text-ink hover:bg-paper-deep"
             data-guide="ar-settings"
             aria-label="AR設定"
@@ -707,9 +635,9 @@ export default function ARView({ mode, onClose }: ARViewProps) {
       </div>
 
       {isParentChildMode && !hasSafetyAcknowledged && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/90 p-4">
+        <div className="absolute inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/90 p-4">
           <Card
-            className="w-full max-w-md rounded-3xl border-amber-200 bg-white p-5 shadow-2xl"
+            className="my-auto w-full max-w-md rounded-3xl border-amber-200 bg-white p-5 shadow-2xl"
             role="alertdialog"
             aria-labelledby="ar-safety-title"
             aria-describedby="ar-safety-description"
@@ -763,7 +691,7 @@ export default function ARView({ mode, onClose }: ARViewProps) {
         </div>
       )}
 
-      {sensorsEnabled && !arError && !isInundationLearning && <div className="absolute left-1/2 top-[72px] z-30 flex -translate-x-1/2 gap-1 rounded-full bg-paper-card p-1 text-xs font-bold text-ink" role="group" aria-label="ARで見る情報" data-guide="ar-tabs">
+      {sensorsEnabled && !arError && !isInundationLearning && <div className="ar-view-tabs absolute left-1/2 top-[68px] z-30 flex -translate-x-1/2 gap-1 rounded-full bg-paper-card p-1 text-xs font-bold text-ink" role="group" aria-label="ARで見る情報" data-guide="ar-tabs">
         {/* 中身がそのまま読める名前にする。「投稿の学習」では何が出るか分からない。 */}
         <button type="button" className={`min-h-11 whitespace-nowrap rounded-full px-4 ${showRealRisks ? 'bg-forest text-white' : ''}`}
           aria-pressed={showRealRisks} aria-label="事故と浸水の公的データ" onClick={() => setShowRealRisks(true)}>事故・浸水</button>
@@ -782,14 +710,28 @@ export default function ARView({ mode, onClose }: ARViewProps) {
           onMaxDistanceChange={setMaxDistance}
           fov={fov}
           onFovChange={setFov}
-          permissions={permissions}
+          isCameraActive={isCameraActive}
+          locationPermission={locationPermission}
+          accuracy={userLocation?.accuracy}
+          heading={userHeading}
+          onClose={closeSettings}
+          onRetryHeading={retryOrientation}
+          canRetryHeading={userHeading == null && (orientationPermission || needsPermission || Boolean(orientationError))}
         />
       )}
 
       {/* 位置がまだ取れていないとき。黙って空にしない。 */}
       {sensorsEnabled && !arError && isCameraActive && !hasPositionContext && !isInundationLearning && (
-        <div className="absolute left-1/2 top-[132px] z-30 w-[min(22rem,calc(100vw-2rem))] -translate-x-1/2 rounded-2xl bg-paper-card p-4 text-ink shadow-lg" role="status" aria-live="polite">
-          {locationTimedOut ? (
+        <div className="ar-location-message absolute left-1/2 top-[128px] z-30 max-h-[calc(100dvh-144px)] overflow-y-auto w-[min(22rem,calc(100vw-2rem))] -translate-x-1/2 rounded-2xl bg-paper-card p-4 text-ink shadow-lg" role="status" aria-live="polite">
+          {isStale ? (
+            <>
+              <p className="text-sm font-bold">現在地を更新できていません</p>
+              <p className="mt-1 text-xs leading-6">前の位置の情報は非表示にしています。立ち止まったまま、もう一度位置を取得してください。</p>
+              <button type="button" className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-forest px-4 font-bold text-white" onClick={retryLocation}>
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />位置を更新
+              </button>
+            </>
+          ) : locationTimedOut ? (
             <>
               <p className="text-sm font-bold">位置情報を取得できません</p>
               <p className="mt-1 text-xs leading-6">GPSの電波が弱いか、端末の位置情報が切れている可能性があります。iPhoneは「設定 → プライバシーとセキュリティ → 位置情報サービス」でSafariのWebサイトを「このAppの使用中」にし、正確な位置情報をオンにしてください。空が見える場所で試すのも有効です。事故・浸水・みんなの報告は、現在地が分かるまで表示できません。</p>
@@ -803,58 +745,33 @@ export default function ARView({ mode, onClose }: ARViewProps) {
               <p className="mt-1 text-xs leading-6">現在地が分かると、近くの事故・浸水の想定・みんなの報告を表示します。</p>
             </>
           )}
-        </div>
-      )}
-
-      {/* 方向インジケーター */}
-      {sensorsEnabled && isCameraActive && userLocation && !arError && (
-        <div className="absolute top-32 left-4 z-20">
-          <div className="bg-black/60 backdrop-blur-sm rounded-lg p-2 text-white text-xs">
-            <div className="flex items-center gap-2">
-              <Compass className="h-3 w-3" aria-hidden="true" />
-              <span>{formatHeadingDisplay(userHeading)}</span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {isParentChildMode && !arError && hasSafetyAcknowledged && (
-        <div className="absolute right-4 top-[132px] z-20 max-w-[min(20rem,calc(100vw-2rem))] rounded-2xl bg-black/70 p-3 text-white shadow-lg backdrop-blur-sm">
-          <p className="text-xs font-semibold tracking-wide text-amber-200">選択中の通学路</p>
-          <p className="mt-1 text-sm font-bold">{mode.routeName}</p>
-          {mode.childName && <p className="mt-1 text-xs text-slate-200">{mode.childName}</p>}
-          <ARSafetySuppressionNotice
-            isLocationAccuracyLow={isLocationAccuracyLow}
-            isMovingTooFast={isMovingTooFast}
-            className="mt-2"
-          />
-          {manualLocationMode && (
-            <p className="mt-2 text-xs text-amber-100">位置情報なし: 手動確認中</p>
+          {isParentChildMode && (locationTimedOut || isStale) && (
+            <Button variant="outline" className="mt-2 min-h-11 w-full" onClick={handleUseManualLocationMode}>
+              手動で確認を続ける
+            </Button>
           )}
         </div>
       )}
 
-      {/* 通常モードの安全抑制インジケータ(親子モードは上のパネル内に表示) */}
-      {!isParentChildMode && !arError && (isLocationAccuracyLow || isMovingTooFast) && (
-        <div
-          className="absolute right-4 top-[132px] z-20 max-w-[min(20rem,calc(100vw-2rem))] rounded-2xl bg-black/70 p-3 text-white shadow-lg backdrop-blur-sm"
-          role="status"
-        >
-          <ARSafetySuppressionNotice
-            isLocationAccuracyLow={isLocationAccuracyLow}
-            isMovingTooFast={isMovingTooFast}
-            showWalkPrompt
-          />
-        </div>
+      {canRenderHazardContent && !isInundationLearning && (
+        <ARTrackingStatus
+          location={userLocation}
+          heading={userHeading}
+          isLocationAccuracyLow={isLocationAccuracyLow}
+          isMovingTooFast={isMovingTooFast}
+          needsPermission={needsPermission}
+          denied={Boolean(orientationError)}
+          onRetryHeading={retryOrientation}
+          onRetryLocation={retryLocation}
+          route={isParentChildMode ? mode : undefined}
+          manual={manualLocationMode}
+        />
       )}
 
       {/* スクリーンリーダー向け危険個所数通知 */}
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-        {canRenderHazardContent && !showRealRisks && (
-          arHazards.length > 0
-            ? `${arHazards.length}件の危険個所が検出されました`
-            : "近くに危険個所はありません"
-        )}
+        {canRenderHazardContent && !showRealRisks && arHazards.length > 0 &&
+          `確認できる報告は${arHazards.length}件です`}
       </div>
 
       {/* カメラビュー */}
@@ -864,15 +781,13 @@ export default function ARView({ mode, onClose }: ARViewProps) {
           autoPlay
           playsInline
           muted
-          className="absolute inset-0 h-full w-full object-cover"
+          className="ar-camera-plane absolute inset-0 h-full w-full object-cover"
           aria-hidden="true"
         />
-        <canvas
-          ref={canvasRef}
-          className="absolute inset-0 h-full w-full"
-          style={{ pointerEvents: "none", display: showRealRisks ? "none" : undefined }}
-          aria-hidden="true"
-        />
+        {canRenderHazardContent && canProject && !showRealRisks && (
+          <ARReportOverlay videoRef={videoRef} hazards={arHazards} accuracy={userLocation?.accuracy ?? 0}
+            fov={fov} maxDistance={maxDistance} />
+        )}
 
         {/* ローディング状態 */}
         {sensorsEnabled && isLoading && (
@@ -893,8 +808,8 @@ export default function ARView({ mode, onClose }: ARViewProps) {
 
         {/* エラー状態 */}
         {sensorsEnabled && arError && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/80 p-4">
-            <Card className="max-w-md p-6" role="alertdialog" aria-labelledby="ar-error-title">
+          <div className="absolute inset-x-0 bottom-0 top-16 flex items-center justify-center overflow-y-auto bg-black/80 p-4">
+            <Card className="my-auto max-w-md p-6" role="alertdialog" aria-labelledby="ar-error-title">
               <div className="mb-4 flex items-center gap-2 text-red-600">
                 <AlertCircle className="h-6 w-6" aria-hidden="true" />
                 <h3 id="ar-error-title" className="font-semibold text-lg">{arError.message}</h3>
@@ -937,12 +852,14 @@ export default function ARView({ mode, onClose }: ARViewProps) {
         )}
 
         {/* 主要危険地点のシート(下)。回り終えたら、同じ下に出る振り返りのカードに場所をゆずる */}
-        {canRenderHazardContent && !showRealRisks && activeStop && (!isTourComplete || isRevisitingStop) && (
+        {showReportCard && (
           <ARPrimaryHazardCard
             hazard={activeStop.hazard}
             estimatedTimeMinutes={calculateEstimatedTime(activeStop.hazard.distance)}
             distanceLabel={manualLocationMode ? "手動確認" : undefined}
             estimatedTimeLabel={manualLocationMode ? "現地で確認" : undefined}
+            canShowDirection={canProject}
+            accuracy={userLocation?.accuracy}
             learningContent={activeStop.content}
             childCue={activeStopKidsCue}
             isApproaching={isActiveStopApproaching}
@@ -956,12 +873,14 @@ export default function ARView({ mode, onClose }: ARViewProps) {
         )}
 
         {/* 危険地点がない場合 */}
-        {canRenderHazardContent && !showRealRisks && arHazards.length === 0 && (
+        {canRenderHazardContent && !showRealRisks && arHazards.length === 0 && !isTourComplete && (
           <div className="absolute bottom-0 left-0 right-0 z-20 pointer-events-none">
             <Card className="bg-white/95 backdrop-blur-sm rounded-t-3xl shadow-2xl m-4 pointer-events-auto">
               <div className="p-6 text-center">
                 <AlertCircle className="h-12 w-12 text-gray-400 mx-auto mb-3" />
-                <p className="text-gray-600">近くに危険個所はありません</p>
+                <p className="font-bold text-ink" role="status">{maxDistance}m以内に表示できる報告はありません</p>
+                <p className="mt-1 text-sm text-ink-soft">報告がなくても、周囲を確認してください。</p>
+                <Button type="button" variant="outline" className="mt-3 min-h-11" onClick={() => setShowSettings(true)}>表示距離を変える</Button>
               </div>
             </Card>
           </div>
@@ -989,17 +908,17 @@ export default function ARView({ mode, onClose }: ARViewProps) {
         )}
 
         {/* 中央の十字線 */}
-        {sensorsEnabled && !arError && isCameraActive && !showRealRisks && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden="true">
+        {canRenderHazardContent && canProject && !showRealRisks && (
+          <div className="ar-camera-plane pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden="true">
             <div className="h-1 w-16 border-t-2 border-white/50" />
             <div className="absolute h-16 w-1 border-l-2 border-white/50" />
           </div>
         )}
         <div hidden={!showRealRisks || !canRenderHazardContent}>
           <ARRealRisks enabled={sensorsEnabled && showRealRisks && !manualLocationMode && !arError && Boolean(userLocation)}
-            point={userLocation} heading={userHeading} orientation={orientationPermission} distance={maxDistance} fov={fov}
+            point={userLocation} heading={userHeading ?? 0} orientation={canProject} distance={maxDistance} fov={fov}
             filters={mode.accidentFilters ?? DEFAULT_HEATMAP_FILTERS}
-            suppressed={isLocationAccuracyLow || isMovingTooFast} onStreetView={setStreetViewTarget} onLearningChange={setIsInundationLearning}
+            suppressed={suppressed} onStreetView={setStreetViewTarget} onLearningChange={setIsInundationLearning}
             videoRef={videoRef} tiltRef={tiltRef} tiltReady={tiltReady ?? false} />
         </div>
         {showRealRisks && manualLocationMode && <p className="absolute bottom-0 left-0 right-0 bg-paper-card p-6 text-sm text-ink">位置が取れないため、事故と浸水は表示しません。地図のタップで調べられます。</p>}

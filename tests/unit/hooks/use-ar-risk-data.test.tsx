@@ -45,4 +45,21 @@ describe('AR risk fetching', () => {
     expect(hook.result.current.accidents).toBeNull()
     expect(hook.result.current.hazards).toBeNull()
   })
+  it('rechecks the actual point when a rough GPS fix improves within the 50 m cache', async () => {
+    vi.useFakeTimers()
+    const hook = renderHook((point) => useARRiskData({ ...props, point }), {
+      initialProps: { lat: 35, lon: 139, accuracy: 180 },
+    })
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000) })
+    expect(hook.result.current.hazards?.hazards.flood.confirmed).toBe(true)
+
+    hook.rerender({ lat: 35.0002, lon: 139, accuracy: 8 })
+    expect(hook.result.current.hazards).toBeNull()
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000) })
+    expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining('latitude=35.0002'), expect.any(Object))
+    expect(hook.result.current.hazards?.hazards.flood.confirmed).toBe(false)
+    expect(mocks.accidents).toHaveBeenCalledTimes(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000) })
+    expect(hook.result.current.hazards?.hazards.flood.confirmed).toBe(true)
+  })
 })

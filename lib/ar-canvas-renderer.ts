@@ -3,10 +3,8 @@
 import { formatDistance, type ARHazardData } from "@/lib/ar-utils"
 import { getDangerLevelColor, hexToRgba } from "@/lib/ar-display-utils"
 import {
-  SCREEN_X_SCALE,
   SCREEN_Y_OFFSET,
   SCREEN_Y_SCALE,
-  SCREEN_X_MARGIN,
   ROAD_Y_RATIO,
   MARKER_ICON_MIN_SIZE,
   MARKER_ICON_BASE_SIZE,
@@ -192,19 +190,16 @@ export function drawHazardOverlay(
   const centerX = canvasWidth / 2
   const centerY = canvasHeight / 2
   const safeMaxDistance = Math.max(1, maxDistance)
+  const halfFov = fov / 2
+  const tangent = Math.tan(halfFov * Math.PI / 180)
 
   hazards.forEach((hazard) => {
-    const screenX =
-      centerX +
-      (hazard.relativeAngle / fov) * canvasWidth * SCREEN_X_SCALE
+    // 実事故ピンと同じ透視投影。背後の地点は tan が一周する前に除外する。
+    if (Math.abs(hazard.relativeAngle) > halfFov) return
+    const screenX = centerX * (1 + Math.tan(hazard.relativeAngle * Math.PI / 180) / tangent)
 
     const normalizedDistance = Math.min(hazard.distance / safeMaxDistance, 1)
     const screenY = centerY + (normalizedDistance - SCREEN_Y_OFFSET) * canvasHeight * SCREEN_Y_SCALE
-
-    // 画面外の場合は描画しない
-    if (screenX < -SCREEN_X_MARGIN || screenX > canvasWidth + SCREEN_X_MARGIN) {
-      return
-    }
 
     drawHazardMarker(ctx, screenX, screenY, hazard, canvasHeight)
   })
