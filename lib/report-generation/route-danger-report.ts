@@ -14,6 +14,7 @@
  */
 
 import type { DangerReport, RouteDangerReport, RouteDangerSummary } from '@/lib/types'
+import { formatDangerType } from '@/lib/map/danger-type-presentation'
 import { buildReportSections } from './report-sections'
 import { reportTheme } from './report-theme'
 import { getDangerLevelPresentation } from './danger-level-presentation'
@@ -67,7 +68,9 @@ export function createReportSummary(dangers: DangerReport[]): RouteDangerSummary
 
   for (const danger of dangers) {
     // Count by type
-    byType[danger.danger_type] = (byType[danger.danger_type] || 0) + 1
+    // 画面に出す日本語の名前で集計する(記号のまま集計すると、同じ「その他」の行が分かれる)
+    const typeName = formatDangerType(danger.danger_type)
+    byType[typeName] = (byType[typeName] || 0) + 1
 
     // Count by level
     // 表示レベル(1〜4クランプ)で集計する。生レベルのまま集計すると

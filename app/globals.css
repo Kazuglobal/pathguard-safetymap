@@ -843,13 +843,90 @@
   height: 44px;
 }
 
+/* ボタンを広げたので、中の「i」が並んで描かれないようにする(1つだけ、まん中に出す) */
 .pg-accident-map .mapboxgl-ctrl-attrib-button {
   background-position: center;
+  background-repeat: no-repeat;
 }
 
 .pg-accident-map .mapboxgl-ctrl-attrib.mapboxgl-compact {
+  width: 44px;
   min-height: 44px;
-  padding-right: 44px;
+  margin: 0 0 6px 8px;
+  border-radius: 22px;
+  padding: 0;
+}
+
+.pg-accident-map .mapboxgl-ctrl-attrib.mapboxgl-compact-show {
+  width: auto;
+  padding: 6px 14px 6px 48px;
+}
+
+/* 番号や名札が、拡大・縮小のボタンや「読み込めませんでした」の上に出ないようにする */
+.pg-accident-map .mapboxgl-canvas-container {
+  isolation: isolate;
+}
+
+/* 事故が多い場所の番号。白い丸に濃い数字、ふちの色が件数の段階。選んだ場所は大きく塗る */
+.pg-accident-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 3.5px solid var(--pin);
+  border-radius: 9999px;
+  background: #fffdf7;
+  padding: 0;
+  color: #43392b;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 4px rgba(67, 57, 43, 0.35);
+  cursor: pointer;
+}
+
+/* 見た目より広い44pxを、押せる範囲にする */
+.pg-accident-pin::before {
+  content: "";
+  position: absolute;
+  inset: -8.5px;
+  border-radius: 9999px;
+}
+
+.pg-accident-pin[aria-pressed="true"] {
+  width: 44px;
+  height: 44px;
+  border-color: #fffdf7;
+  background: #a8480a;
+  color: #ffffff;
+  font-size: 17px;
+}
+
+/* 現在地・学校の名札(事故の場所の丸と見分けられるように、みどりにする)と、その位置の点 */
+.pg-accident-origin,
+.pg-accident-here {
+  border: 2px solid #fffdf7;
+  border-radius: 9999px;
+  background: #0c7a55;
+  pointer-events: none !important;
+}
+
+.pg-accident-origin {
+  padding: 2px 9px;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.pg-accident-here {
+  width: 18px;
+  height: 18px;
+  border-width: 3px;
+  box-shadow: 0 0 0 5px rgba(12, 122, 85, 0.28), 0 1px 4px rgba(67, 57, 43, 0.5);
 }
 
 /* メイン地図では下部のボタン列を避けてMapboxのロゴ・操作を表示する。 */

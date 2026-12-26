@@ -48,3 +48,15 @@ function isDangerTypeId(type: string): type is DangerTypeId {
 export function getDangerTypePresentation(type: string | null | undefined): DangerTypePresentation {
   return type && isDangerTypeId(type) ? PRESENTATIONS[type] : PRESENTATIONS.other
 }
+
+/**
+ * 種類を文字だけで見せるとき(学校に渡す PDF や一覧)の書き方。保存した記号(traffic など)をそのまま出さない。
+ * 日本語のまま保存された古い値は、意味が変わらないようにそのまま見せる
+ */
+export function formatDangerType(type: string | null | undefined): string {
+  const value = type?.trim() ?? ""
+  if (/[^\x20-\x7e]/.test(value)) return value
+  // いまは選べないが、古い報告に残っているかもしれない種類(AR や通知でも「工事中」と書いている)
+  if (value === "construction") return "工事中"
+  return getDangerTypePresentation(value).label
+}

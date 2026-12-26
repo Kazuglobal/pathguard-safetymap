@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { RouteDangerReportDialog } from '@/components/routes/route-danger-report-dialog'
 import { mockRoutes } from '../fixtures/routes'
-import { mockDangerReportsNearRoute, mockEmptyDangerReports } from '../fixtures/dangers'
+import { createMockDangerReport, mockDangerReportsNearRoute, mockEmptyDangerReports } from '../fixtures/dangers'
 
 // Mock the hooks
 vi.mock('@/hooks/use-route-dangers', () => ({
@@ -141,6 +141,21 @@ describe('RouteDangerReportDialog', () => {
       for (const danger of mockDangerReportsNearRoute) {
         expect(screen.getByText(danger.title)).toBeInTheDocument()
       }
+    })
+
+    it('種類は英語の記号ではなく、日本語で見せる', async () => {
+      const useRouteDangersModule = await import('@/hooks/use-route-dangers')
+      vi.spyOn(useRouteDangersModule, 'useRouteDangers').mockReturnValue({
+        dangers: [createMockDangerReport({ id: 'coded', title: '見通しの悪い角', danger_type: 'traffic' })],
+        isLoading: false,
+        error: null,
+        refetch: vi.fn(),
+      })
+
+      render(<RouteDangerReportDialog open={true} onClose={mockOnClose} route={mockRoute} />)
+
+      expect(screen.getByText('交通')).toBeInTheDocument()
+      expect(screen.queryByText('traffic')).not.toBeInTheDocument()
     })
 
     it('displays message when no dangers found', async () => {

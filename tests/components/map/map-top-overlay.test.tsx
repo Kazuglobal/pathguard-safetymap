@@ -87,7 +87,7 @@ describe("MapTopOverlay", () => {
       // 名前のほかに、ひとことの説明がある
       expect(chip.textContent!.length).toBeGreaterThan(name.length + 3)
     }
-    expect(within(group).getByRole("button", { name: "事故ヒートマップ" })).toHaveTextContent("事故の多い場所を色で")
+    expect(within(group).getByRole("button", { name: "事故ヒートマップ" })).toHaveTextContent("事故の多い場所を色分け")
     expect(within(group).getByRole("button", { name: "地図の見た目" })).toHaveTextContent("背景・多発地点・浸水")
   })
 

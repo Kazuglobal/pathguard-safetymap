@@ -9,6 +9,7 @@
 import { describe, it, expect } from "vitest"
 import {
   DANGER_TYPE_ORDER,
+  formatDangerType,
   getDangerTypePresentation,
 } from "@/lib/map/danger-type-presentation"
 import { buildPointPinSvg, PIN_PATH } from "@/lib/map/pin-shape"
@@ -39,6 +40,27 @@ describe("getDangerTypePresentation", () => {
       expect(getDangerTypePresentation(type).id).toBe("other")
     },
   )
+})
+
+describe("formatDangerType(PDF・一覧で、種類を文字だけで見せるとき)", () => {
+  it.each([
+    ["traffic", "交通"],
+    ["crime", "犯罪"],
+    ["disaster", "災害"],
+    ["suspicious", "不審者"],
+    ["other", "その他"],
+    ["construction", "工事中"],
+  ])("%s は %s と書く", (type, label) => {
+    expect(formatDangerType(type)).toBe(label)
+  })
+
+  it("日本語のまま保存された古い値は、そのまま見せる", () => {
+    expect(formatDangerType("交通危険")).toBe("交通危険")
+  })
+
+  it.each([["road_damage"], ["toString"], [""], [" "], [null], [undefined]])("英語の知らない値や空の値 %s は、記号を見せずに「その他」と書く", (type) => {
+    expect(formatDangerType(type)).toBe("その他")
+  })
 })
 
 describe("getRouteHazardPresentation", () => {

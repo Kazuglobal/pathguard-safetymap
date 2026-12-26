@@ -1,0 +1,35 @@
+/* 応援ページ: 紹介ページの最後に出てくる「おかえり」の玄関から始める */
+.hero { position: relative; display: flex; align-items: center; min-height: min(100svh, 860px); overflow: hidden; background: #2a1c10; color: #fff; }
+.hero > img { object-fit: cover; object-position: 60% 50%; }
+.shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgb(28 17 8 / 0.86), rgb(28 17 8 / 0.62) 38%, rgb(28 17 8 / 0.12) 66%, transparent); }
+.logo { position: absolute; z-index: 1; top: 14px; left: max(24px, 4vw); display: inline-flex; align-items: center; min-height: 52px; padding: 0 20px; border-radius: 99px; background: #fff; }
+.words { position: relative; padding-block: 110px 70px; }
+.words h1 { font-size: clamp(30px, 4.3vw, 60px); }
+.words > p { max-width: 27em; margin-top: 16px; }
+.action { margin-top: 26px; }
+.action p { max-width: 30em; margin-top: 10px; font-size: 15px; line-height: 1.7; }
+.preparing { width: fit-content; margin-top: 26px; padding: 10px 18px; border: 1px solid currentcolor; border-radius: 8px; font-weight: 700; }
+
+.uses { padding-block: 88px; }
+.uses h2, .faq h2 { font-size: clamp(24px, 2.6vw, 34px); font-weight: 700; line-height: 1.5; }
+.uses > p { margin-top: 8px; color: var(--lp-soft); }
+.uses dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 40px; margin-top: 30px; }
+.uses dl > div { padding-top: 16px; border-top: 3px solid var(--lp-hedge); }
+.uses dt, .faq dt { font-size: 18px; font-weight: 700; }
+.uses dd, .faq dd { margin-top: 4px; color: var(--lp-soft); }
+
+.faq { padding-block: 80px; background: #f3f6f4; }
+.faq dl { max-width: 46em; margin-top: 20px; }
+.faq dl > div { padding-block: 18px; border-bottom: 1px solid var(--lp-line); }
+
+.footer { display: flex; flex-wrap: wrap; gap: 0 26px; padding-block: 26px 40px; font-size: 15px; }
+.footer a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
+
+@media (max-width: 820px) {
+  .hero { align-items: flex-end; min-height: 100svh; }
+  .hero > img { object-position: 67% 50%; }
+  .shade { background: linear-gradient(0deg, rgb(28 17 8 / 0.95), rgb(28 17 8 / 0.8) 46%, rgb(28 17 8 / 0.16) 76%, transparent); }
+  .words { padding-block: 38svh 40px; }
+  .uses, .faq { padding-block: 56px; }
+  .uses dl { grid-template-columns: 1fr; gap: 24px; }
+}

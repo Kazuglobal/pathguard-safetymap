@@ -18,6 +18,7 @@ import {
 } from '@/lib/report-generation/route-danger-report'
 import { mockRoutes } from '../../../fixtures/routes'
 import {
+  createMockDangerReport,
   mockDangerReportsNearRoute,
   mockEmptyDangerReports,
 } from '../../../fixtures/dangers'
@@ -254,6 +255,14 @@ describe('route-danger-report', () => {
 
       // From fixtures: 交通危険, 歩行者危険, 環境危険
       expect(summary.byType['交通危険']).toBeDefined()
+    })
+
+    it('種類の件数は、画面に出す日本語の名前ごとに数える(同じ名前の行が2つに分かれない)', () => {
+      const dangers = ['traffic', 'traffic', 'disaster', 'other', 'road_damage'].map((danger_type, index) =>
+        createMockDangerReport({ id: `danger-${index}`, danger_type })
+      )
+
+      expect(createReportSummary(dangers).byType).toEqual({ 交通: 2, 災害: 1, その他: 2 })
     })
 
     it('returns proper level counts', () => {

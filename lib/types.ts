@@ -129,6 +129,7 @@ export interface RouteDangerReport {
 
 export interface RouteDangerSummary {
   totalDangers: number
+  /** 画面に出す種類の名前(「交通」など)ごとの件数 */
   byType: Record<string, number>
   byLevel: Record<number, number>
 }

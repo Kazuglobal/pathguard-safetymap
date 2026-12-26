@@ -1,5 +1,8 @@
 # 公開事故ランキングの集計・更新
 
+> 2026-12-24: 公開画面 `/accidents` は、この集計(`national-current-rule-v1`)から [accident-places.md](accident-places.md) の集計に切り替えた。
+> この文書は、前の集計の記録と、まだ D1 と CI に残っている仕組みの説明として残す。
+
 ## 今回確認できたこと（2026-10-10）
 
 - 既存実装は Next.js / Cloudflare D1 / Mapbox。Supabaseは認証に使用する。
@@ -477,3 +480,13 @@ v3出力が正常終了し、producerの完了stdoutとqualityが一致した。
 3交差点の36件との重複は0件。合計試算51＋未確定2,171,616＋対象外10,631＝全国原本2,182,298件で一致した。公開用割り当ては0件を維持する。端点観察は途中の物理的な交差点の不存在を独立に証明するものではなく、中間接続は完了済み元接続診断に依存する。全国の道路採用を承認したものではない。記録は `data/verified-road-unit-trial.json`。
 
 全国適用の検証規則案を `current-geometry-adoption-policy.md` に記載した。外部資料での規則検証と全IDへの機械的な適合確認を区別し、全IDへの目視確認を一律には要求しない。地点ごとの根拠・版・例外と全件照合を保持した採用版へ進む。現時点は隔離試算の規則案であり、全国順位の承認ではない。
+
+### 2026-12-23 紹介ページ(/lp)の「うちの町は、何時が多い？」
+
+紹介ページは順位の D1 を使わず、本票から直接数えた静的なファイル(`public/data/lp/town-hours/<都道府県>.json` と `lib/data/lp-town-hours.json`)を読む。新しい年の本票を取り込んだら、こちらも作り直す。
+
+1. `scripts/lp/build-town-hours.py` の `LAST_YEAR` と `EXPECTED`(全国の件数)を、公開した集計版に合わせて直す。
+2. `python scripts/lp/build-town-hours.py 2019=<honhyo_2019.csv> … ` を流す。`scripts/accidents/definitions/<年>.json` の原本ハッシュと違う CSV や、全国の件数が合わないときは書き出さずに止まる。
+3. `tests/unit/lib/lp-town.test.ts` の件数を直して流す。
+
+数えるのは市区町村と時刻ごとの件数だけで、地点は出さない。区の再編で番号だけでは振り分けられない浜松市は、市でまとめている。

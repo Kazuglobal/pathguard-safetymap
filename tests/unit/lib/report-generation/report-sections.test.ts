@@ -142,6 +142,15 @@ describe('report-sections', () => {
       expect(/ef4444|rgb\(239,\s*68,\s*68\)/i.test(html)).toBe(true)
     })
 
+    it.each([['traffic', '交通'], ['crime', '犯罪'], ['disaster', '災害'], ['suspicious', '不審者'], ['other', 'その他']])(
+      '種類は英語の記号(%s)ではなく、日本語(%s)で書く',
+      (type, label) => {
+        const section = buildDangerCardSection(createMockDangerReport({ ...trafficDanger, danger_type: type }), '1')
+        expect(section.textContent).toContain(`タイプ: ${label}`)
+        expect(section.textContent).not.toContain(type)
+      }
+    )
+
     it('renders the marker label passed by the caller', () => {
       const section = buildDangerCardSection(trafficDanger, '0')
       expect(section.textContent).toContain('ちゅういポイント 0')
@@ -213,6 +222,21 @@ describe('report-sections', () => {
       for (const img of images) {
         expect(img.src).toContain('api.mapbox.com')
       }
+    })
+
+    it('学校に渡す一覧と件数でも、種類を日本語で書く', () => {
+      const report = createMockReport([
+        createMockDangerReport({ id: 't1', danger_type: 'traffic' }),
+        createMockDangerReport({ id: 't2', danger_type: 'traffic' }),
+        createMockDangerReport({ id: 'd1', danger_type: 'disaster' }),
+      ])
+      const section = buildSchoolSummarySection(report, MOCK_TOKEN)
+      const typeCells = [...section.querySelectorAll('table tr')].slice(1).map((row) => row.querySelectorAll('td')[3]?.textContent)
+
+      expect(typeCells).toEqual(['交通', '交通', '災害'])
+      expect(section.textContent).toContain('交通: 2件')
+      expect(section.textContent).toContain('災害: 1件')
+      expect(section.textContent).not.toMatch(/traffic|disaster/)
     })
 
     it('omits danger descriptions for privacy but lists titles and star levels', () => {
