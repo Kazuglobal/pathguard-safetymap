@@ -24,6 +24,7 @@ const CATEGORY_ICONS = {
 
 export default function SafeMagazinePage() {
   const articles = getAllArticles()
+  const leadArticle = articles.find((article) => article.thumbnailUrl)
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -74,7 +75,11 @@ export default function SafeMagazinePage() {
                   {/* サムネイル画像 */}
                   {article.thumbnailUrl && (
                     <div className="relative w-full md:w-48 h-32 md:h-auto flex-shrink-0">
-                      <EditorialCover src={article.thumbnailUrl} alt={article.title} />
+                      <EditorialCover
+                        src={article.thumbnailUrl}
+                        alt={article.title}
+                        priority={article === leadArticle}
+                      />
                     </div>
                   )}
 

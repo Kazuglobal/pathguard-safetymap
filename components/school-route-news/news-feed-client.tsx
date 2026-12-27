@@ -117,7 +117,11 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
     activeCategory === "all"
       ? nationalItems
       : nationalItems.filter((item) => item.category === activeCategory)
+  const nationalCards = filteredNationalItems.slice(0, cardLimit)
   const earlierItems = filteredNationalItems.slice(cardLimit)
+  // 画面に並ぶ順に、表紙がある最初のカードだけを優先して読み込む。
+  const leadItem = regionItems.find((item) => item.thumbnailUrl)
+    ?? (weeklyTrend?.thumbnailUrl ? weeklyTrend : nationalCards.find((item) => item.thumbnailUrl))
 
   function selectCategory(category: NewsCategory | "all") {
     setActiveCategory(category)
@@ -278,6 +282,7 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
                 <NewsItemCard
                   key={item.id}
                   item={item}
+                  priority={item === leadItem}
                   isRead={hydrated && isRead(item.slug)}
                   onRead={markRead}
                 />
@@ -312,6 +317,7 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
             </div>
             <NewsItemCard
               item={weeklyTrend}
+              priority={weeklyTrend === leadItem}
               isRead={hydrated && isRead(weeklyTrend.slug)}
               onRead={markRead}
             />
@@ -367,10 +373,11 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
           </div>
 
           <div className="space-y-4">
-            {filteredNationalItems.slice(0, cardLimit).map((item) => (
+            {nationalCards.map((item) => (
               <NewsItemCard
                 key={item.id}
                 item={item}
+                priority={item === leadItem}
                 isRead={hydrated && isRead(item.slug)}
                 onRead={markRead}
               />

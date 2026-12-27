@@ -5,15 +5,15 @@ import { editorialCoverVariants } from "@/lib/editorial-covers"
 
 const src = "/images/school-route-news/thumbnails/school-zone-20261001.jpg"
 
-function cover(hero = false) {
-  const html = renderToStaticMarkup(<EditorialCover src={src} alt="通学路の交差点" hero={hero} />)
+function cover(hero = false, priority = false) {
+  const html = renderToStaticMarkup(<EditorialCover src={src} alt="通学路の交差点" hero={hero} priority={priority} />)
   return new DOMParser().parseFromString(html, "text/html")
 }
 
 describe("ニュースと特集の表紙", () => {
   afterEach(() => vi.unstubAllEnvs())
 
-  it("一覧は遅延読み込みし、表示幅に応じて静的な WebP を選べる", () => {
+  it("通常の一覧画像は遅延読み込みし、表示幅に応じて静的な WebP を選べる", () => {
     vi.stubEnv("NEXT_PUBLIC_EDITORIAL_WEBP", "1")
     const doc = cover()
     const source = doc.querySelector('picture source[type="image/webp"]')
@@ -25,6 +25,18 @@ describe("ニュースと特集の表紙", () => {
     expect(fallback?.getAttribute("src")).toBe(src)
     expect(fallback?.getAttribute("alt")).toBe("通学路の交差点")
     expect(fallback?.getAttribute("loading")).toBe("lazy")
+    expect(fallback?.hasAttribute("fetchpriority")).toBe(false)
+  })
+
+  it("一覧先頭の画像はカード用の幅と切り抜きのまま優先して取得する", () => {
+    vi.stubEnv("NEXT_PUBLIC_EDITORIAL_WEBP", "1")
+    const doc = cover(false, true)
+    const img = doc.querySelector("picture img")
+    expect(doc.querySelector("source")?.getAttribute("sizes")).toContain("192px")
+    expect(img?.classList.contains("object-cover")).toBe(true)
+    expect(img?.getAttribute("loading")).toBe("eager")
+    expect(img?.getAttribute("fetchpriority")).toBe("high")
+    expect(doc.querySelector('link[rel="preload"][as="image"]')).toBeNull()
   })
 
   it("記事冒頭は読み込みを優先し、原寸 JPEG の二重取得を招く先読みをしない", () => {
