@@ -12,7 +12,8 @@ import {
   listPushSubscriptions,
   markPushSubscriptionsNotified,
 } from '@/lib/db/repos/push.repo'
-import type { NotificationPreferences, PushPayload } from '@/lib/notifications/builders'
+import { matchesReportFilter, type NearbyReport } from '@/lib/notifications/report-filters'
+import type { NotificationPreferences, NotificationTopics, PushPayload } from '@/lib/notifications/builders'
 import { logServerError } from '@/lib/server-error-log'
 
 // VAPID設定
@@ -30,7 +31,7 @@ export interface PushSubscriptionRow {
   endpoint: string
   p256dh: string
   auth: string
-  notification_preferences: NotificationPreferences
+  notification_preferences: Partial<NotificationPreferences>
   last_notified_at: string | null
   /** 通知の地域出し分け用（47都道府県の正式名称）。null/未設定は全国文面 */
   prefecture?: string | null
@@ -54,14 +55,14 @@ async function recordDeliveries(ids: readonly string[]): Promise<void> {
 async function sendInBatches(
   subs: readonly PushSubscriptionRow[],
   payload: PushPayload,
-  preferenceKey: keyof NotificationPreferences,
+  preferenceKey: keyof NotificationTopics,
 ): Promise<number> {
   let sent = 0
   for (let index = 0; index < subs.length; index += PUSH_SEND_CONCURRENCY) {
     const batch = subs.slice(index, index + PUSH_SEND_CONCURRENCY)
     const results = await Promise.all(batch.map(async (sub) => {
       const prefs = sub.notification_preferences ?? {}
-      if (prefs[preferenceKey] === false) return null
+      if (preferenceKey === 'weekly_digest' ? prefs.weekly_digest !== true : prefs[preferenceKey] === false) return null
       const result = await sendPushNotification(sub, payload)
       return result.success ? sub.id : null
     }))
@@ -79,7 +80,7 @@ function toPushSubscriptionRow(row: Awaited<ReturnType<typeof listPushSubscripti
     endpoint: row.endpoint,
     p256dh: row.p256dh,
     auth: row.auth,
-    notification_preferences: row.notificationPreferences as unknown as NotificationPreferences,
+    notification_preferences: row.notificationPreferences,
     last_notified_at: row.lastNotifiedAt,
     prefecture: row.prefecture,
   }
@@ -130,9 +131,12 @@ export async function sendPushNotification(
 export async function sendPushToUser(
   userId: string,
   payload: PushPayload,
-  preferenceKey: keyof NotificationPreferences
+  preferenceKey: keyof NotificationTopics,
+  nearby?: NearbyReport,
 ): Promise<number> {
+  const now = new Date()
   const subs = (await listPushSubscriptions(getServiceActor(), { userId }))
+    .filter((row) => !nearby || matchesReportFilter(row.notificationPreferences.report_filter, nearby, now))
     .map(toPushSubscriptionRow)
 
   return sendInBatches(subs, payload, preferenceKey)
@@ -154,7 +158,7 @@ export async function fetchAllPushSubscriptions(): Promise<PushSubscriptionRow[]
 export async function sendPushToSubscriptions(
   subs: readonly PushSubscriptionRow[],
   payload: PushPayload,
-  preferenceKey: keyof NotificationPreferences
+  preferenceKey: keyof NotificationTopics
 ): Promise<number> {
   return sendInBatches(subs, payload, preferenceKey)
 }
@@ -165,7 +169,7 @@ export async function sendPushToSubscriptions(
  */
 export async function broadcastPush(
   payload: PushPayload,
-  preferenceKey: keyof NotificationPreferences
+  preferenceKey: keyof NotificationTopics
 ): Promise<number> {
   const subs = await fetchAllPushSubscriptions()
   return sendPushToSubscriptions(subs, payload, preferenceKey)

@@ -39,7 +39,7 @@ describe('「粗く保存」の人には小学校区で知らせる(UIUX改装 �
 
     expect(notified).toBe(1)
     expect(mocks.listDistrictNotificationUsers).toHaveBeenCalledWith({ kind: 'service' }, ['d1'])
-    expect(mocks.sendPushToUser).toHaveBeenCalledWith('coarse-1', expect.objectContaining({ title: '第一小学校区で危険報告' }), 'danger_reports')
+    expect(mocks.sendPushToUser).toHaveBeenCalledWith('coarse-1', expect.objectContaining({ title: '第一小学校区で危険報告' }), 'danger_reports', expect.objectContaining({ routeIds: [] }))
   })
 
   it('矩形には入っても学区の外の地点なら知らせない', async () => {
@@ -54,7 +54,7 @@ describe('「粗く保存」の人には小学校区で知らせる(UIUX改装 �
     await notifyUsersNearReport({ ...report, latitude: 35.01, longitude: 139.0203 })
 
     expect(mocks.listDistrictNotificationUsers).toHaveBeenCalledWith({ kind: 'service' }, ['d1'])
-    expect(mocks.sendPushToUser).toHaveBeenCalledWith('coarse-1', expect.objectContaining({ title: '第一小学校区で危険報告' }), 'danger_reports')
+    expect(mocks.sendPushToUser).toHaveBeenCalledWith('coarse-1', expect.objectContaining({ title: '第一小学校区で危険報告' }), 'danger_reports', expect.objectContaining({ routeIds: [] }))
   })
 
   it('通学路の近くで知らせる人には、学区の知らせを重ねて送らない', async () => {
@@ -63,6 +63,6 @@ describe('「粗く保存」の人には小学校区で知らせる(UIUX改装 �
     await notifyUsersNearReport(report)
 
     expect(mocks.sendPushToUser).toHaveBeenCalledTimes(1)
-    expect(mocks.sendPushToUser).toHaveBeenCalledWith('coarse-1', expect.objectContaining({ title: '近隣の通学路に危険報告' }), 'danger_reports')
+    expect(mocks.sendPushToUser).toHaveBeenCalledWith('coarse-1', expect.objectContaining({ title: '近隣の通学路に危険報告' }), 'danger_reports', expect.objectContaining({ routeIds: ['route-1'] }))
   })
 })

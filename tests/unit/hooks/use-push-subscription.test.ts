@@ -251,50 +251,19 @@ describe('usePushSubscription', () => {
         getSubscription: vi.fn().mockResolvedValue(mockSub),
       },
     })
-    vi.mocked(global.fetch)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({
-          subscribed: true,
-          preferences: {
-            danger_reports: false,
-            news: true,
-            magazine: true,
-            local_alerts: true,
-            daily_digest: false,
-          },
-        }),
-      } as any)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({ updated: true }),
-      } as any)
+    vi.mocked(global.fetch).mockResolvedValueOnce({
+      ok: true,
+      json: vi.fn().mockResolvedValue({ updated: true }),
+    } as Response)
 
     const { syncPushSubscriptionRegion } = await import('@/hooks/use-push-subscription')
     await syncPushSubscriptionRegion('東京都')
 
     expect(mockGetRegistration).toHaveBeenCalledWith()
-    expect(global.fetch).toHaveBeenNthCalledWith(
-      1,
-      `/api/push/subscribe?endpoint=${encodeURIComponent(mockSub.endpoint)}`
-    )
-    expect(global.fetch).toHaveBeenNthCalledWith(
-      2,
-      '/api/push/subscribe',
-      expect.objectContaining({ method: 'PATCH' })
-    )
-
-    const body = JSON.parse((vi.mocked(global.fetch).mock.calls[1][1] as RequestInit).body as string)
-    expect(body).toEqual({
-      endpoint: mockSub.endpoint,
-      prefecture: '東京都',
-      preferences: {
-        danger_reports: false,
-        news: true,
-        magazine: true,
-        local_alerts: true,
-        daily_digest: false,
-      },
-    })
+    // 取得失敗や他画面での変更があっても受信条件を上書きしない。
+    expect(global.fetch).toHaveBeenCalledTimes(1)
+    expect(global.fetch).toHaveBeenCalledWith('/api/push/subscribe', expect.objectContaining({ method: 'PATCH' }))
+    const body = JSON.parse((vi.mocked(global.fetch).mock.calls[0][1] as RequestInit).body as string)
+    expect(body).toEqual({ endpoint: mockSub.endpoint, prefecture: '東京都', preferences: {} })
   })
 })

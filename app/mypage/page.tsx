@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { motion, useReducedMotion } from "framer-motion"
 import { useSupabase } from "@/components/providers/supabase-provider"
 import { useOptionalAuth } from "@/components/providers/auth-context"
 import { ProfileEditDialog } from "@/components/profile/profile-edit-dialog"
@@ -40,7 +39,6 @@ const UPCOMING_MISSION_COUNT = 3
 export default function MyPage() {
   const { supabase } = useSupabase()
   const router = useRouter()
-  const reduceMotion = useReducedMotion()
   const { toast } = useToast()
   const auth = useOptionalAuth()
   const { missions, progress, isLoading: isMissionsLoading } = useMissions()
@@ -179,20 +177,11 @@ export default function MyPage() {
     }
   }
 
-  const fade = (index: number) =>
-    reduceMotion
-      ? {}
-      : {
-          initial: { opacity: 0, y: 12 },
-          animate: { opacity: 1, y: 0 },
-          transition: { duration: 0.28, delay: index * 0.05, ease: [0.22, 1, 0.36, 1] as const },
-        }
-
   return (
     <div className="min-h-screen" style={{ background: t.color.paper, color: t.color.ink }}>
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 pb-32 pt-8 md:pb-16">
+      <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-8 px-4 pb-32 pt-8 [overflow-wrap:anywhere] md:pb-16 [&>*]:min-w-0 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-3 motion-safe:duration-300">
         {/* あいさつ */}
-        <motion.header {...fade(0)} className="min-w-0">
+        <header className="min-w-0">
           <p className="text-xs font-semibold" style={{ color: t.color.inkSoft }}>わが家の{BRAND.notebook}</p>
           <h1 className="truncate text-2xl font-black tracking-tight" style={{ color: t.color.ink }}>
             {userName ? `こんにちは、${userName}さん` : "こんにちは"}
@@ -207,23 +196,23 @@ export default function MyPage() {
               表示名を設定する
             </button>
           )}
-        </motion.header>
+        </header>
 
         {/* 通知が未設定なら、いちばん上に通知のカード(受け取れない環境では理由を出す) */}
         {needsNotificationSetup(push.state) && (
-          <motion.div {...fade(1)} id={MYPAGE_NOTIFICATIONS_ID} className="scroll-mt-20">
+          <div id={MYPAGE_NOTIFICATIONS_ID} className="scroll-mt-20">
             <MypageNotificationCard push={push} />
-          </motion.div>
+          </div>
         )}
 
         {/* はじめの一歩(全部すんだら出さない) */}
         {showSetupSteps && (
-          <motion.div {...fade(1)}>
+          <div>
             <MypageSetupSteps steps={setupSteps} isLoading={setupLoading} />
-          </motion.div>
+          </div>
         )}
 
-        <motion.div {...fade(2)}>
+        <div>
           <MypageRecords
             reports={reports}
             isReportsLoading={isReportsLoading}
@@ -239,9 +228,9 @@ export default function MyPage() {
             onDeleteReport={handleDeleteReport}
             collection={collection}
           />
-        </motion.div>
+        </div>
 
-        <motion.div {...fade(3)}>
+        <div>
           <MypagePlay
             upcomingMissions={upcomingMissions}
             progress={progress}
@@ -249,16 +238,17 @@ export default function MyPage() {
             missionCount={missions.length}
             isMissionsLoading={isMissionsLoading}
           />
-        </motion.div>
+        </div>
 
-        <motion.div {...fade(4)}>
+        <div>
           <MypageSettings
             push={push}
+            routes={routes}
             onEditProfile={() => setIsEditDialogOpen(true)}
             onSignOut={handleSignOut}
             isSigningOut={auth?.isLoggingOut ?? isSigningOut}
           />
-        </motion.div>
+        </div>
       </div>
 
       <ProfileEditDialog

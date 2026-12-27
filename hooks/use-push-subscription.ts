@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import type { NotificationPreferences } from '@/lib/notifications/builders'
 import { getStoredRegion } from '@/lib/user-region'
 
@@ -26,7 +26,9 @@ export interface UsePushSubscriptionReturn {
   preferences: NotificationPreferences
   subscribe: () => Promise<void>
   unsubscribe: () => Promise<void>
-  updatePreferences: (prefs: Partial<NotificationPreferences>) => Promise<void>
+  updatePreferences: (prefs: Partial<NotificationPreferences>) => Promise<boolean | void>
+  isSavingPreferences?: boolean
+  preferenceError?: string | null
 }
 
 const DEFAULT_PREFERENCES: NotificationPreferences = {
@@ -62,11 +64,6 @@ async function fetchSavedSubscription(endpoint: string): Promise<SavedSubscripti
   }
 }
 
-async function fetchSavedPreferences(endpoint: string): Promise<NotificationPreferences | null> {
-  const saved = await fetchSavedSubscription(endpoint)
-  return saved.kind === 'saved' ? saved.preferences : null
-}
-
 async function getExistingPushSubscription(): Promise<PushSubscription | null> {
   if (typeof window === 'undefined') return null
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null
@@ -80,15 +77,13 @@ export async function syncPushSubscriptionRegion(prefecture: string): Promise<vo
     const sub = await getExistingPushSubscription()
     if (!sub) return
 
-    const savedPreferences = await fetchSavedPreferences(sub.endpoint)
-    const preferences = { ...DEFAULT_PREFERENCES, ...(savedPreferences ?? {}) }
-
     const res = await fetch('/api/push/subscribe', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         endpoint: sub.endpoint,
-        preferences,
+        // 地域の同期では通知設定を上書きしない。
+        preferences: {},
         prefecture,
       }),
     })
@@ -105,6 +100,9 @@ export function usePushSubscription(): UsePushSubscriptionReturn {
   const [state, setState] = useState<PushSubscriptionState>('loading')
   const [subscription, setSubscription] = useState<PushSubscription | null>(null)
   const [preferences, setPreferences] = useState<NotificationPreferences>(DEFAULT_PREFERENCES)
+  const [preferenceError, setPreferenceError] = useState<string | null>(null)
+  const [isSavingPreferences, setSavingPreferences] = useState(false)
+  const saving = useRef(false)
 
   // 初期状態チェック
   useEffect(() => {
@@ -135,6 +133,9 @@ export function usePushSubscription(): UsePushSubscriptionReturn {
             // 「通知をオンにする」からもう一度登録できるよう、未購読として見せる
             setState('unsubscribed')
             return
+          }
+          if (saved.kind === 'unknown') {
+            setPreferenceError('通知設定を読み込めませんでした。再読み込みしてください。')
           }
           if (saved.kind === 'saved' && saved.preferences) {
             // 後から追加されたキー（daily_digest等）を持たない既存行はデフォルトで補完する
@@ -243,11 +244,12 @@ export function usePushSubscription(): UsePushSubscriptionReturn {
 
   const updatePreferences = useCallback(
     async (prefs: Partial<NotificationPreferences>) => {
+      if (saving.current || !subscription) return false
+      saving.current = true
+      setSavingPreferences(true)
+      setPreferenceError(null)
       const previousPrefs = preferences
-      const newPrefs = { ...preferences, ...prefs }
-      setPreferences(newPrefs)
-
-      if (!subscription) return
+      setPreferences({ ...preferences, ...prefs })
 
       try {
         const res = await fetch('/api/push/subscribe', {
@@ -255,7 +257,7 @@ export function usePushSubscription(): UsePushSubscriptionReturn {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             endpoint: subscription.endpoint,
-            preferences: newPrefs,
+            preferences: prefs,
             // 設定更新のタイミングで通知の地域出し分け先も同期する
             prefecture: getStoredRegion(),
           }),
@@ -263,15 +265,21 @@ export function usePushSubscription(): UsePushSubscriptionReturn {
 
         if (!res.ok) {
           setPreferences(previousPrefs)
-          console.error('[push] updatePreferences API error', res.status)
+          setPreferenceError(res.status === 400 ? '通知できる通学路と条件を選び直してください。' : '設定を保存できませんでした。もう一度お試しください。')
+          return false
         }
-      } catch (err) {
+        return true
+      } catch {
         setPreferences(previousPrefs)
-        console.error('[push] updatePreferences error', err)
+        setPreferenceError('設定を保存できませんでした。通信を確認してください。')
+        return false
+      } finally {
+        saving.current = false
+        setSavingPreferences(false)
       }
     },
     [preferences, subscription]
   )
 
-  return { state, preferences, subscribe, unsubscribe, updatePreferences }
+  return { state, preferences, subscribe, unsubscribe, updatePreferences, isSavingPreferences, preferenceError }
 }

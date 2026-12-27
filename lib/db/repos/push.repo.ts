@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, notExists, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
+import type { NotificationPreferences, NotificationTopics } from '@/lib/notifications/builders'
 
 import { assertCan, type Actor } from '../authz'
 import { getDb, type AppDb } from '../client'
@@ -88,7 +89,7 @@ export function createPushRepo(db: AppDb) {
       return row ?? null
     },
 
-    async listSubscriptions(actor: Actor, input: { preference?: string; userId?: string } = {}) {
+    async listSubscriptions(actor: Actor, input: { preference?: keyof NotificationTopics; userId?: string } = {}) {
       if (actor.kind !== 'service') throw new Error('Service actor is required')
       assertCan(actor, 'select', 'push_subscriptions')
       const rows: Array<typeof pushSubscriptions.$inferSelect> = []
@@ -100,13 +101,14 @@ export function createPushRepo(db: AppDb) {
         rows.push(...page)
         if (page.length < pageSize) break
       }
-      return input.preference
-        ? rows.filter((row) => row.notificationPreferences[input.preference!] !== false)
-        : rows
+      const key = input.preference
+      if (!key) return rows
+      return rows.filter((row) => key === 'weekly_digest'
+        ? row.notificationPreferences[key] === true : row.notificationPreferences[key] !== false)
     },
 
     async upsertSubscription(actor: Actor, input: {
-      endpoint: string; p256dh: string; auth: string; preferences?: Record<string, boolean>; prefecture?: string | null
+      endpoint: string; p256dh: string; auth: string; preferences?: Partial<NotificationPreferences>; prefecture?: string | null
     }) {
       if (actor.kind !== 'user') throw new Error('A user actor is required')
       assertCan(actor, 'insert', 'push_subscriptions', { ownerId: actor.id })
@@ -135,12 +137,16 @@ export function createPushRepo(db: AppDb) {
     },
 
     async patchSubscription(actor: Actor, endpoint: string, input: {
-      preferences: Record<string, boolean>; prefecture?: string | null
+      preferences: Partial<NotificationPreferences>; prefecture?: string | null
     }) {
       if (actor.kind !== 'user') throw new Error('A user actor is required')
       assertCan(actor, 'update', 'push_subscriptions', { ownerId: actor.id })
+      // 部分更新。地域・他のスイッチの変更で既存の条件を消さず、条件の保存時だけまとめて置換する。
+      const previous = input.preferences.report_filter
+        ? sql`json_remove(${pushSubscriptions.notificationPreferences}, '$.report_filter')`
+        : pushSubscriptions.notificationPreferences
       const [row] = await db.update(pushSubscriptions).set({
-        notificationPreferences: input.preferences,
+        notificationPreferences: sql`json_patch(${previous}, ${JSON.stringify(input.preferences)})`,
         ...(input.prefecture !== undefined ? { prefecture: input.prefecture } : {}),
         updatedAt: new Date().toISOString(),
       }).where(and(eq(pushSubscriptions.userId, actor.id), eq(pushSubscriptions.endpoint, endpoint))).returning()
@@ -369,6 +375,23 @@ export function createPushRepo(db: AppDb) {
       return updated.length > 0
     },
 
+    /** 週次まとめは地域ごとの件数だけを集計する。未審査の報告・正確な位置・通学路を含めない。 */
+    async weeklyCounts(actor: Actor, since: string, until: string) {
+      if (actor.kind !== 'service') throw new Error('Service actor is required')
+      const reports = await db.select({
+        prefecture: dangerReports.prefecture, total: sql<number>`count(*)`,
+      }).from(dangerReports).where(and(
+        dangerReportNotificationReadyPredicate(), gte(dangerReportApprovedAt, since),
+        sql`${dangerReportApprovedAt} < ${until}`,
+      )).groupBy(dangerReports.prefecture)
+      const alerts = await db.select({
+        prefecture: localSafetyAlerts.prefecture, total: sql<number>`count(*)`,
+      }).from(localSafetyAlerts).where(and(
+        gte(localSafetyAlerts.occurredAt, since), sql`${localSafetyAlerts.occurredAt} < ${until}`,
+      )).groupBy(localSafetyAlerts.prefecture)
+      return { reports, alerts }
+    },
+
     async listDigestAlerts(actor: Actor, since: string) {
       if (actor.kind !== 'service') throw new Error('Service actor is required')
       const rows: Array<{ prefecture: string }> = []
@@ -392,7 +415,7 @@ export function createPushRepo(db: AppDb) {
 
 export function listLocalSafetyAlerts(actor: Actor, input: { since: string; prefecture?: string; schoolDistrictId?: string; limit?: number }) { return createPushRepo(getDb()).listAlerts(actor, input) }
 export function getPushSubscription(actor: Actor, endpoint: string) { return createPushRepo(getDb()).getSubscription(actor, endpoint) }
-export function listPushSubscriptions(actor: Actor, input?: { preference?: string; userId?: string }) { return createPushRepo(getDb()).listSubscriptions(actor, input) }
+export function listPushSubscriptions(actor: Actor, input?: { preference?: keyof NotificationTopics; userId?: string }) { return createPushRepo(getDb()).listSubscriptions(actor, input) }
 export function upsertPushSubscription(actor: Actor, input: Parameters<ReturnType<typeof createPushRepo>['upsertSubscription']>[1]) { return createPushRepo(getDb()).upsertSubscription(actor, input) }
 export function patchPushSubscription(actor: Actor, endpoint: string, input: Parameters<ReturnType<typeof createPushRepo>['patchSubscription']>[2]) { return createPushRepo(getDb()).patchSubscription(actor, endpoint, input) }
 export function deletePushSubscription(actor: Actor, endpoint: string) { return createPushRepo(getDb()).deleteSubscription(actor, endpoint) }
@@ -421,4 +444,5 @@ export function insertLocalAlerts(actor: Actor, alerts: readonly LocalAlertWrite
 export function listLocalAlertsBetween(actor: Actor, input: { prefectures: readonly string[]; from: string; to: string }) { return createPushRepo(getDb()).listAlertsBetween(actor, input) }
 export function completeLocalAlert(actor: Actor, id: string, input: LocalAlertCompletion) { return createPushRepo(getDb()).completeAlert(actor, id, input) }
 export function listDigestLocalAlerts(actor: Actor, since: string) { return createPushRepo(getDb()).listDigestAlerts(actor, since) }
+export function getWeeklyCounts(actor: Actor, since: string, until: string) { return createPushRepo(getDb()).weeklyCounts(actor, since, until) }
 export function coverPendingLocalAlerts(actor: Actor, since: string, notifiedAt: string) { return createPushRepo(getDb()).coverPendingAlerts(actor, since, notifiedAt) }

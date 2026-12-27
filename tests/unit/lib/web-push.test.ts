@@ -9,6 +9,26 @@ vi.mock('@/lib/db/repos/push.repo', () => ({
 vi.mock('web-push', () => ({ default: { sendNotification: mocks.send, setVapidDetails: mocks.setVapid } }))
 
 describe('web-push with D1 subscriptions', () => {
+  it('近傍の条件を端末別に適用し、ルートIDを配信データに渡さない。週次は初期状態で配信しない', async () => {
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = 'public'
+    process.env.VAPID_PRIVATE_KEY = 'private'
+    mocks.send.mockClear().mockResolvedValue(undefined)
+    const base = { userId: 'u', p256dh: 'p', auth: 'a', lastNotifiedAt: null }
+    mocks.list.mockResolvedValue([
+      { ...base, id: 'a', endpoint: 'https://push/a', notificationPreferences: { report_filter: { routeIds: ['private-route'] } } },
+      { ...base, id: 'b', endpoint: 'https://push/b', notificationPreferences: { report_filter: { routeIds: ['different'] } } },
+    ])
+    const { sendPushToUser } = await import('@/lib/web-push')
+    const { buildDangerReportPushPayload } = await import('@/lib/notifications/builders')
+    const payload = buildDangerReportPushPayload({ dangerType: 'traffic', reportId: 'report' })
+    await expect(sendPushToUser('u', payload, 'danger_reports', { routeIds: ['private-route'], dangerType: 'traffic' })).resolves.toBe(1)
+    expect(mocks.send.mock.calls[0][0].endpoint).toBe('https://push/a')
+    expect(mocks.send.mock.calls[0][1]).not.toContain('private-route')
+    await expect(sendPushToUser('u', payload, 'weekly_digest')).resolves.toBe(0)
+    mocks.send.mockClear()
+    mocks.markNotified.mockClear()
+  })
+
   beforeEach(() => vi.resetModules())
 
   it('filters disabled preferences and sends enabled subscriptions', async () => {
