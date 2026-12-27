@@ -17,7 +17,30 @@ it("ログインやJSなしで読める通学路点検ガイドを正規URLで�
   expect(schema.description).toBe(page.querySelector("p")?.textContent)
   expect(page.querySelectorAll('input[type="checkbox"]')).toHaveLength(5)
   expect(page.querySelector('a[href="/accidents"]')).toBeTruthy()
-  expect(page.querySelector("a[href^='https://www.mlit.go.jp/']")?.getAttribute("href")).toBe(schema.citation)
+  const sources = Array.from(page.querySelectorAll('a[href^="https://"]'), link => link.getAttribute("href"))
+  expect(sources).toEqual(expect.arrayContaining([
+    expect.stringMatching(/^https:\/\/www\.mlit\.go\.jp\//),
+    expect.stringMatching(/^https:\/\/www\.npa\.go\.jp\//),
+    expect.stringMatching(/^https:\/\/www\.city\.choshi\.chiba\.jp\//),
+  ]))
+  expect([...schema.citation].sort()).toEqual(sources.sort())
+  expect(schema.dateModified).toBe(page.querySelector("time")?.dateTime)
+  expect(sitemap().find(entry => entry.url === schema.url)?.lastModified).toBe(schema.dateModified)
   const article = page.querySelector('a[href^="/safe-magazine/"]')!.getAttribute("href")!
   expect(getArticleBySlug(article.split("/").pop()!)).toBeTruthy()
+})
+
+it("記入例と紙の記入欄を同じガイドに置き、名前や住所を入力させない", () => {
+  const page = new DOMParser().parseFromString(renderToStaticMarkup(<Guide />), "text/html")
+  expect(page.querySelector("h1")?.textContent).toContain("通学路の危険箇所マップ")
+  expect(page.querySelector("figure")?.textContent).toContain("架空")
+  expect(page.querySelector("figure")?.textContent).toContain("公園の角")
+  expect(page.querySelector("figure")?.textContent).toContain("駐車場")
+  expect(page.querySelector('a[href="#example"]')).toBeTruthy()
+  expect(page.querySelector("#example")).toBeTruthy()
+  expect(page.querySelector("button")?.textContent).toContain("印刷")
+  expect(page.querySelector("form, input:not([type=checkbox]), textarea")).toBeNull()
+  expect(page.querySelectorAll("table tbody tr")).toHaveLength(3)
+  expect(page.querySelector("table")?.textContent).toContain("親子で決めた行動")
+  expect(page.body.textContent).toContain("自宅の位置")
 })

@@ -48,7 +48,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
           ? latestMagazineDate
           : page.path === "/landing"
             ? latestContentDate
-            : undefined,
+            : page.lastModified,
     changeFrequency: page.changeFrequency,
     priority: page.priority,
   }))
