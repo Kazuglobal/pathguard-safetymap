@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const h = vi.hoisted(() => ({
   userRoutes: null as unknown,
+  map: { fitBounds: vi.fn(), getLayer: vi.fn() },
   supabaseContext: { supabase: {} } as { supabase: unknown } | undefined,
 }))
 
@@ -26,12 +27,16 @@ vi.mock("@/lib/mapbox-config", () => ({
   getMapboxToken: () => "pk.test-token",
 }))
 
-// 地図は描かず、最初の表示（initialViewState）だけを data 属性に残す
+// 初期の表示範囲を記録し、地図が描画を終えるタイミングをテストから指定する。
 vi.mock("react-map-gl/mapbox", async () => {
   const { forwardRef, useImperativeHandle } = await import("react")
   return {
     default: forwardRef(function MockMap(
-      { children, initialViewState }: { children?: ReactNode; initialViewState?: unknown },
+      { children, initialViewState, onIdle }: {
+        children?: ReactNode
+        initialViewState?: unknown
+        onIdle?: (event: { target: typeof h.map }) => void
+      },
       ref
     ) {
       useImperativeHandle(ref, () => ({
@@ -41,6 +46,7 @@ vi.mock("react-map-gl/mapbox", async () => {
       return (
         <div data-testid="mock-map" data-initial-view={JSON.stringify(initialViewState)}>
           {children}
+          {onIdle && <button type="button" onClick={() => onIdle({ target: h.map })}>地図の描画終了</button>}
         </div>
       )
     }),
@@ -165,6 +171,41 @@ describe("RouteManager の読み込み表示", () => {
 })
 
 describe("RouteManager の作成・編集マップの最初の表示", () => {
+  it("検索の後に地図が読み込まれても、線を収めてから概略図を閉じ、以後は地図を動かさない", async () => {
+    setUserRoutes({})
+    h.map.getLayer.mockReturnValueOnce(undefined).mockReturnValue({ id: "route-line-layer" })
+    h.map.fitBounds.mockClear()
+    const places = [
+      { id: "start", center: [135.5, 34.66], place_name: "さくら公園" },
+      { id: "end", center: [135.51, 34.67], place_name: "みどり小学校" },
+    ]
+    // 経路の両端は指定したピンから少し内側にあり、途中で両端の範囲を外れる。
+    const coordinates = [[135.501, 34.661], [135.52, 34.65], [135.509, 34.669]]
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.includes("geocode")) return json(places)
+      if (url.includes("directions")) return json({ routes: [{ geometry: { type: "LineString", coordinates } }] })
+      return json({ reports: [] })
+    })
+    const user = userEvent.setup()
+    render(<RouteManager />)
+    await user.click(screen.getByTestId("add-route-button"))
+    const search = screen.getByPlaceholderText("学校名や住所を検索")
+    for (const { place_name } of places) {
+      await user.type(search, place_name + "{Enter}")
+      await user.click(await screen.findByRole("button", { name: place_name }))
+    }
+    const idle = screen.getByRole("button", { name: "地図の描画終了" })
+    const sketch = screen.getByRole("img", { name: "入力した通学路の線" })
+    await user.click(idle)
+    expect(sketch).toBeInTheDocument()
+    expect(h.map.fitBounds).not.toHaveBeenCalled()
+    await user.click(idle)
+    expect(h.map.fitBounds).toHaveBeenCalledWith([135.5, 34.65, 135.52, 34.67], expect.objectContaining({ duration: 0 }))
+    expect(sketch).not.toBeInTheDocument()
+    await user.click(idle)
+    expect(h.map.fitBounds).toHaveBeenCalledTimes(1)
+  })
+
   it("登録ルートが無いときは日本全体から始める（東京に寄せない）", async () => {
     setUserRoutes({ routes: mockEmptyRoutes })
 

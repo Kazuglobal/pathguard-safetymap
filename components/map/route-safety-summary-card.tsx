@@ -1,6 +1,6 @@
 "use client"
 
-import { AlertTriangle, CheckCircle2, Loader2, ShieldAlert } from "lucide-react"
+import { AlertTriangle, Info, Loader2, ShieldAlert } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import type { RouteSafetySummary } from "@/lib/safety-scoring/route-safety-scorer"
@@ -23,10 +23,10 @@ const statusStyles: Record<
     badge: "bg-sky-50 text-sky-900 border-sky-200",
     icon: Loader2,
   },
-  safe: {
-    container: "border-emerald-200 bg-emerald-50/95 text-emerald-950",
-    badge: "bg-white text-emerald-700 border-emerald-200",
-    icon: CheckCircle2,
+  no_findings: {
+    container: "border-slate-200 bg-slate-50/95 text-slate-950",
+    badge: "bg-white text-slate-700 border-slate-200",
+    icon: Info,
   },
   caution: {
     container: "border-amber-200 bg-amber-50/95 text-amber-950",
@@ -52,22 +52,18 @@ export function RouteSafetySummaryCard({
       data-testid="route-safety-summary-card"
       className={`rounded-2xl border px-4 py-3 shadow-lg backdrop-blur-sm ${style.container}`}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Icon
-              className={`h-4 w-4 ${
-                summary.status === "loading" ? "animate-spin text-sky-700" : ""
-              }`}
-            />
-            <p className="text-sm font-semibold">{summary.headline}</p>
-          </div>
-          <p className="text-xs leading-5 text-muted-foreground">{summary.detail}</p>
-        </div>
-        <Badge variant="outline" className={style.badge}>
+      <div className="flex items-start gap-2">
+        <Icon
+          className={`mt-0.5 h-4 w-4 shrink-0 ${
+            summary.status === "loading" ? "animate-spin text-sky-700" : ""
+          }`}
+        />
+        <p className="min-w-0 flex-1 text-sm font-semibold [overflow-wrap:anywhere]">{summary.headline}</p>
+        <Badge variant="outline" className={`shrink-0 whitespace-nowrap ${style.badge}`}>
           {summary.label}
         </Badge>
       </div>
+      <p className="mt-1 text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">{summary.detail}</p>
 
       {!compact && summary.reasons.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">

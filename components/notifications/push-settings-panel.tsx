@@ -4,6 +4,7 @@ import { Bell, BellOff } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
 import { usePushSubscription } from '@/hooks/use-push-subscription'
+import { PushPreferencesUnavailable } from './push-preferences-unavailable'
 import { shouldShowIosInstallGuide } from '@/lib/pwa-install'
 import { BRAND } from '@/lib/brand'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -24,7 +25,7 @@ const PREFERENCE_LABELS = {
 } as const
 
 export function PushSettingsPanel() {
-  const { state, preferences, subscribe, unsubscribe, updatePreferences } =
+  const { state, preferences, subscribe, unsubscribe, updatePreferences, retryPreferences } =
     usePushSubscription()
 
   if (state === 'loading') {
@@ -41,6 +42,10 @@ export function PushSettingsPanel() {
         </CardContent>
       </Card>
     )
+  }
+
+  if (retryPreferences) {
+    return <PushPreferencesUnavailable retry={retryPreferences} unsubscribe={state === 'subscribed' ? unsubscribe : undefined} />
   }
 
   if (state === 'unsupported') {

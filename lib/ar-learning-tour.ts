@@ -1,6 +1,10 @@
 import type { ARHazardData } from "@/lib/ar-utils"
 import type { DangerReport } from "@/lib/types"
 
+export type LearningReport = Pick<DangerReport,
+  "title" | "description" | "danger_level" | "danger_type" | "learning_summary" | "learning_checkpoints" | "attention_tags"
+>
+
 export type ARLearningTourStatus = "pending" | "reviewed" | "saved"
 
 export interface ARLearningContent {
@@ -106,7 +110,7 @@ const SPECIFIC_HINTS: SpecificHint[] = [
   },
 ]
 
-function deriveSpecificHint(report: DangerReport): SpecificHint | null {
+function deriveSpecificHint(report: LearningReport): SpecificHint | null {
   const sourceText = `${report.title ?? ""} ${report.description ?? ""}`.toLowerCase()
   return (
     SPECIFIC_HINTS.find((hint) =>
@@ -115,7 +119,7 @@ function deriveSpecificHint(report: DangerReport): SpecificHint | null {
   )
 }
 
-function buildAttentionTags(report: DangerReport): string[] {
+function buildAttentionTags(report: LearningReport): string[] {
   const tags = new Set<string>(["現地確認"])
   const sourceText = `${report.title} ${report.description ?? ""}`.toLowerCase()
 
@@ -140,7 +144,7 @@ function buildAttentionTags(report: DangerReport): string[] {
   return [...tags]
 }
 
-export function createARLearningContent(report: DangerReport): ARLearningContent {
+export function createARLearningContent(report: LearningReport): ARLearningContent {
   if (report.learning_summary && report.learning_checkpoints?.length) {
     return {
       summary: report.learning_summary,

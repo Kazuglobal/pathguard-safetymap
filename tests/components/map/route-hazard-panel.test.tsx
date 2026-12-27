@@ -115,6 +115,45 @@ describe("RouteHazardPanel", () => {
     vi.clearAllMocks()
   })
 
+  it.each([{ variant: "inline" as const }, { isMobile: true }, { isMobile: false }])("未選択では前の結果や0件を出さない %j", options => {
+    render(<RouteHazardPanel {...defaultProps} {...options} selectedRouteId={null} selectedHazardsCount={0} />)
+    expect(screen.getAllByText("ルート未選択").length).toBeGreaterThan(0)
+    if ("isMobile" in options && options.isMobile) {
+      expect(screen.getByRole("button", { name: "通学路の注意点を開く" })).toHaveTextContent("ルート未選択")
+    }
+    expect(screen.queryByText("0")).not.toBeInTheDocument()
+    expect(screen.queryByText("0件")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("route-safety-summary-card")).not.toBeInTheDocument()
+    expect(screen.queryByText("横断歩道の前で冠水しやすい地点")).not.toBeInTheDocument()
+  })
+
+  it("部分集計の説明が長くても判定ラベルを1行で表示する", () => {
+    const summary = {
+      ...defaultProps.summary, label: "判定できません", score: null,
+      detail: "浸水想定の対象が多く、一部しか確認できていません。",
+    }
+    render(<RouteHazardPanel {...defaultProps} variant="inline" summary={summary} hazardsPartial />)
+    expect(screen.getByText("判定できません")).toHaveClass("shrink-0", "whitespace-nowrap")
+    expect(screen.getByText(summary.detail)).toBeVisible()
+  })
+
+  it("判定できた場合だけ0件を出す", () => {
+    const line = { ...mockRoute, route_geometry: { type: "LineString" as const, coordinates: [[139, 35], [139.1, 35.1]] } }
+    const props = { ...defaultProps, routes: [line], selectedHazardsCount: 0, hazards: [], summary: undefined }
+    const { rerender } = render(<RouteHazardPanel {...props} isLoading />)
+    expect(screen.queryByText("0件")).not.toBeInTheDocument()
+    rerender(<RouteHazardPanel {...props} hazardError="読み込み失敗" />)
+    expect(screen.getByText("判定できません")).toBeInTheDocument()
+    rerender(<RouteHazardPanel {...props} hazardsPartial />)
+    expect(screen.getByText("一部のみ")).toBeInTheDocument()
+    expect(screen.queryByText("0件")).not.toBeInTheDocument()
+    rerender(<RouteHazardPanel {...props} toggles={{ flood: false, tsunami: false }} />)
+    expect(screen.getByText("判定オフ")).toBeInTheDocument()
+    rerender(<RouteHazardPanel {...props} />)
+    expect(screen.getByText("0件")).toBeInTheDocument()
+    expect(screen.getByText(/安全を保証/)).toBeInTheDocument()
+  })
+
   // 道すじ(線)が無い通学路・通学路が無いときは、理由と直し方を出す(UIUX改装 項目50)
   it("道すじの無い通学路には、線を引けない理由と、通学路の画面への道を出す", () => {
     render(<RouteHazardPanel {...defaultProps} variant="inline" />)

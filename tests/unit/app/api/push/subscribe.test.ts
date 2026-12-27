@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
 const mocks = vi.hoisted(() => ({
-  getActor: vi.fn(), get: vi.fn(), upsert: vi.fn(), patch: vi.fn(),
+  getActor: vi.fn(), get: vi.fn(), upsert: vi.fn(), patch: vi.fn(), routes: vi.fn(),
 }))
 vi.mock('@/lib/auth/actor', () => ({ getActor: mocks.getActor }))
+vi.mock('@/lib/db/repos/routes.repo', () => ({ listRoutes: mocks.routes }))
 vi.mock('@/lib/db/repos/push.repo', () => ({
   getPushSubscription: mocks.get,
   upsertPushSubscription: mocks.upsert,
@@ -20,6 +21,24 @@ const bodyRequest = (method: string, body: unknown) => new NextRequest('http://l
 })
 
 describe('push subscription D1 API', () => {
+  it('本人のサーバー保存された線のみ選択でき、未知の種類や空条件を保存できない', async () => {
+    mocks.routes.mockResolvedValue([
+      { id: "mine", routeGeometry: { type: "LineString", coordinates: [[139, 35], [139.01, 35]] } },
+      { id: "coarse", routeGeometry: null },
+    ])
+    mocks.patch.mockResolvedValue({ id: "sub-1" })
+    const patch = (report_filter: object) => PATCH(bodyRequest("PATCH", { endpoint, preferences: { report_filter } }))
+    for (const filter of [{ routeIds: ["not-mine"] }, { routeIds: ["coarse"] }, { routeIds: [] }, { types: [] }, { types: ["bad"] }, { period: "any" }]) {
+      expect((await patch(filter)).status).toBe(400)
+    }
+    expect(mocks.patch).not.toHaveBeenCalled()
+    expect((await patch({ routeIds: ["mine"], types: ["traffic"], period: "school" })).status).toBe(200)
+    expect(mocks.routes).toHaveBeenCalledWith(actor)
+    expect(mocks.patch).toHaveBeenCalledWith(actor, endpoint, { preferences: { report_filter: {
+      routeIds: ["mine"], types: ["traffic"], period: "school",
+    } } })
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.getActor.mockResolvedValue(actor)

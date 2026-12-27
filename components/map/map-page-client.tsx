@@ -100,7 +100,8 @@ export default function MapPageClient() {
   // 初回表示は AppOnboardingGate(layout-provider)が担当。
   // ここでは右下の「使い方」ボタンからの再生のみ扱う。
 
-  useEffect(() => {
+  // MapContainer は遅延ロードされる。場所選択かフォームを開いてから URL の指定を消す。
+  const handleAutoOpenReport = () => {
     if (!autoOpenReport) return
 
     const nextParams = new URLSearchParams(searchParams.toString())
@@ -109,12 +110,13 @@ export default function MapPageClient() {
     const nextUrl = nextQuery ? `${pathname}?${nextQuery}` : pathname
 
     router.replace(nextUrl, { scroll: false })
-  }, [autoOpenReport, pathname, router, searchParams])
+  }
 
   return (
     <>
       <MapContainer
         autoOpenReport={autoOpenReport}
+        onAutoOpenReportHandled={handleAutoOpenReport}
         preferredRouteId={preferredRouteId}
         initialReportId={initialReportId}
         onTopDetailsVisibleChange={handleTopDetailsVisibleChange}

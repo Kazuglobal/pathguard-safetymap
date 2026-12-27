@@ -3,6 +3,22 @@ import { stages } from "../../lib/hunter/adventure/stages"
 import { shelfKey } from "../../lib/hunter/adventure/progress"
 
 const path = "/safety-quest/adventure"
+
+test("画像の操作案内から Tab・矢印・Enter で危険箇所を選べる", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto(path)
+  await page.getByRole("button", { name: new RegExp(stages[0].title) }).first().click()
+  const aim = page.getByRole("button", { name: /きになる ばしょ/ })
+  await expect(page.getByText("Tab で画像へ")).toBeVisible()
+  await expect(aim).toHaveAccessibleDescription(/Tab.*矢印キー.*Enter/)
+  await page.keyboard.press("Tab")
+  await expect(aim).toBeFocused()
+  // 最初のステージの壁は画像の左側。
+  for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowLeft")
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("button", { name: new RegExp(stages[0].predict[0]) })).toBeVisible()
+})
+
 async function play(page: Page, id: number, video: boolean) {
   const stage = stages[id - 1]
   const [x, y, w, h] = stage.region

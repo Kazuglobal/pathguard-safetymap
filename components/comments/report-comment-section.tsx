@@ -10,9 +10,12 @@ import { MessageCircle, Send, Loader2 } from "lucide-react"
 import Link from "next/link"
 import { useReportComments, type ReportComment } from "@/hooks/use-report-comments"
 import { formatRelativeTimestamp, getAuthorDisplayName } from "@/lib/comment-utils"
+import { PUBLIC_DANGER_REPORT_STATUSES } from "@/lib/danger-report-status"
+import { ReportFieldCheck } from "./report-field-check"
 
 interface ReportCommentSectionProps {
   reportId: string
+  reportStatus?: string
 }
 
 const MAX_COMMENT_LENGTH = 1000
@@ -52,7 +55,7 @@ function ReportCommentItem({ comment }: { comment: ReportComment }) {
   )
 }
 
-export function ReportCommentSection({ reportId }: ReportCommentSectionProps) {
+export function ReportCommentSection({ reportId, reportStatus }: ReportCommentSectionProps) {
   const [newComment, setNewComment] = useState("")
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [isCheckingAuth, setIsCheckingAuth] = useState(true)
@@ -113,6 +116,17 @@ export function ReportCommentSection({ reportId }: ReportCommentSectionProps) {
       data-report-id={reportId}
       data-logged-in={isLoggedIn}
     >
+      {PUBLIC_DANGER_REPORT_STATUSES.some((status) => status === reportStatus) && (
+        <ReportFieldCheck
+          comments={comments}
+          isLoading={isLoading}
+          isSubmitting={isSubmitting}
+          error={error}
+          addComment={addComment}
+          canPost={!isCheckingAuth && isLoggedIn}
+          resolved={reportStatus === "resolved"}
+        />
+      )}
       <h3
         className="flex items-center gap-2 text-lg font-semibold text-gray-900"
         data-testid="comment-section-title"

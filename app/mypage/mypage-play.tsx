@@ -99,8 +99,8 @@ function MissionCard({ upcomingMissions, progress, completedMissionCount, missio
             const percent = Math.min(Math.round((current / total) * 100), 100)
             return (
               <div key={mission.id} className="rounded-xl border p-4" style={mypageInnerPanelStyle}>
-                <div className="flex items-start justify-between gap-3">
-                  <div>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
                     <p className="text-sm font-semibold" style={{ color: t.color.ink }}>
                       {mission.title}
                     </p>

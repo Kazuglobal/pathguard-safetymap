@@ -86,7 +86,7 @@ function WeeklyRecordCard({
     <Card className="border" style={mypageCardStyle}>
       <CardHeader className="pb-4">
         <div className="flex items-center gap-3">
-          <CardIcon icon={<Compass className="h-5 w-5" />} color="primary" />
+          <CardIcon className="h-10 w-10 shrink-0 sm:h-12 sm:w-12" icon={<Compass className="h-5 w-5" />} color="primary" />
           <div>
             <CardTitle style={{ color: t.color.ink }}>今週のわが家の見守り</CardTitle>
             <CardDescription style={{ color: t.color.inkSoft }}>小さな一歩の積み重ねが、毎日の安心につながります。</CardDescription>
@@ -120,7 +120,7 @@ function UploadHistoryCard({ reports, isReportsLoading, reportsError, onRetryRep
             <CardTitle style={{ color: t.color.ink }}>アップロード履歴</CardTitle>
             <CardDescription style={{ color: t.color.inkSoft }}>最近報告した危険箇所と、確認のようすを見られます</CardDescription>
           </div>
-          <CardIcon icon={<Upload className="h-5 w-5" />} color="primary" />
+          <CardIcon className="h-10 w-10 shrink-0 sm:h-12 sm:w-12" icon={<Upload className="h-5 w-5" />} color="primary" />
         </div>
       </CardHeader>
       <CardContent className="space-y-3 pt-0">
@@ -154,7 +154,7 @@ function UploadHistoryCard({ reports, isReportsLoading, reportsError, onRetryRep
             return (
               <div key={report.id} className="flex items-center justify-between gap-3 rounded-xl border p-4" style={mypageInnerPanelStyle}>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold" style={{ color: t.color.ink }}>
+                  <p className="line-clamp-2 text-sm font-semibold" style={{ color: t.color.ink }}>
                     {report.title || "タイトル未設定"}
                   </p>
                   <p className="mt-1 text-xs" style={{ color: t.color.inkSoft }}>
@@ -205,7 +205,7 @@ function CollectionCard({ collection, isLoading, hasError }: { collection: Mypag
             <CardTitle style={{ color: t.color.ink }}>画像コレクション</CardTitle>
             <CardDescription style={{ color: t.color.inkSoft }}>報告した写真(顔などをぼかしたもの)を振り返ろう</CardDescription>
           </div>
-          <CardIcon icon={<Images className="h-5 w-5" />} color="success" />
+          <CardIcon className="h-10 w-10 shrink-0 sm:h-12 sm:w-12" icon={<Images className="h-5 w-5" />} color="success" />
         </div>
       </CardHeader>
       <CardContent className="space-y-4 pt-0">

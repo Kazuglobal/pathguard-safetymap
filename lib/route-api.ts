@@ -1,4 +1,5 @@
 import { childErrorMessage } from '@/lib/children-api'
+import { isUsableRouteLine } from '@/lib/coordinates'
 import { MAX_CHILDREN_PER_USER } from '@/lib/children-limits'
 import type { RouteWriteInput, UserRouteWithChild } from '@/lib/db/repos/routes.repo'
 
@@ -67,6 +68,7 @@ export function toUserRouteJson(route: UserRouteWithChild) {
     start_address: route.startAddress,
     end_address: route.endAddress,
     route_geometry: route.routeGeometry,
+    notification_line_available: isUsableRouteLine(route.routeGeometry),
     distance_meters: route.distanceMeters,
     estimated_time_minutes: route.estimatedTimeMinutes,
     is_favorite: route.isFavorite,

@@ -22,30 +22,21 @@ interface UseRouteHazardsParams {
 export function useRouteHazards({ selectedUserRoute, hazardLayerVisibility }: UseRouteHazardsParams) {
   const [routeHazards, setRouteHazards] = useState<RouteHazardMarker[]>([])
   const [isRouteHazardsLoading, setIsRouteHazardsLoading] = useState(false)
+  const [isRouteHazardsPartial, setIsRouteHazardsPartial] = useState(false)
   const [routeHazardError, setRouteHazardError] = useState<string | null>(null)
   const [routeHazardsFetchedAt, setRouteHazardsFetchedAt] = useState<string | null>(null)
 
   useEffect(() => {
     const requestState = getRouteHazardRequestState(selectedUserRoute, hazardLayerVisibility)
 
-    if (!selectedUserRoute?.route_geometry?.coordinates?.length) {
-      setRouteHazards([])
-      setRouteHazardError(null)
-      setRouteHazardsFetchedAt(null)
-      setIsRouteHazardsLoading(requestState.isLoading)
-      return
-    }
-
-    if (!requestState.shouldFetch) {
-      setRouteHazardError(null)
-      setIsRouteHazardsLoading(requestState.isLoading)
-      return
-    }
-
-    let cancelled = false
+    setRouteHazards([])
+    setIsRouteHazardsPartial(false)
+    setRouteHazardsFetchedAt(null)
     setIsRouteHazardsLoading(requestState.isLoading)
     setRouteHazardError(null)
+    if (!selectedUserRoute || !requestState.shouldFetch) return
 
+    let cancelled = false
     fetch(`/api/hazard/route-risks?routeId=${encodeURIComponent(selectedUserRoute.id)}`)
       .then(async (response) => {
         const body = await response.json()
@@ -56,23 +47,21 @@ export function useRouteHazards({ selectedUserRoute, hazardLayerVisibility }: Us
       })
       .then((body) => {
         if (cancelled) return
-        const markers = Array.isArray(body.markers)
-          ? body.markers.map((marker: RouteHazardMarker) => ({
-              ...marker,
-              area_label: marker.area_label ?? getHazardAreaLabel(marker.area_context),
-              explanation:
-                marker.explanation ??
-                buildHazardExplanation({
-                  hazardType: marker.hazard_type,
-                  depthLabel: marker.depth_label,
-                }),
-              evacuation_points:
-                marker.evacuation_points?.length
-                  ? marker.evacuation_points
-                  : getHazardEvacuationPoints(marker.hazard_type),
-            }))
-          : []
+        if (body.lineUnavailable) throw new Error("サーバーに道すじが保存されていないため、浸水の判定ができません。")
+        if (!Array.isArray(body.markers)) throw new Error("危険箇所の取得に失敗しました")
+        const markers = body.markers.map((marker: RouteHazardMarker) => ({
+          ...marker,
+          area_label: marker.area_label ?? getHazardAreaLabel(marker.area_context),
+          explanation: marker.explanation ?? buildHazardExplanation({
+            hazardType: marker.hazard_type,
+            depthLabel: marker.depth_label,
+          }),
+          evacuation_points: marker.evacuation_points?.length
+            ? marker.evacuation_points
+            : getHazardEvacuationPoints(marker.hazard_type),
+        }))
         setRouteHazards(markers)
+        setIsRouteHazardsPartial(body.truncated === true)
         setRouteHazardsFetchedAt(new Date().toISOString())
       })
       .catch((error: unknown) => {
@@ -98,12 +87,14 @@ export function useRouteHazards({ selectedUserRoute, hazardLayerVisibility }: Us
   const resetRouteHazards = useCallback(() => {
     setRouteHazardError(null)
     setRouteHazards([])
+    setIsRouteHazardsPartial(false)
     setRouteHazardsFetchedAt(null)
   }, [])
 
   return {
     routeHazards,
     isRouteHazardsLoading,
+    isRouteHazardsPartial,
     routeHazardError,
     routeHazardsFetchedAt,
     setRouteHazardError,

@@ -35,7 +35,7 @@ export default function RoutesPage() {
         <RouteManager onRouteSelect={handleRouteSelect} />
 
         {selectedRoute && (
-          <div className="mt-6 p-4 bg-muted rounded-lg">
+          <div className="mt-6 p-4 bg-muted rounded-lg [overflow-wrap:anywhere]">
             <p className="text-sm text-muted-foreground">
               選択中: <span className="font-medium text-foreground">{selectedRoute.name}</span>
             </p>

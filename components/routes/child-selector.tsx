@@ -30,7 +30,7 @@ export function ChildSelector({
           key={option.id}
           type="button"
           className={cn(
-            "chunky-press rounded-full border-2 px-3 py-1.5 text-sm font-black transition-colors",
+            "chunky-press max-w-full rounded-full border-2 px-3 py-1.5 text-sm font-black transition-colors [overflow-wrap:anywhere]",
             selectedChildId === option.id
               ? "border-[#0C7A55] bg-[#159E72] text-white shadow-[0_3px_0_#0C7A55]"
               : "border-[rgba(67,57,43,.14)] bg-white text-[#746855] shadow-[0_3px_0_rgba(67,57,43,.14)] hover:text-[#0C7A55]"

@@ -53,10 +53,37 @@ import {
 } from "@/lib/map-center"
 import { tankenTokens } from "@/lib/design/tanken"
 import { CHILD_NICKNAME_MAX_LENGTH } from "@/lib/children-limits"
+import { isUsableRouteLine, isValidCoordinates } from "@/lib/coordinates"
+import { RouteLinePreview } from "@/components/routes/route-line-preview"
 
 type InputMode = "click" | "draw" | "route"
 
 type ViewMode = "list" | "creation" | "edit"
+
+const COMPARISON_LIMIT = 3
+
+function walkingLineBounds(points: [number, number][], start: [number, number] | null, end: [number, number] | null) {
+  const [lng, lat] = points[0]
+  const bounds: [number, number, number, number] = [lng, lat, lng, lat]
+  // 徒歩経路の端が道路に補正されても、利用者が指定したピンも画面内に残す。
+  for (const point of [start, ...points, end]) {
+    if (!point) continue
+    bounds[0] = Math.min(bounds[0], point[0])
+    bounds[1] = Math.min(bounds[1], point[1])
+    bounds[2] = Math.max(bounds[2], point[0])
+    bounds[3] = Math.max(bounds[3], point[1])
+  }
+  return bounds
+}
+
+function readComparison(key: string) {
+  try {
+    const ids: unknown = JSON.parse(sessionStorage.getItem(key) ?? "[]")
+    return Array.isArray(ids) ? [...new Set(ids.filter((id): id is string => typeof id === "string"))].slice(0, COMPARISON_LIMIT) : []
+  } catch {
+    return []
+  }
+}
 
 interface RouteManagerProps {
   onRouteSelect?: (route: UserRoute) => void
@@ -110,8 +137,9 @@ function RouteFormFields({
   return (
     <>
       <div className="space-y-2">
-        <label className="text-sm font-medium">ルート名 *</label>
+        <label htmlFor="route-name" className="text-sm font-medium">ルート名 *</label>
         <Input
+          id="route-name"
           data-testid="route-name-input"
           value={routeName}
           onChange={(e) => onRouteNameChange(e.target.value)}
@@ -121,8 +149,10 @@ function RouteFormFields({
       </div>
 
       <div className="space-y-2">
-        <label className="text-sm font-medium">説明（任意）</label>
+        <label htmlFor="route-note" className="text-sm font-medium">説明（任意）</label>
         <Textarea
+          id="route-note"
+          maxLength={2000}
           data-testid="route-description-input"
           value={routeDescription}
           onChange={(e) => onRouteDescriptionChange(e.target.value)}
@@ -167,9 +197,11 @@ function RouteFormFields({
 interface RouteFormActionsProps {
   onCancel: () => void
   onSave: () => void
+  disabled?: boolean
+  hintId?: string
 }
 
-function RouteFormActions({ onCancel, onSave }: RouteFormActionsProps) {
+function RouteFormActions({ onCancel, onSave, disabled, hintId }: RouteFormActionsProps) {
   return (
     <div className="flex justify-end gap-2">
       <Button
@@ -179,7 +211,7 @@ function RouteFormActions({ onCancel, onSave }: RouteFormActionsProps) {
       >
         キャンセル
       </Button>
-      <Button data-testid="save-route-button" onClick={onSave}>
+      <Button data-testid="save-route-button" aria-describedby={hintId} disabled={disabled} onClick={onSave}>
         保存
       </Button>
     </div>
@@ -244,6 +276,10 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null)
   const [selectedChildId, setSelectedChildId] = useState("all")
   const [comparisonRouteIds, setComparisonRouteIds] = useState<string[]>([])
+  const comparisonKey = routes[0]?.user_id ? `pg:route-comparison:${routes[0].user_id}` : null
+  const restoredKey = useRef<string | null>(null)
+  const comparisonRef = useRef<HTMLElement>(null)
+  const moveToComparison = useRef(false)
   const [editingRoute, setEditingRoute] = useState<UserRoute | null>(null)
   const [routeToDelete, setRouteToDelete] = useState<UserRoute | null>(null)
   const [routeForReport, setRouteForReport] = useState<UserRoute | null>(null)
@@ -253,6 +289,13 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
   const [routeDescription, setRouteDescription] = useState("")
   const [childName, setChildName] = useState("")
   const [creationPoints, setCreationPoints] = useState<[number, number][]>([])
+  // 既に確認した線そのものだけを保存対象とし、描き直しや「戻す」で確認を解除する。
+  const [confirmedLine, setConfirmedLine] = useState<typeof creationPoints | null>(null)
+  const [renderedLine, setRenderedLine] = useState<typeof creationPoints | null>(null)
+  const [walkingMetrics, setWalkingMetrics] = useState<Pick<CreateRouteInput, "distance_meters" | "estimated_time_minutes">>({})
+  const [isSaving, setIsSaving] = useState(false)
+  const directionsRequest = useRef<AbortController | null>(null)
+  useEffect(() => () => directionsRequest.current?.abort(), [])
   const [validationError, setValidationError] = useState<string | null>(null)
   const [pointLat, setPointLat] = useState("")
   const [pointLng, setPointLng] = useState("")
@@ -276,6 +319,7 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
     { id: string; place_name: string; center: [number, number] }[]
   >([])
   const [isSearching, setIsSearching] = useState(false)
+  const [searchError, setSearchError] = useState(false)
   const [showSearchResults, setShowSearchResults] = useState(false)
   const searchRef = useRef<HTMLDivElement>(null)
 
@@ -303,27 +347,27 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
     if (!searchQuery.trim()) return
 
     setIsSearching(true)
+    setSearchError(false)
+    setSearchResults([])
     setShowSearchResults(true)
 
     try {
       const response = await fetch(
         `/api/mapbox/geocode?query=${encodeURIComponent(searchQuery)}&country=jp&language=ja`
       )
+      if (!response.ok) throw new Error("住所検索に失敗しました")
       const data = await response.json()
 
       if (Array.isArray(data) && data.length > 0) {
         setSearchResults(
-          data.map((feature: { id: string; place_name: string; center: [number, number] }) => ({
-            id: feature.id,
-            place_name: feature.place_name,
-            center: feature.center,
-          }))
+          data.filter((feature) => typeof feature?.place_name === "string" &&
+            Array.isArray(feature.center) && isValidCoordinates(feature.center[1], feature.center[0]))
         )
       } else {
         setSearchResults([])
       }
-    } catch (error) {
-      console.error("住所検索エラー:", error)
+    } catch {
+      setSearchError(true)
       setSearchResults([])
     } finally {
       setIsSearching(false)
@@ -429,6 +473,11 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
   }, [])
 
   const resetFormState = useCallback(() => {
+    directionsRequest.current?.abort()
+    setWalkingMetrics({})
+    setConfirmedLine(null)
+    setRenderedLine(null)
+    setInputMode("route")
     setRouteName("")
     setRouteDescription("")
     setChildName("")
@@ -458,12 +507,22 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
   )
 
   const handleToggleCompareRoute = useCallback((route: UserRoute) => {
-    setComparisonRouteIds((prev) =>
-      prev.includes(route.id)
-        ? prev.filter((routeId) => routeId !== route.id)
-        : [...prev, route.id].slice(-3)
-    )
-  }, [])
+    const removing = comparisonRouteIds.includes(route.id)
+    const ids = removing
+      ? comparisonRouteIds.filter(id => id !== route.id)
+      : [...comparisonRouteIds, route.id]
+    if (ids.length > COMPARISON_LIMIT) return
+    moveToComparison.current = !removing
+    setComparisonRouteIds(ids)
+    if (comparisonKey) {
+      try {
+        // 同じタブ・同じ利用者の選択だけを復元。名前・位置は記録しない。
+        sessionStorage.setItem(comparisonKey, JSON.stringify(ids))
+      } catch {
+        // 端末の保存が無効でも画面内では選択できる。
+      }
+    }
+  }, [comparisonKey, comparisonRouteIds])
 
   const handleAddRouteClick = useCallback(() => {
     resetFormState()
@@ -499,14 +558,23 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
   }, [childProfiles, routes, selectedChildId])
 
   const comparisonRoutes = useMemo(
-    () => filteredRoutes.filter((route) => comparisonRouteIds.includes(route.id)),
-    [comparisonRouteIds, filteredRoutes]
+    () => routes.filter((route) => comparisonRouteIds.includes(route.id)),
+    [comparisonRouteIds, routes]
   )
 
   const {
     counts: routeDangerCounts,
     isLoading: isRouteDangerCountsLoading,
-  } = useRouteDangerCounts(filteredRoutes)
+  } = useRouteDangerCounts(routes)
+
+  useEffect(() => {
+    if (!moveToComparison.current) return
+    moveToComparison.current = false
+    const result = comparisonRef.current
+    if (!result) return
+    result.focus({ preventScroll: true })
+    result.scrollIntoView?.({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" })
+  }, [comparisonRouteIds])
 
   // 作成・編集マップの最初の表示: 編集中のルート → 登録ルート → 日本全体（東京には寄せない）。
   // initialViewState はマップを開いたときだけ読まれる。
@@ -519,7 +587,14 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
   }, [editingRoute, primaryRoute, routes])
 
   useEffect(() => {
-    setComparisonRouteIds((prev) => pruneComparisonRouteIds(prev, filteredRoutes))
+    if (isLoading) return
+    const restore = restoredKey.current !== comparisonKey
+    restoredKey.current = comparisonKey
+    const saved = restore && comparisonKey ? readComparison(comparisonKey) : []
+    setComparisonRouteIds(prev => pruneComparisonRouteIds(restore ? saved : prev, routes))
+  }, [comparisonKey, isLoading, routes])
+
+  useEffect(() => {
     setSelectedRouteId((prev) =>
       prev && !filteredRoutes.some((route) => route.id === prev) ? null : prev
     )
@@ -598,8 +673,25 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
   }, [resetFormState])
 
   const handleUndoPoint = useCallback(() => {
-    setCreationPoints((prev) => prev.slice(0, -1))
-  }, [])
+    setValidationError(null)
+    if (inputMode !== "route") {
+      setCreationPoints(prev => prev.slice(0, -1))
+      return
+    }
+    directionsRequest.current?.abort()
+    setIsLoadingRoute(false)
+    setWalkingMetrics({})
+    setSearchQuery("")
+    if (endPoint && startPoint) {
+      setEndPoint(null)
+      setEndAddressLabel(null)
+      setCreationPoints([startPoint])
+    } else {
+      setStartPoint(null)
+      setStartAddressLabel(null)
+      setCreationPoints([])
+    }
+  }, [inputMode, startPoint, endPoint])
 
   const appendPoint = useCallback((lng: number, lat: number, clearInputs: boolean) => {
     setCreationPoints((prev) => [...prev, [lng, lat]])
@@ -611,10 +703,10 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
   }, [])
 
   const handleAddPoint = useCallback(() => {
-    const lat = Number.parseFloat(pointLat)
-    const lng = Number.parseFloat(pointLng)
+    const lat = Number(pointLat)
+    const lng = Number(pointLng)
 
-    if (Number.isNaN(lat) || Number.isNaN(lng)) {
+    if (!pointLat.trim() || !pointLng.trim() || !Number.isFinite(lat) || !Number.isFinite(lng)) {
       setValidationError("緯度・経度を数値で入力してください")
       return
     }
@@ -630,11 +722,20 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
   // Fetch route from Mapbox Directions API
   const fetchRouteFromAPI = useCallback(
     async (start: [number, number], end: [number, number]) => {
+      directionsRequest.current?.abort()
+      const request = new AbortController()
+      directionsRequest.current = request
+      setWalkingMetrics({})
+      if (start[0] === end[0] && start[1] === end[1]) {
+        setValidationError("開始地点と終了地点は別の場所を選んでください。")
+        return
+      }
       setIsLoadingRoute(true)
       setValidationError(null)
 
       try {
         const response = await fetch("/api/mapbox/directions", {
+          signal: request.signal,
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -655,19 +756,24 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
 
         const data = await response.json()
 
-        if (data.routes && data.routes.length > 0) {
-          const routeCoordinates = data.routes[0].geometry
-            .coordinates as [number, number][]
-          setCreationPoints(routeCoordinates)
-        } else {
-          setValidationError("ルートが見つかりませんでした")
+        if (request.signal.aborted) return
+        const route = data.routes?.[0]
+        const line = route?.geometry?.coordinates
+        if (!isUsableRouteLine({ type: "LineString", coordinates: line })) {
+          throw new Error("歩けるルートが見つかりませんでした")
         }
+        setCreationPoints(line)
+        setWalkingMetrics({
+          distance_meters: Number.isFinite(route.distance) && route.distance >= 1 ? Math.round(route.distance) : undefined,
+          estimated_time_minutes: Number.isFinite(route.duration) && route.duration > 0 ? Math.ceil(route.duration / 60) : undefined,
+        })
       } catch (err) {
+        if (request.signal.aborted) return
         setValidationError(
           err instanceof Error ? err.message : "ルートの取得に失敗しました"
         )
       } finally {
-        setIsLoadingRoute(false)
+        if (!request.signal.aborted) setIsLoadingRoute(false)
       }
     },
     []
@@ -698,7 +804,7 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
       }
 
       setShowSearchResults(false)
-      setSearchQuery(result.place_name)
+      setSearchQuery(viewMode === "creation" && inputMode === "route" ? "" : result.place_name)
     },
     [endPoint, fetchRouteFromAPI, inputMode, startPoint, viewMode]
   )
@@ -729,6 +835,12 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
 
   // Reset route points
   const handleResetRoutePoints = useCallback(() => {
+    directionsRequest.current?.abort()
+    setIsLoadingRoute(false)
+    setWalkingMetrics({})
+    setSearchQuery("")
+    setSearchResults([])
+    setShowSearchResults(false)
     setStartPoint(null)
     setEndPoint(null)
     setStartAddressLabel(null)
@@ -865,17 +977,12 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
 
   // Handle mode toggle
   const handleModeToggle = useCallback((mode: InputMode) => {
+    if (inputMode === mode) return
     setInputMode(mode)
     setIsDrawing(false)
     lastPointRef.current = null
-    // Reset route mode state when switching modes
-    setStartPoint(null)
-    setEndPoint(null)
-    setStartAddressLabel(null)
-    setEndAddressLabel(null)
-    setCreationPoints([])
-    setValidationError(null)
-  }, [])
+    handleResetRoutePoints()
+  }, [inputMode, handleResetRoutePoints])
 
   // Handle drawing end when touch/mouse leaves the map or ends outside
   const finishDrawing = useCallback(() => {
@@ -926,6 +1033,20 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
     }
   }, [isDrawing, finishDrawing])
 
+  const hasLine = isUsableRouteLine({ type: "LineString", coordinates: creationPoints })
+  const lineConfirmed = hasLine && creationPoints === confirmedLine
+  const linePending = isLoadingRoute || isDrawing || !hasLine
+  const creationHint = isLoadingRoute ? "徒歩ルートを検索中です。"
+    : isDrawing ? "指を離すと線を確認できます。"
+    : inputMode === "route" && !startPoint ? "開始地点を住所検索か地図のタップで選んでください。"
+    : inputMode === "route" && !endPoint ? "終了地点を選んでください。"
+    : inputMode === "route" && !hasLine ? "「ポイントを戻す」で終了地点を選び直してください。"
+    : creationPoints.length < 2 ? "始点と終点を含む2点以上を指定してください。"
+    : !hasLine ? "始点とは別の場所に点を置いてください。"
+    : !lineConfirmed ? "線を確認してチェックを入れてください。"
+    : !routeName.trim() ? "ルート名を入力してください。"
+    : null
+
   const validateForm = useCallback((): boolean => {
     if (!routeName.trim()) {
       setValidationError("ルート名を入力してください")
@@ -935,20 +1056,13 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
       setValidationError("ルート名は100文字以内で入力してください")
       return false
     }
-    if (viewMode === "creation" && creationPoints.length < 2) {
-      setValidationError(
-        inputMode === "route"
-          ? "開始地点と終了地点を設定してください。住所検索か地図タップが使えます"
-          : "ルートには2つ以上のポイントが必要です"
-      )
-      return false
-    }
+    if (viewMode === "creation" && creationHint) return false
     setValidationError(null)
     return true
-  }, [routeName, viewMode, creationPoints, inputMode])
+  }, [routeName, viewMode, creationHint])
 
   const handleSaveRoute = useCallback(async () => {
-    if (!validateForm()) {
+    if (isSaving || !validateForm()) {
       return
     }
 
@@ -958,6 +1072,7 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
       const [startLng, startLat] = creationPoints[0]!
       const [endLng, endLat] = creationPoints[creationPoints.length - 1]!
       const input: CreateRouteInput = {
+        ...walkingMetrics,
         name: routeName.trim(),
         description: routeDescription.trim() || undefined,
         ...childFields,
@@ -977,10 +1092,14 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
             : undefined,
       }
 
-      const success = await addRoute(input)
-      if (success) {
-        resetFormState()
-        setViewMode("list")
+      setIsSaving(true)
+      try {
+        if (await addRoute(input)) {
+          resetFormState()
+          setViewMode("list")
+        }
+      } finally {
+        setIsSaving(false)
       }
     } else if (viewMode === "edit" && editingRoute) {
       const input: UpdateRouteInput = {
@@ -997,6 +1116,8 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
     }
   }, [
     validateForm,
+    isSaving,
+    walkingMetrics,
     viewMode,
     routeName,
     routeDescription,
@@ -1027,12 +1148,12 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
 
   // 一覧をまだ一度も取れていないときだけスケルトンにする。
   // 取り直し中（ルートの追加・編集のあとなど）は、表示中の一覧をそのまま残す。
-  if (isLoading && routes.length === 0) {
+  if (viewMode === "list" && isLoading && routes.length === 0) {
     return <RouteListSkeleton />
   }
 
   // Error state
-  if (error && routes.length === 0) {
+  if (viewMode === "list" && error && routes.length === 0) {
     return (
       <div data-testid="route-manager" className="space-y-4">
         <div
@@ -1055,22 +1176,23 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
   }
 
   return (
-    <div data-testid="route-manager" className="space-y-4">
-      {/* Header with Add Button */}
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold flex items-center gap-2">
-          <RouteIcon className="h-5 w-5" />
-          通学路一覧
-        </h2>
-        <Button
-          data-testid="add-route-button"
-          onClick={handleAddRouteClick}
-          size="sm"
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          ルート追加
-        </Button>
-      </div>
+    <div data-testid="route-manager" className="min-w-0 space-y-4">
+      {viewMode === "list" && (
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold flex items-center gap-2">
+            <RouteIcon className="h-5 w-5" />
+            通学路一覧
+          </h2>
+          <Button
+            data-testid="add-route-button"
+            onClick={handleAddRouteClick}
+            size="sm"
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            ルート追加
+          </Button>
+        </div>
+      )}
 
       {viewMode === "list" && error && routes.length > 0 && (
         <div
@@ -1083,23 +1205,25 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
 
       {/* Creation Panel */}
       {viewMode === "creation" && (
-        <Card data-testid="route-creation-panel">
-          <CardHeader>
-            <CardTitle className="text-base">新しいルートを作成</CardTitle>
+        <Card data-testid="route-creation-panel" className="p-4 sm:p-6">
+          <CardHeader className="pb-4">
+            <CardTitle className="text-lg">新しいルートを作成</CardTitle>
+            <p className="text-sm font-bold text-emerald-800">始点・終点 → 線の確認 → 名前 → 保存</p>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <fieldset disabled={isSaving} className="min-w-0 space-y-4">
             {/* Input Mode Toggle */}
             <div className="space-y-2">
-              <label className="text-sm font-medium">入力方法</label>
-              <div className="flex flex-wrap gap-2">
+              <h3 className="font-bold">1. 始点と終点を決める</h3>
+              <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="入力方法">
                 <Button
                   data-testid="route-mode-button"
                   variant={inputMode === "route" ? "default" : "outline"}
                   size="sm"
                   onClick={() => handleModeToggle("route")}
-                  className="flex-1"
+                  aria-pressed={inputMode === "route"}
+                  className="h-auto min-h-12 min-w-0 flex-col gap-1 whitespace-normal px-1 py-2 sm:flex-row"
                 >
-                  <Navigation className="h-4 w-4 mr-2" />
+                  <Navigation className="h-4 w-4" />
                   自動ルート
                 </Button>
                 <Button
@@ -1107,9 +1231,10 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
                   variant={inputMode === "draw" ? "default" : "outline"}
                   size="sm"
                   onClick={() => handleModeToggle("draw")}
-                  className="flex-1"
+                  aria-pressed={inputMode === "draw"}
+                  className="h-auto min-h-12 min-w-0 flex-col gap-1 whitespace-normal px-1 py-2 sm:flex-row"
                 >
-                  <Pencil className="h-4 w-4 mr-2" />
+                  <Pencil className="h-4 w-4" />
                   なぞって描画
                 </Button>
                 <Button
@@ -1117,9 +1242,10 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
                   variant={inputMode === "click" ? "default" : "outline"}
                   size="sm"
                   onClick={() => handleModeToggle("click")}
-                  className="flex-1"
+                  aria-pressed={inputMode === "click"}
+                  className="h-auto min-h-12 min-w-0 flex-col gap-1 whitespace-normal px-1 py-2 sm:flex-row"
                 >
-                  <MousePointerClick className="h-4 w-4 mr-2" />
+                  <MousePointerClick className="h-4 w-4" />
                   クリック追加
                 </Button>
               </div>
@@ -1137,21 +1263,24 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
             {inputMode === "route" && (
               <div className="space-y-2 rounded-md border p-3 bg-muted/50">
                 <div ref={searchRef} className="space-y-2">
-                  <label className="text-sm font-medium">学校名や住所から探す</label>
+                  <label htmlFor="route-search" className="text-sm font-medium">学校名や住所から探す</label>
                   <form onSubmit={handleLocationSearch} className="relative">
                     <Input
                       type="text"
+                      id="route-search"
                       placeholder="学校名や住所を検索"
                       value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
+                      onChange={(e) => { setSearchQuery(e.target.value); setShowSearchResults(false) }}
+                      disabled={Boolean(endPoint)}
                       className="pr-10"
                     />
                     <Button
                       type="submit"
+                      aria-label="学校名や住所を検索する"
                       size="icon"
                       variant="ghost"
                       className="absolute right-1 top-1 h-8 w-8"
-                      disabled={isSearching}
+                      disabled={isSearching || Boolean(endPoint)}
                     >
                       {isSearching ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -1161,16 +1290,15 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
                     </Button>
                   </form>
                   {showSearchResults && searchResults.length > 0 && (
-                    <Card className="max-h-48 overflow-auto border bg-background shadow-sm">
+                    <Card className="max-h-48 overflow-auto border bg-background p-1 shadow-sm">
                       <ul className="py-1">
                         {searchResults.map((result) => (
-                          <li
-                            key={result.id}
-                            className="px-3 py-2 hover:bg-muted cursor-pointer flex items-start text-sm"
-                            onClick={() => handleSearchResultClick(result)}
-                          >
-                            <MapPin className="h-3 w-3 mr-2 mt-0.5 shrink-0 text-muted-foreground" />
-                            <span className="line-clamp-2">{result.place_name}</span>
+                          <li key={result.id}>
+                            <button type="button" className="flex min-h-11 w-full items-start gap-2 px-3 py-2 text-left text-sm hover:bg-muted [overflow-wrap:anywhere]"
+                              onClick={() => handleSearchResultClick(result)}>
+                              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                              {result.place_name}
+                            </button>
                           </li>
                         ))}
                       </ul>
@@ -1179,12 +1307,12 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
                   {showSearchResults && searchResults.length === 0 && !isSearching && searchQuery && (
                     <Card className="border bg-background shadow-sm">
                       <div className="px-3 py-2 text-sm text-muted-foreground">
-                        検索結果が見つかりませんでした
+                        {searchError ? "検索できませんでした。通信を確認してもう一度お試しください。" : "検索結果が見つかりませんでした"}
                       </div>
                     </Card>
                   )}
-                  <p className="text-xs text-muted-foreground">
-                    1回目の選択で開始地点、2回目の選択で終了地点を設定します。
+                  <p className="text-xs font-medium text-muted-foreground">
+                    {!startPoint ? "まず開始地点を選びます。" : !endPoint ? "次に終了地点を選びます。" : "下の地図で通る道を確認してください。"}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 text-sm">
@@ -1193,7 +1321,7 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
                   {startPoint ? (
                     <span
                       data-testid="route-start-summary"
-                      className="text-green-600 line-clamp-1"
+                      className="min-w-0 flex-1 text-emerald-800 [overflow-wrap:anywhere]"
                     >
                       {startAddressLabel || formatPointLabel(startPoint)}
                     </span>
@@ -1207,7 +1335,7 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
                   {endPoint ? (
                     <span
                       data-testid="route-end-summary"
-                      className="text-red-600 line-clamp-1"
+                      className="min-w-0 flex-1 text-red-700 [overflow-wrap:anywhere]"
                     >
                       {endAddressLabel || formatPointLabel(endPoint)}
                     </span>
@@ -1217,11 +1345,6 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
                     <span className="text-muted-foreground">-</span>
                   )}
                 </div>
-                {creationPoints.length >= 2 && (
-                  <div className="rounded-md bg-background px-3 py-2 text-sm text-muted-foreground">
-                    保存前の確認: {creationPoints.length}ポイントで通学路を作成しています
-                  </div>
-                )}
                 {isLoadingRoute && (
                   <div className="flex items-center gap-2 text-sm text-blue-600">
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -1242,18 +1365,6 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
               </div>
             )}
 
-            <RouteFormFields
-              routeName={routeName}
-              routeDescription={routeDescription}
-              childName={childName}
-              childNicknameOptions={childNicknameOptions}
-              validationError={validationError}
-              error={error}
-              onRouteNameChange={setRouteName}
-              onRouteDescriptionChange={setRouteDescription}
-              onChildNameChange={setChildName}
-            />
-
             {inputMode === "click" && (
               <div className="space-y-2">
                 <label className="text-sm font-medium">ポイント追加</label>
@@ -1262,13 +1373,13 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
                     data-testid="route-point-lat-input"
                     value={pointLat}
                     onChange={(e) => setPointLat(e.target.value)}
-                    placeholder="緯度"
+                    placeholder="緯度" aria-label="緯度" inputMode="decimal"
                   />
                   <Input
                     data-testid="route-point-lng-input"
                     value={pointLng}
                     onChange={(e) => setPointLng(e.target.value)}
-                    placeholder="経度"
+                    placeholder="経度" aria-label="経度" inputMode="decimal"
                   />
                   <Button
                     data-testid="add-point-button"
@@ -1285,7 +1396,9 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
               </div>
             )}
 
-            <div className="flex items-center gap-2">
+            {validationError && <p role="alert" className="text-sm font-semibold text-destructive">{validationError}</p>}
+            {renderRouteMap()}
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 data-testid="undo-point-button"
                 variant="outline"
@@ -1301,11 +1414,45 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
               </span>
             </div>
 
+            <div className="space-y-2">
+              <h3 className="font-bold">2. 道すじの線を確認する</h3>
+              {hasLine && inputMode === "route" && (
+                <p className="text-sm">
+                  徒歩の目安　{formatRouteDistance(walkingMetrics.distance_meters ?? null)}・{formatRouteTime(walkingMetrics.estimated_time_minutes ?? null)}
+                </p>
+              )}
+              <label className="flex min-h-12 items-center gap-3 rounded-xl border bg-emerald-50 p-3 text-sm font-semibold text-emerald-950">
+                <input type="checkbox" data-testid="route-line-confirm" className="h-5 w-5 shrink-0 accent-emerald-700"
+                  checked={lineConfirmed} disabled={linePending}
+                  onChange={event => setConfirmedLine(event.target.checked ? creationPoints : null)} />
+                通る道と線が合っていることを確認しました
+              </label>
+            </div>
+            <fieldset disabled={!lineConfirmed} className="min-w-0 space-y-3">
+              <legend className="font-bold">3. 名前をつける</legend>
+              <RouteFormFields
+                routeName={routeName}
+                routeDescription={routeDescription}
+                childName={childName}
+                childNicknameOptions={childNicknameOptions}
+                validationError={null}
+                error={error}
+                onRouteNameChange={setRouteName}
+                onRouteDescriptionChange={setRouteDescription}
+                onChildNameChange={setChildName}
+              />
+            </fieldset>
+            <p role="status" id="route-progress" data-testid="route-progress"
+              className={`rounded-lg px-3 py-2 text-sm font-semibold ${creationHint ? "bg-amber-50 text-amber-950" : "bg-emerald-50 text-emerald-900"}`}>
+              {creationHint ? `未完成 · ${creationHint}` : isSaving ? "保存中…" : "4. 内容を確認して保存してください。"}
+            </p>
             <RouteFormActions
               onCancel={handleCancelClick}
               onSave={handleSaveRoute}
+              disabled={Boolean(creationHint) || isSaving}
+              hintId="route-progress"
             />
-          </CardContent>
+          </fieldset>
         </Card>
       )}
 
@@ -1359,16 +1506,34 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
                 selectedChildId={selectedChildId}
                 onSelectChild={setSelectedChildId}
               />
-              {filteredRoutes.length > 1 && (
+              {routes.length > 1 && (
                 <div
-                  className="rounded-[16px] border px-4 py-3 text-sm font-bold"
+                  className="space-y-2 rounded-[16px] border px-4 py-3 text-sm font-bold"
                   style={{ borderColor: "rgba(67,57,43,.1)", background: "#FFFDF7", color: "#746855" }}
                 >
-                  比較したいルートを2つ以上選ぶと、距離と所要時間をまとめて見比べられます。
+                  <p>「くらべる」で2〜{COMPARISON_LIMIT}本を選ぶと、距離・所要時間・危険箇所を見比べられます。</p>
+                  {comparisonRoutes.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span aria-live="polite">選択中 {comparisonRoutes.length}/{COMPARISON_LIMIT}本</span>
+                      {comparisonRoutes.map(route => (
+                        <button key={route.id} type="button"
+                          aria-label={`${route.name}を比較から外す`}
+                          className="max-w-full rounded-xl bg-sky-100 px-3 py-2 text-left text-sky-900 [overflow-wrap:anywhere]"
+                          onClick={() => handleToggleCompareRoute(route)}>
+                          {route.name} <span aria-hidden="true">×</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
               {comparisonRoutes.length >= 2 && (
-                <RouteComparisonTable routes={comparisonRoutes} />
+                <RouteComparisonTable
+                  routes={comparisonRoutes}
+                  counts={routeDangerCounts}
+                  isLoading={isRouteDangerCountsLoading}
+                  resultRef={comparisonRef}
+                />
               )}
               {filteredRoutes.map((route) => (
                 <RouteCard
@@ -1381,7 +1546,8 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
                   onSetPrimary={handleSetPrimaryClick}
                   onGenerateReport={handleGenerateReportClick}
                   onShare={handleShareRoute}
-                  showCompareToggle={filteredRoutes.length > 1}
+                  showCompareToggle={routes.length > 1}
+                  comparisonFull={comparisonRouteIds.length >= COMPARISON_LIMIT}
                   isComparisonSelected={comparisonRouteIds.includes(route.id)}
                   onToggleCompare={handleToggleCompareRoute}
                   dangerCount={routeDangerCounts[route.id]}
@@ -1398,10 +1564,65 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
         </>
       )}
 
-      {/* Map Container */}
+      {viewMode !== "creation" && renderRouteMap()}
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog
+        open={routeToDelete !== null}
+        onOpenChange={(open) => !open && handleCancelDelete()}
+      >
+        <DialogContent data-testid="delete-confirmation-dialog">
+          <DialogHeader>
+            <DialogTitle>ルートを削除</DialogTitle>
+            <DialogDescription>
+              「{routeToDelete?.name}」を削除してもよろしいですか？
+              この操作は取り消せません。
+            </DialogDescription>
+          </DialogHeader>
+          {error && (
+            <p className="text-sm text-destructive" data-testid="delete-error">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button
+              data-testid="cancel-delete-button"
+              variant="outline"
+              onClick={handleCancelDelete}
+            >
+              キャンセル
+            </Button>
+            <Button
+              data-testid="confirm-delete-button"
+              variant="destructive"
+              onClick={handleConfirmDelete}
+            >
+              削除する
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Danger Report Dialog */}
+      {routeForReport && (
+        <RouteDangerReportDialog
+          open={routeForReport !== null}
+          onClose={handleCloseReportDialog}
+          route={routeForReport}
+        />
+      )}
+    </div>
+  )
+
+  // 一覧・編集では最後に、作成中は始点と終点の直後に同じ地図を表示する。
+  function renderRouteMap() {
+    // 住所検索が地図の初期化より先に終わっても、確認する線を空白のままにしない。
+    const showSketch = viewMode === "creation" && hasLine && inputMode === "route" && renderedLine !== creationPoints
+    return (
       <div
         data-testid="route-map-container"
-        className="h-64 bg-muted rounded-lg overflow-hidden relative"
+        className="relative h-64 w-full min-w-0 overflow-hidden rounded-xl bg-muted"
+        inert={isSaving || undefined}
         style={{
           // Only disable touch actions while actively drawing
           touchAction: isDrawing ? "none" : "auto",
@@ -1436,6 +1657,12 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
             mapboxAccessToken={mapToken}
             mapStyle={DEFAULT_MAPBOX_STYLE}
             initialViewState={editorInitialViewState}
+            onIdle={({ target }) => {
+              // 住所検索の応答時点では地図が未初期化のことがある。線の準備後に一度だけ合わせる。
+              if (!showSketch || !target.getLayer("route-line-layer")) return
+              target.fitBounds(walkingLineBounds(creationPoints, startPoint, endPoint), { padding: 48, duration: 0, maxZoom: 17 })
+              setRenderedLine(creationPoints)
+            }}
             onClick={
               viewMode === "creation" && (inputMode === "click" || inputMode === "route")
                 ? handleMapClick
@@ -1573,14 +1800,21 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
               </Source>
             )}
           </Map>
+        ) : viewMode === "creation" ? (
+          <RouteLinePreview points={creationPoints} />
         ) : (
           <div className="h-full flex items-center justify-center text-muted-foreground text-sm">
             <MapIcon className="h-5 w-5 mr-2" />
             マップを表示するにはトークンが必要です
           </div>
         )}
-        {mapToken && viewMode === "creation" && (
-          <div className="absolute left-3 top-3 rounded-md bg-white/90 px-3 py-1 text-xs text-muted-foreground shadow-sm">
+        {mapToken && showSketch && (
+          <div className="pointer-events-none absolute inset-0 bg-muted">
+            <RouteLinePreview points={creationPoints} />
+          </div>
+        )}
+        {mapToken && viewMode === "creation" && !(inputMode === "route" && hasLine) && (
+          <div className="pointer-events-none absolute bottom-9 left-3 rounded-md bg-white/95 px-3 py-1 text-xs font-bold shadow-sm">
             {inputMode === "route"
               ? isLoadingRoute
                 ? "ルート検索中..."
@@ -1588,7 +1822,7 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
                   ? "開始地点をタップ"
                   : !endPoint
                     ? "終了地点をタップ"
-                    : "ルート生成完了"
+                    : "線を作成できません"
               : inputMode === "draw"
                 ? isDrawing
                   ? "描画中..."
@@ -1605,13 +1839,14 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
             <form onSubmit={handleLocationSearch} className="relative">
               <Input
                 type="text"
-                placeholder="市町村を検索..."
+                placeholder="市町村を検索..." aria-label="市町村を検索"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-40 sm:w-48 pr-8 bg-white/95 text-sm h-8 shadow-sm"
               />
               <Button
                 type="submit"
+                aria-label="市町村を検索する"
                 size="icon"
                 variant="ghost"
                 className="absolute right-0 top-0 h-8 w-8"
@@ -1625,77 +1860,30 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
               </Button>
             </form>
             {showSearchResults && searchResults.length > 0 && (
-              <Card className="absolute right-0 w-64 mt-1 max-h-48 overflow-auto shadow-lg">
+              <Card className="absolute right-0 w-[min(16rem,calc(100vw-7rem))] mt-1 max-h-48 overflow-auto shadow-lg">
                 <ul className="py-1">
                   {searchResults.map((result) => (
-                    <li
-                      key={result.id}
-                      className="px-3 py-2 hover:bg-muted cursor-pointer flex items-start text-sm"
-                      onClick={() => handleSearchResultClick(result)}
-                    >
-                      <MapPin className="h-3 w-3 mr-2 mt-0.5 shrink-0 text-muted-foreground" />
-                      <span className="line-clamp-2">{result.place_name}</span>
-                    </li>
+                    <li key={result.id}>
+                            <button type="button" className="flex min-h-11 w-full items-start gap-2 px-3 py-2 text-left text-sm hover:bg-muted [overflow-wrap:anywhere]"
+                              onClick={() => handleSearchResultClick(result)}>
+                              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                              {result.place_name}
+                            </button>
+                          </li>
                   ))}
                 </ul>
               </Card>
             )}
             {showSearchResults && searchResults.length === 0 && !isSearching && searchQuery && (
-              <Card className="absolute right-0 w-64 mt-1 shadow-lg">
+              <Card className="absolute right-0 w-[min(16rem,calc(100vw-7rem))] mt-1 shadow-lg">
                 <div className="px-3 py-2 text-sm text-muted-foreground">
-                  検索結果が見つかりませんでした
+                  {searchError ? "検索できませんでした。通信を確認してもう一度お試しください。" : "検索結果が見つかりませんでした"}
                 </div>
               </Card>
             )}
           </div>
         )}
       </div>
-
-      {/* Delete Confirmation Dialog */}
-      <Dialog
-        open={routeToDelete !== null}
-        onOpenChange={(open) => !open && handleCancelDelete()}
-      >
-        <DialogContent data-testid="delete-confirmation-dialog">
-          <DialogHeader>
-            <DialogTitle>ルートを削除</DialogTitle>
-            <DialogDescription>
-              「{routeToDelete?.name}」を削除してもよろしいですか？
-              この操作は取り消せません。
-            </DialogDescription>
-          </DialogHeader>
-          {error && (
-            <p className="text-sm text-destructive" data-testid="delete-error">
-              {error}
-            </p>
-          )}
-          <DialogFooter>
-            <Button
-              data-testid="cancel-delete-button"
-              variant="outline"
-              onClick={handleCancelDelete}
-            >
-              キャンセル
-            </Button>
-            <Button
-              data-testid="confirm-delete-button"
-              variant="destructive"
-              onClick={handleConfirmDelete}
-            >
-              削除する
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Danger Report Dialog */}
-      {routeForReport && (
-        <RouteDangerReportDialog
-          open={routeForReport !== null}
-          onClose={handleCloseReportDialog}
-          route={routeForReport}
-        />
-      )}
-    </div>
-  )
+    )
+  }
 }

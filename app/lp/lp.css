@@ -145,8 +145,14 @@
   }
 
   .lp-tabs button {
-    flex: 1;
-    padding: 0 8px;
+    /* 長い選択肢に必要な幅を割り当て、文字を大きくした場合は折り返す。 */
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 4px 5px;
+    font-size: clamp(14px, 3.9vw, 16px);
+    line-height: 1.35;
+    white-space: normal;
+    text-wrap: balance;
   }
 }
 

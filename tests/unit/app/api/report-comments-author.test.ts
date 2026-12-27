@@ -1,12 +1,25 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ getActor: vi.fn(), listComments: vi.fn() }))
+const mocks = vi.hoisted(() => ({ getActor: vi.fn(), listComments: vi.fn(), addComment: vi.fn() }))
 
 vi.mock('@/lib/auth/actor', () => ({ getActor: mocks.getActor }))
-vi.mock('@/lib/db/repos/social.repo', () => ({ listComments: mocks.listComments, addComment: vi.fn() }))
+vi.mock('@/lib/db/repos/social.repo', () => ({ listComments: mocks.listComments, addComment: mocks.addComment }))
 
-import { GET } from '@/app/api/reports/[id]/comments/route'
+import { GET, POST } from '@/app/api/reports/[id]/comments/route'
+
+it('再確認の投稿はログインが必要で、定義した種類だけを受け付ける', async () => {
+  const post = (body: object) => POST(new Request('http://localhost/api/reports/report-1/comments', {
+    method: 'POST', body: JSON.stringify(body),
+  }), { params: Promise.resolve({ id: 'report-1' }) })
+  mocks.getActor.mockResolvedValue({ kind: 'anon' })
+  expect((await post({ field_check: 'request' })).status).toBe(401)
+  const actor = { kind: 'user', id: 'user-1', email: null, isAdmin: false }
+  mocks.getActor.mockResolvedValue(actor)
+  expect((await post({ field_check: 'verified' })).status).toBe(400)
+  expect((await post({ field_check: 'request', content: '置き換え', parent_comment_id: 'other' })).status).toBe(201)
+  expect(mocks.addComment).toHaveBeenCalledExactlyOnceWith(actor, 'report-1', '', null, 'request')
+})
 
 const row = (id: string, userId: string) => ({
   id, content: '気をつけます', createdAt: '2026-10-29T07:00:00.000Z', updatedAt: '2026-10-29T07:00:00.000Z',

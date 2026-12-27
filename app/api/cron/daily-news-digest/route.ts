@@ -1,5 +1,5 @@
 /**
- * Cron: 朝のダイジェスト通知（毎朝7:30 JST・1日1通）
+ * Cron: 朝のダイジェスト通知（毎朝7:30 JST）と、希望者向けの週次まとめ（月曜）
  *
  * wrangler.jsonc の Cron Trigger で 30 22 * * * (UTC 22:30 = JST 7:30) に設定。
  * 購読者を登録都道府県でグループ化し、「全国X件・{都道府県}でY件」の
@@ -15,16 +15,40 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { getServiceActor } from '@/lib/auth/service-actor'
-import { coverPendingLocalAlerts, listDigestLocalAlerts } from '@/lib/db/repos/push.repo'
+import { coverPendingLocalAlerts, getWeeklyCounts, listDigestLocalAlerts } from '@/lib/db/repos/push.repo'
 
 import { verifyCronSecret } from '@/lib/cron-auth'
 import { fetchAllPushSubscriptions, sendPushToSubscriptions, type PushSubscriptionRow } from '@/lib/web-push'
-import { buildDailyDigestPushPayload } from '@/lib/notifications/builders'
+import { buildDailyDigestPushPayload, buildWeeklyDigestPushPayload } from '@/lib/notifications/builders'
 import { getTodaysDigest } from '@/lib/school-route-news'
 import { isKnownRegion, NATIONWIDE } from '@/lib/user-region'
+import { logServerError } from '@/lib/server-error-log'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
+
+// 既存の朝の配信枠を使用。日次通知と独立して、明示的に希望した端末だけを対象にする。
+async function sendWeeklyDigest(now: Date, groups: Map<string, PushSubscriptionRow[]>) {
+  const japan = new Date(now.getTime() + 9 * 60 * 60_000)
+  if (japan.getUTCDay() !== 1) return 0
+  const recipients = [...groups].map(([area, group]) => ({
+    prefecture: area === NATIONWIDE ? null : area,
+    subs: group.filter(sub => sub.notification_preferences.weekly_digest === true),
+  })).filter(group => group.subs.length > 0)
+  if (!recipients.length) return 0
+  const since = new Date(now.getTime() - 7 * 24 * 60 * 60_000).toISOString()
+  const { reports, alerts } = await getWeeklyCounts(getServiceActor(), since, now.toISOString())
+  let sent = 0
+  for (const { prefecture, subs } of recipients) {
+    const total = (rows: typeof reports) => rows.reduce((sum, row) =>
+      !prefecture || row.prefecture === prefecture ? sum + row.total : sum, 0)
+    const payload = buildWeeklyDigestPushPayload({
+      date: japan.toISOString().slice(0, 10), prefecture, reports: total(reports), alerts: total(alerts),
+    })
+    sent += await sendPushToSubscriptions(subs, payload, 'weekly_digest')
+  }
+  return sent
+}
 
 export async function GET(req: NextRequest) {
   const authError = verifyCronSecret(req)
@@ -75,9 +99,15 @@ export async function GET(req: NextRequest) {
   // 送信前に埋めると、送信失敗時にアラートが「通知済み扱いで未配信」のまま失われる。
   // 逆順なら最悪でも Layer 2 の24時間フォールバックが個別配信で拾う（重複はあり得るが欠落はない）
   const covered = await coverPendingLocalAlerts(getServiceActor(), since, now.toISOString())
+  // 週次だけの失敗で配信済みの日次通知を再試行しない。0件と集計エラーも区別する。
+  const weeklyNotified = await sendWeeklyDigest(now, subsByPrefecture).catch(error => {
+    logServerError('daily-news-digest.weekly', error)
+    return null
+  })
 
   return NextResponse.json({
     notified,
+    weeklyNotified,
     prefectureGroups: subsByPrefecture.size,
     newsCount: digest.nationalCount,
     alertCount,

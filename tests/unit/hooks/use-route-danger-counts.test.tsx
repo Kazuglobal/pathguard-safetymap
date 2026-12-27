@@ -71,6 +71,40 @@ afterEach(() => {
 })
 
 describe("useRouteDangerCounts", () => {
+  it("同じIDの線を更新した場合に集計し直し、無効な線は0件としない", async () => {
+    serveRoutesAndReports(() => json({ reports: [reports[0]] }))
+    const { result, rerender } = renderHook((routes) => useRouteDangerCounts(routes), { initialProps: [routeA] })
+    await waitFor(() => expect(result.current.counts[routeA.id]).toBe(1))
+    const moved = { ...routeA, route_geometry: { type: "LineString" as const, coordinates: [[139, 35], [139.01, 35.01]] } }
+    rerender([moved])
+    expect(result.current.isLoading).toBe(true)
+    expect(result.current.counts[routeA.id]).toBeUndefined()
+    await waitFor(() => expect(result.current.counts[routeA.id]).toBe(0))
+    for (const coordinates of [[], [[139, 35]], [[139, 35], [139, 35]], [[139, 35], [139, NaN]]]) {
+      rerender([{ ...routeA, route_geometry: { type: "LineString", coordinates } }])
+      expect(result.current.counts[routeA.id]).toBeUndefined()
+    }
+  })
+
+  it("再集計中は道すじと検索範囲が一致する件数だけ残す", async () => {
+    serveRoutesAndReports()
+    const { result, rerender } = renderHook(
+      ({ routes, meters }) => useRouteDangerCounts(routes, meters),
+      { initialProps: { routes: [routeA, routeB], meters: 100 } },
+    )
+    await waitFor(() => expect(result.current.counts).toEqual(expectedCounts()))
+
+    const routes = [{ ...routeWithoutGeometry, id: routeA.id }, routeB]
+    rerender({ routes, meters: 100 })
+    expect(result.current.counts).toEqual({ [routeB.id]: expectedCounts()[routeB.id] })
+    rerender({ routes, meters: 200 })
+    expect(result.current.counts).toEqual({})
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.counts).toEqual({
+      [routeB.id]: findDangersNearRoute(routeB.route_geometry!, reports, 200).length,
+    })
+  })
+
   it("useRouteDangers と同じ通報の取得を 1 回で共有し、件数は findDangersNearRoute と同じになる", async () => {
     serveRoutesAndReports()
 
@@ -179,6 +213,30 @@ describe("useRouteDangerCounts", () => {
 })
 
 describe("useRouteDangers と共有キャッシュ", () => {
+  it("前のルートの応答が後から届いても、切り替え先の判定を上書きしない", async () => {
+    const previous = deferred<Response>()
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === buildPublicReportsUrl()) return json({ reports: [reports[1]] })
+      return url.endsWith(routeA.id) ? previous.promise : json({ route: routeB })
+    })
+    const { result, rerender } = renderHook((id) => useRouteDangers(id), { initialProps: routeA.id })
+    rerender(routeB.id)
+    expect(result.current.isLoading).toBe(true)
+    await waitFor(() => expect(result.current.dangers.map(item => item.id)).toEqual(["near-b"]))
+    await act(async () => { previous.resolve(json({}, 404)) })
+    expect(result.current.error).toBeNull()
+    expect(result.current.dangers.map(item => item.id)).toEqual(["near-b"])
+    rerender("")
+    expect(result.current.dangers).toEqual([])
+    expect(result.current.isLoading).toBe(false)
+  })
+
+  it("公開報告が欠けた応答を0件扱いしない", async () => {
+    serveRoutesAndReports(() => json({}))
+    const { result } = renderHook(() => useRouteDangers(routeA.id))
+    await waitFor(() => expect(result.current.error).toBe("危険箇所の取得に失敗しました"))
+  })
+
   it("60 秒以内に開き直したときは通報を取り直さない（ルートだけ取り直す）", async () => {
     serveRoutesAndReports()
 

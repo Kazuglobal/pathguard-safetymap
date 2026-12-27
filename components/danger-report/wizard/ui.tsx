@@ -275,7 +275,7 @@ export function DangerTypePicker({
   value,
   onChange,
 }: {
-  value: string
+  value: string | null
   onChange: (v: string) => void
 }) {
   const reduce = useReducedMotion()
@@ -350,17 +350,17 @@ export function DangerLevelPicker({
   value,
   onChange,
 }: {
-  value: number
+  value: number | null
   onChange: (v: number) => void
 }) {
   const reduce = useReducedMotion()
-  const current = LEVELS.find((l) => l.v === value) ?? LEVELS[2]
+  const current = LEVELS.find((l) => l.v === value)
   return (
     <div>
       <div className="flex items-end gap-1.5" role="radiogroup" aria-label="あぶなさ">
         {LEVELS.map((l) => {
           const active = l.v === value
-          const filled = l.v <= value
+          const filled = value !== null && l.v <= value
           return (
             <motion.button
               key={l.v}
@@ -377,7 +377,7 @@ export function DangerLevelPicker({
                 tankenTokens.cls.focus,
               )}
               style={{
-                height: 30 + l.v * 7,
+                height: 38 + l.v * 7,
                 background: filled ? l.color : "#F6EFDF",
                 borderColor: filled ? "rgba(67,57,43,.2)" : "rgba(67,57,43,.14)",
                 boxShadow: active ? `0 3px 0 rgba(67,57,43,.3)` : "none",
@@ -391,9 +391,9 @@ export function DangerLevelPicker({
       </div>
       <div className="mt-2 flex items-center justify-between">
         <span className="text-[12px] font-bold" style={{ color: C.inkSoft }}>
-          レベル {value} / 5
+          {current ? `レベル ${value} / 5` : "1（低い）〜 5（高い）から えらんでね"}
         </span>
-        <motion.span
+        {current && <motion.span
           key={value}
           initial={reduce ? false : { y: 6, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
@@ -406,7 +406,7 @@ export function DangerLevelPicker({
           }}
         >
           {current.label}
-        </motion.span>
+        </motion.span>}
       </div>
     </div>
   )

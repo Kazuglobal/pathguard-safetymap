@@ -1,5 +1,7 @@
 "use client"
 
+import { isUsableRouteLine } from "@/lib/coordinates"
+
 import { useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { Flame, Layers, Navigation, Route as RouteIcon } from "lucide-react"
@@ -38,6 +40,8 @@ interface RouteHazardPanelProps {
   routesStatus?: RoutesStatus
   selectedRouteId: string | null
   selectedHazardsCount: number
+  hazardError?: string | null
+  hazardsPartial?: boolean
   summary?: RouteSafetySummary
   evidenceItems?: RouteSafetyEvidenceItem[]
   hazards?: RouteHazardMarker[]
@@ -86,7 +90,7 @@ function RouteGeometryNotice({
   const message =
     routeCount === 0
       ? "通学路がまだ登録されていません。登録すると、通学路の近くの危険と事故の多い場所をここで確かめられます。"
-      : selectedRoute && !selectedRoute.route_geometry?.coordinates?.length
+      : selectedRoute && !isUsableRouteLine(selectedRoute.route_geometry)
         ? "この通学路には道すじ(線)が無いので、地図に線を引けず、道ぞいの危険も調べられません。道すじをかかずに登録したときや、位置を粗く保存する設定で別の端末から登録したときに起きます。通学路の画面で道すじをかき直してください。"
         : null
   if (!message) return null
@@ -107,9 +111,8 @@ interface HazardPanelContentProps {
   routes: UserRoute[]
   routesStatus: RoutesStatus
   selectedRouteId: string | null
-  selectedHazardsCount: number
+  countLabel: string
   toggles: Record<HazardType, boolean>
-  isLoading: boolean
   onRouteChange: (routeId: string) => void
   onToggleChange: (hazardType: HazardType, checked: boolean) => void
 }
@@ -118,9 +121,8 @@ function HazardPanelContent({
   routes,
   routesStatus,
   selectedRouteId,
-  selectedHazardsCount,
+  countLabel,
   toggles,
-  isLoading,
   onRouteChange,
   onToggleChange,
 }: HazardPanelContentProps) {
@@ -130,8 +132,8 @@ function HazardPanelContent({
       <RouteGeometryNotice routeCount={routes.length} selectedRoute={selectedRoute} routesStatus={routesStatus} />
       <div className="space-y-2">
         <Label htmlFor="route-hazard-select">対象ルート</Label>
-        <Select value={selectedRouteId ?? undefined} onValueChange={onRouteChange}>
-          <SelectTrigger id="route-hazard-select">
+        <Select value={selectedRoute?.id ?? ""} onValueChange={onRouteChange}>
+          <SelectTrigger id="route-hazard-select" className="min-w-0 [&>span]:truncate">
             <SelectValue placeholder="ルートを選択" />
           </SelectTrigger>
           <SelectContent>
@@ -176,13 +178,16 @@ function HazardPanelContent({
         </div>
       </div>
 
-      <div className="flex items-center justify-between rounded-lg border border-amber-100 bg-amber-50 px-3 py-2">
+      <div role="status" className="flex flex-wrap items-center justify-between gap-1 rounded-lg border border-amber-100 bg-amber-50 px-3 py-2">
         <span className="text-sm text-amber-900">
-          {isLoading ? "危険箇所を判定中..." : "危険箇所"}
+          浸水の危険箇所
         </span>
         <Badge variant="secondary" className="bg-white text-amber-900">
-          {selectedHazardsCount}件
+          {countLabel}
         </Badge>
+        {countLabel === "0件" && (
+          <p className="w-full text-xs leading-5 text-amber-900">表示中の浸水想定の結果です。0件でも安全を保証するものではありません。</p>
+        )}
       </div>
     </>
   )
@@ -193,6 +198,8 @@ export function RouteHazardPanel({
   routesStatus = "ready",
   selectedRouteId,
   selectedHazardsCount,
+  hazardError,
+  hazardsPartial,
   summary,
   evidenceItems = [],
   hazards = [],
@@ -280,29 +287,47 @@ export function RouteHazardPanel({
     </div>
   ) : null
 
+  const selected = routes.find(route => route.id === selectedRouteId)
+  const countLabel = !selected
+    ? routesStatus === "loading" ? "読込中" : routesStatus === "error" ? "取得できません" : "ルート未選択"
+    : !isUsableRouteLine(selected.route_geometry) ? "道すじなし"
+    : !toggles.flood && !toggles.tsunami ? "判定オフ"
+    : isLoading ? "判定中"
+    : hazardError ? "判定できません"
+    : hazardsPartial ? "一部のみ"
+    : `${selectedHazardsCount}件`
+
+  const findings = selected && (
+    <>
+      {summary && <RouteSafetySummaryCard summary={summary} />}
+      <RouteHazardList hazards={hazards} onSelectHazard={onHazardSelect} />
+      {accidentHotspotSlot}
+      <HazardReasonList items={evidenceItems} />
+    </>
+  )
+  const hazardControls = (
+    <HazardPanelContent
+      routes={routes}
+      routesStatus={routesStatus}
+      selectedRouteId={selectedRouteId}
+      countLabel={countLabel}
+      toggles={toggles}
+      onRouteChange={onRouteChange}
+      onToggleChange={onToggleChange}
+    />
+  )
+
   if (variant === "inline") {
     return (
       <div className="space-y-4">
-        {summary && <RouteSafetySummaryCard summary={summary} />}
-        <RouteHazardList hazards={hazards} onSelectHazard={onHazardSelect} />
-        {accidentHotspotSlot}
-        <HazardReasonList items={evidenceItems} />
+        {findings}
         <div className="space-y-1">
           <p className="text-sm font-semibold text-slate-900">通学路のハザード</p>
           <p className="text-xs text-muted-foreground">
             選んだ通学路だけに、ハザードの判定を重ねて表示します
           </p>
         </div>
-        <HazardPanelContent
-          routes={routes}
-          routesStatus={routesStatus}
-          selectedRouteId={selectedRouteId}
-          selectedHazardsCount={selectedHazardsCount}
-          toggles={toggles}
-          isLoading={isLoading}
-          onRouteChange={onRouteChange}
-          onToggleChange={onToggleChange}
-        />
+        {hazardControls}
       </div>
     )
   }
@@ -311,18 +336,19 @@ export function RouteHazardPanel({
     return (
       <>
         <div className="absolute left-3 right-3 z-20 top-[calc(env(safe-area-inset-top,0px)+4.25rem)] space-y-2">
-          {summary && <RouteSafetySummaryCard summary={summary} compact={true} />}
+          {selected && summary && <RouteSafetySummaryCard summary={summary} compact={true} />}
           <Button
             type="button"
             variant="outline"
             onClick={() => setIsDrawerOpen(true)}
             className="h-10 gap-2 rounded-full border-gray-200/80 bg-white/95 px-3 shadow-lg backdrop-blur-sm hover:bg-white"
             aria-label="通学路の注意点を開く"
+            aria-description={countLabel}
           >
             <Layers className="h-4 w-4 text-sky-700" />
             <span>通学路の注意点</span>
             <Badge variant="secondary" className="bg-sky-50 text-sky-900">
-              {selectedHazardsCount}
+              {countLabel}
             </Badge>
           </Button>
         </div>
@@ -338,26 +364,14 @@ export function RouteHazardPanel({
 
             <div className="space-y-4 overflow-y-auto px-4">
               <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
-                {summary && <RouteSafetySummaryCard summary={summary} />}
-                <RouteHazardList hazards={hazards} onSelectHazard={onHazardSelect} />
-                {accidentHotspotSlot}
-                <HazardReasonList items={evidenceItems} />
+                {findings}
                 <div className="space-y-1">
                   <p className="text-sm font-semibold text-slate-900">通学路のハザード</p>
                   <p className="text-xs text-muted-foreground">
                     選んだ通学路だけに、ハザードの判定を重ねて表示します
                   </p>
                 </div>
-                <HazardPanelContent
-                  routes={routes}
-                  routesStatus={routesStatus}
-                  selectedRouteId={selectedRouteId}
-                  selectedHazardsCount={selectedHazardsCount}
-                  toggles={toggles}
-                  isLoading={isLoading}
-                  onRouteChange={onRouteChange}
-                  onToggleChange={onToggleChange}
-                />
+                {hazardControls}
               </div>
 
               {displayControls}
@@ -380,20 +394,8 @@ export function RouteHazardPanel({
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
-        {summary && <RouteSafetySummaryCard summary={summary} />}
-        <RouteHazardList hazards={hazards} onSelectHazard={onHazardSelect} />
-        {accidentHotspotSlot}
-        <HazardReasonList items={evidenceItems} />
-        <HazardPanelContent
-          routes={routes}
-          routesStatus={routesStatus}
-          selectedRouteId={selectedRouteId}
-          selectedHazardsCount={selectedHazardsCount}
-          toggles={toggles}
-          isLoading={isLoading}
-          onRouteChange={onRouteChange}
-          onToggleChange={onToggleChange}
-        />
+        {findings}
+        {hazardControls}
       </CardContent>
     </Card>
   )

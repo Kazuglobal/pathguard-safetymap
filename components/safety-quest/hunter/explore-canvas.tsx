@@ -24,6 +24,7 @@ import { computeHintLevel, selectHintTarget } from "@/lib/hunter/hint"
 import { photoAspectRatio } from "@/lib/hunter/photo-aspect"
 
 import { ExploreHintOverlay } from "./explore-hint-overlay"
+import { GameKeyboardGuide } from "../game-keyboard-guide"
 import { ExploreTapFeedback, TEMPERATURE_LABEL, type FeedbackKind, type TapFeedback } from "./explore-tap-feedback"
 import { HitOutline } from "./hit-outline"
 import { Celebrate, Mascot, PhotoFrame, StampSeal, StatPill, tokens } from "./theme"
@@ -263,9 +264,7 @@ export function ExploreCanvas(props: ExploreCanvasProps) {
         {props.hudExtra}
       </div>
 
-      <span id={describedById} className="sr-only">
-        やじるしキーで しらべる ばしょを うごかして、エンターキーで しらべよう。
-      </span>
+      <GameKeyboardGuide id={describedById} />
       <PhotoFrame tape={false}>
         <div
           ref={containerRef}

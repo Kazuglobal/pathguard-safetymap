@@ -30,10 +30,14 @@ const upgrades = [
   ['20261219090000_map_search.sql', ['idx_dr_map_user', 'idx_dr_map_guest', 'idx_dr_recent']],
   ['20261219090100_notification_bounds.sql', ['notification_bounds', 'idx_notification_south',
     'idx_notification_long', 'notification_route_extents', 'notification_bounds_insert', 'notification_bounds_update']],
+  ['20261227090000_report_field_checks.sql', ['report_comments.field_check']],
 ]
-const objects = () => new Set(query('SELECT name FROM sqlite_master').map(row => row.name))
+const objects = () => new Set([
+  ...query('SELECT name FROM sqlite_master').map(row => row.name),
+  ...query('PRAGMA table_info(report_comments)').map(row => 'report_comments.' + row.name),
+])
 const before = objects()
-for (const key of ['idx_dr_user', 'user_routes', 'danger_reports', 'd1_migrations']) {
+for (const key of ['idx_dr_user', 'user_routes', 'danger_reports', 'report_comments', 'd1_migrations']) {
   if (!before.has(key)) throw Error('Missing prerequisite: ' + key)
 }
 const history = () => new Set(query('SELECT name FROM d1_migrations').map(row => row.name))

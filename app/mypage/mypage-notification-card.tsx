@@ -6,21 +6,28 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardIcon } from "@/components/ui/card"
 import type { UsePushSubscriptionReturn } from "@/hooks/use-push-subscription"
 import { IosInstallSteps } from "@/components/pwa/ios-install-steps"
+import { PushPreferencesUnavailable } from "@/components/notifications/push-preferences-unavailable"
 import { BRAND } from "@/lib/brand"
 import { getPushUnavailableReason, type PushUnavailableReason } from "@/lib/pwa-install"
 import { mypageCardStyle } from "./mypage-shared"
 import { tankenTokens } from "@/lib/design/tanken"
-import type { NotificationPreferences } from "@/lib/notifications/builders"
+import type { NotificationTopics } from "@/lib/notifications/builders"
+import type { UserRoute } from "@/lib/types"
+import { ReportNotificationFilters } from "./report-notification-filters"
 
 const t = tankenTokens
 
 const PREFERENCE_LABELS: Record<
-  "danger_reports" | "daily_digest" | "local_alerts" | "news" | "magazine",
+  keyof NotificationTopics,
   { label: string; description: string }
 > = {
   daily_digest: {
     label: "朝のダイジェスト",
     description: "毎朝7:30に、昨日から今朝までの通学路情報をまとめてお知らせ（1日1通）",
+  },
+  weekly_digest: {
+    label: "地域の週次まとめ",
+    description: "月曜朝7:30に、登録地域の公開報告と安全アラートを過去7日分集計します。未設定時は全国が対象です。",
   },
   local_alerts: {
     label: "地域の安全アラート",
@@ -28,7 +35,7 @@ const PREFERENCE_LABELS: Record<
   },
   danger_reports: {
     label: "危険レポートアラート",
-    description: "登録通学路300m圏内に危険報告が投稿されたとき",
+    description: "登録通学路の300m以内や対象の学区で危険報告が公開されたとき",
   },
   news: {
     label: BRAND.news,
@@ -64,7 +71,7 @@ const UNAVAILABLE_COPY: Record<PushUnavailableReason, { title: string; descripti
  * 通知を受け取れない環境でもカードを消さず、理由(iPhone・iPad ならホーム画面に追加する手順)を出す。
  * フックはページ側で一度だけ呼び、状態を props で受け取る。
  */
-export function MypageNotificationCard({ push }: { push: UsePushSubscriptionReturn }) {
+export function MypageNotificationCard({ push, routes = [] }: { push: UsePushSubscriptionReturn; routes?: UserRoute[] }) {
   const { state, preferences, subscribe, unsubscribe, updatePreferences } = push
 
   if (state === "unsupported") {
@@ -75,6 +82,7 @@ export function MypageNotificationCard({ push }: { push: UsePushSubscriptionRetu
       <Card className="border" style={cardStyle} data-testid="mypage-notification-unavailable">
         <CardHeader className="flex-row items-center gap-3 pb-3">
           <CardIcon
+            className="h-10 w-10 shrink-0 sm:h-12 sm:w-12"
             icon={reason === "ios-needs-home-screen" ? <SquarePlus className="h-5 w-5" /> : <BellOff className="h-5 w-5" />}
             color={reason === "ios-needs-home-screen" ? "info" : "warning"}
           />
@@ -102,7 +110,7 @@ export function MypageNotificationCard({ push }: { push: UsePushSubscriptionRetu
     return (
       <Card className="border" style={cardStyle}>
         <CardHeader className="flex-row items-center gap-3 pb-3">
-          <CardIcon icon={<BellOff className="h-5 w-5" />} color="warning" />
+          <CardIcon className="h-10 w-10 shrink-0 sm:h-12 sm:w-12" icon={<BellOff className="h-5 w-5" />} color="warning" />
           <div>
             <CardTitle style={{ color: t.color.ink }}>お知らせは今おやすみ中</CardTitle>
             <CardDescription style={{ color: t.color.inkSoft }}>
@@ -114,11 +122,20 @@ export function MypageNotificationCard({ push }: { push: UsePushSubscriptionRetu
     )
   }
 
+  if (push.retryPreferences) {
+    return (
+      <PushPreferencesUnavailable
+        retry={push.retryPreferences}
+        unsubscribe={state === "subscribed" ? unsubscribe : undefined}
+      />
+    )
+  }
+
   if (state === "subscribed") {
     return (
       <Card className="border" style={cardStyle}>
         <CardHeader className="flex-row items-center gap-3 pb-3">
-          <CardIcon icon={<Bell className="h-5 w-5" />} color="primary" />
+          <CardIcon className="h-10 w-10 shrink-0 sm:h-12 sm:w-12" icon={<Bell className="h-5 w-5" />} color="primary" />
           <div>
             <CardTitle style={{ color: t.color.ink }}>お知らせを受け取っています</CardTitle>
             <CardDescription style={{ color: t.color.inkSoft }}>
@@ -126,11 +143,11 @@ export function MypageNotificationCard({ push }: { push: UsePushSubscriptionRetu
             </CardDescription>
           </div>
         </CardHeader>
-        <CardContent className="space-y-4 p-6 pt-0">
+        <CardContent className="min-w-0 space-y-4 p-0 sm:px-2">
           <div className="space-y-3">
             {(Object.keys(PREFERENCE_LABELS) as Array<keyof typeof PREFERENCE_LABELS>).map((key) => (
-              <div key={key} className="flex items-center justify-between gap-4">
-                <div>
+              <div key={key} className="flex min-w-0 items-center justify-between gap-3">
+                <div className="min-w-0">
                   <p className="text-sm font-semibold" style={{ color: t.color.ink }}>
                     {PREFERENCE_LABELS[key].label}
                   </p>
@@ -139,14 +156,17 @@ export function MypageNotificationCard({ push }: { push: UsePushSubscriptionRetu
                   </p>
                 </div>
                 <Switch
-                  checked={preferences[key as keyof NotificationPreferences] ?? true}
+                  checked={preferences[key] ?? (key !== "weekly_digest")}
+                  disabled={push.isSavingPreferences}
                   onCheckedChange={(checked) => updatePreferences({ [key]: checked })}
                   aria-label={PREFERENCE_LABELS[key].label}
                 />
               </div>
             ))}
           </div>
-          <Button variant="outline" size="sm" className={`w-full ${t.cls.focus}`} onClick={unsubscribe}>
+          {preferences.danger_reports && <ReportNotificationFilters push={push} routes={routes} />}
+          {push.preferenceError && <p role="alert" className="text-sm font-bold text-red-800">{push.preferenceError}</p>}
+          <Button variant="outline" size="sm" disabled={push.isSavingPreferences} className={`w-full ${t.cls.focus}`} onClick={unsubscribe}>
             通知を解除する
           </Button>
         </CardContent>
@@ -158,7 +178,7 @@ export function MypageNotificationCard({ push }: { push: UsePushSubscriptionRetu
   return (
     <Card className="border" style={cardStyle}>
       <CardHeader className="flex-row items-center gap-3 pb-3">
-        <CardIcon icon={<Bell className="h-5 w-5" />} color="info" />
+        <CardIcon className="h-10 w-10 shrink-0 sm:h-12 sm:w-12" icon={<Bell className="h-5 w-5" />} color="info" />
         <div>
           <CardTitle style={{ color: t.color.ink }}>危険情報をいち早く受け取ろう</CardTitle>
           <CardDescription style={{ color: t.color.inkSoft }}>

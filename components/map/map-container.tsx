@@ -7,7 +7,7 @@ import "mapbox-gl/dist/mapbox-gl.css"
 import { useSupabase } from "@/components/providers/supabase-provider"
 import MapFloatingControls from "./map-floating-controls"
 import MapSidebar from "./map-sidebar"
-import type { DangerReport } from "@/lib/types"
+import type { DangerReport, LocationSelectionSource } from "@/lib/types"
 import MapSearch from "./map-search"
 import { findNearbyReports } from "@/lib/nearby-reports"
 import { useToast } from "@/components/ui/use-toast"
@@ -94,12 +94,12 @@ mapboxgl.accessToken = (mapboxToken || "").trim()
 // SubmittedReportState / MapImageOverlayEntry はそれぞれ hooks/use-danger-report-submit.ts /
 // hooks/use-map-image-overlays.tsx へ移動（import 済み）
 
-type LocationSelectionSource = "manual" | "gps" | null
 type ActiveARKind = "nearby" | "parent_child_route"
 
 // MapContainer コンポーネント
 interface MapContainerProps {
   autoOpenReport?: boolean
+  onAutoOpenReportHandled?: () => void
   preferredRouteId?: string | null
   /** Push通知などのディープリンクから最初に開く報告ID */
   initialReportId?: string | null
@@ -114,6 +114,7 @@ interface MapContainerProps {
 
 export default function MapContainer({
   autoOpenReport = false,
+  onAutoOpenReportHandled,
   preferredRouteId = null,
   initialReportId = null,
   onTopDetailsVisibleChange,
@@ -231,23 +232,27 @@ export default function MapContainer({
   // 審査中・却下済みの報告は通常の地図一覧に含まれないため、ディープリンク時は
   // RLS（公開済み / 投稿者本人 / 管理者）を通してID指定で取得する。
   useEffect(() => {
-    if (!initialReportId) return
+    if (!initialReportId) {
+      openedDeepLinkReportIdRef.current = null
+      return
+    }
     if (openedDeepLinkReportIdRef.current === initialReportId) return
-    openedDeepLinkReportIdRef.current = initialReportId
 
     let cancelled = false
     const openDeepLinkedReport = async () => {
-      const response = await fetch(`/api/reports/${encodeURIComponent(initialReportId)}`, {
+      const payload = await fetch(`/api/reports/${encodeURIComponent(initialReportId)}`, {
         credentials: "same-origin",
-      })
-      const payload = response.ok ? await response.json() as { report?: DangerReport } : null
+      }).then(response => response.ok ? response.json() as Promise<{ report?: DangerReport }> : null)
+        .catch(() => null)
       const data = payload?.report
 
       if (cancelled) return
+      // Strict Mode で破棄された最初の取得を「開いた」として扱わない。
+      openedDeepLinkReportIdRef.current = initialReportId
       if (!data) {
         toast({
           title: "報告を表示できません",
-          description: "報告が削除されたか、表示する権限がありません。",
+          description: "通信状況や報告の公開状態を確認して、もう一度お試しください。",
           variant: "destructive",
         })
         return
@@ -343,6 +348,7 @@ export default function MapContainer({
   const {
     routeHazards,
     isRouteHazardsLoading,
+    isRouteHazardsPartial,
     routeHazardError,
     routeHazardsFetchedAt,
     setRouteHazardError,
@@ -430,7 +436,11 @@ export default function MapContainer({
         routeHazards: visibleRouteHazards,
         routeDangers,
         isLoading: Boolean(selectedUserRouteId) && (isRouteHazardsLoading || isRouteDangersLoading),
-        unavailableDetail: !routeDangersError
+        unavailableDetail: isRouteHazardsPartial
+          ? "浸水想定の対象が多く、一部しか確認できていません。地図に表示されていない危険箇所がある可能性があります。"
+          : routeHazardError
+          ? "ハザードの判定ができません。選択中の道すじと通信状態を確認してください。"
+          : !routeDangersError
           ? undefined
           : routeDangersError === ROUTE_LINE_UNAVAILABLE_MESSAGE
             ? "短い通学路や「粗く保存」の道すじはサーバーに保存せず、作った端末にだけ残しています。作った端末で確認してください。"
@@ -439,8 +449,10 @@ export default function MapContainer({
     [
       isRouteDangersLoading,
       isRouteHazardsLoading,
+      isRouteHazardsPartial,
       routeDangers,
       routeDangersError,
+      routeHazardError,
       selectedUserRoute?.name,
       selectedUserRouteId,
       visibleRouteHazards,
@@ -828,8 +840,8 @@ export default function MapContainer({
     } else {
       setIsReportFormOpen(true)
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAutoOpenReportPending, isLoading])
+    onAutoOpenReportHandled?.()
+  }, [isAutoOpenReportPending, isLoading, isMobile, onAutoOpenReportHandled])
 
   // --- Report Form Logic ---
   useEffect(() => {
@@ -841,7 +853,7 @@ export default function MapContainer({
         const center = map.current.getCenter();
         const initialLocation: [number, number] = [center.lng, center.lat];
         setSelectedLocation(initialLocation);
-        setLocationSelectionSource("manual");
+        setLocationSelectionSource("center");
         // updateSelectionMarker is called via useEffect below
       }
     }
@@ -1336,7 +1348,9 @@ export default function MapContainer({
                 routesStatus={isUserRoutesLoading ? "loading" : userRoutesError ? "error" : "ready"}
                 selectedRouteId={selectedUserRouteId}
                 selectedHazardsCount={visibleRouteHazards.length}
-                summary={selectedUserRouteId ? routeSafetySummary : undefined}
+                summary={selectedUserRoute ? routeSafetySummary : undefined}
+                hazardError={routeHazardError}
+                hazardsPartial={isRouteHazardsPartial}
                 evidenceItems={selectedUserRouteId ? routeSafetyEvidenceItems : []}
                 hazards={visibleRouteHazards}
                 accidentHotspotSlot={
@@ -1608,6 +1622,12 @@ export default function MapContainer({
           report={selectedReport}
           isAdmin={isAdmin}
           allReports={combinedReports}
+          routes={userRoutes}
+          selectedRoute={selectedUserRoute}
+          onSelectRoute={(id) => {
+            handleRouteSelectionChange(id)
+            setIsDetailModalOpen(false)
+          }}
           onNearbyReportSelect={(nearby) => setSelectedReport(nearby)}
           onAccidentNavigate={(coords) => {
             if (!isValidCoordinates(coords[1], coords[0])) {

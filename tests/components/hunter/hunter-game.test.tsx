@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }))
-vi.mock("next/image", () => ({ default: (props: any) => <img {...props} /> }))
+vi.mock("next/image", () => ({ default: ({ alt, ...props }: any) => <img alt={alt} {...props} /> }))
 vi.mock("swr", () => ({ mutate: mocks.mutate }))
 
 // next/dynamic: きろく画面(DangerMapScreen)とピン画面(LocationPinPicker)を同じスタブで受ける
@@ -34,14 +34,20 @@ vi.mock("next/dynamic", () => ({
 }))
 
 vi.mock("framer-motion", () => {
-  const strip =
-    (Tag: any) =>
-    ({ children, layoutId, initial, animate, exit, transition, whileTap, whileHover, variants, custom, layout, ...props }: any) => (
-      <Tag {...props}>{children}</Tag>
-    )
+  const strip = (Tag: any) =>
+    function MotionStub({ children, layoutId, initial, animate, exit, transition, whileTap, whileHover, variants, custom, layout, ...props }: any) {
+      return <Tag {...props}>{children}</Tag>
+    }
+  // 本物と同じく、同じタグは同じコンポーネントを返す。結果の演出が終わった時の
+  // 再描画で、見つけたばかりのボタンが DOM から外れるのを防ぐ。
+  const tags = new Map<PropertyKey, ReturnType<typeof strip>>()
   return {
-    // どのタグ(motion.div/header/main/…)でも素通しの要素にする
-    motion: new Proxy({}, { get: (_target, tag) => strip(String(tag)) }),
+    motion: new Proxy({}, {
+      get: (_target, tag) => {
+        if (!tags.has(tag)) tags.set(tag, strip(String(tag)))
+        return tags.get(tag)
+      },
+    }),
     AnimatePresence: ({ children }: any) => <>{children}</>,
     useReducedMotion: () => true,
   }
@@ -174,7 +180,9 @@ describe("HunterGame — 結果画面の導線と採点契約", () => {
 
     // けっかから こたえあわせを もういちど見て、けっかに もどれる
     fireEvent.click(screen.getByRole("button", { name: /こたえあわせを もういちど/ }))
-    fireEvent.click(await screen.findByRole("button", { name: "けっかに もどる" }))
+    const backToResult = await screen.findByRole("button", { name: "けっかに もどる" })
+    expect(backToResult).toBeInTheDocument()
+    fireEvent.click(backToResult)
     await screen.findByText("ミッション たっせい！")
 
     // 同じ写真で ほかの あそびかた(安全さがし)へ戻れる = 解析結果を捨てない

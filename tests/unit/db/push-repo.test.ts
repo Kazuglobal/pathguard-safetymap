@@ -13,6 +13,38 @@ const owner: Actor = { kind: 'user', id: 'user-1', email: null, isAdmin: false }
 const admin: Actor = { kind: 'user', id: 'admin-1', email: null, isAdmin: true }
 
 describe('danger report push D1 repository', () => {
+  it('受信条件は端末ごとに部分更新し、地域同期時にも維持する。週次は明示的な購読が必要', async () => {
+    const repo = createPushRepo(database.db as unknown as AppDb)
+    const endpoint = "https://push.example.test/1"
+    await repo.upsertSubscription(owner, { endpoint, p256dh: "test", auth: "test" })
+    expect(await repo.listSubscriptions(service, { preference: "weekly_digest" })).toEqual([])
+    await repo.patchSubscription(owner, endpoint, { preferences: {
+      weekly_digest: true, report_filter: { routeIds: ["a"], period: "school", types: ["traffic"] },
+    } })
+    await repo.patchSubscription(owner, endpoint, { preferences: {}, prefecture: "東京都" })
+    await repo.patchSubscription(owner, endpoint, { preferences: { news: false } })
+    const [sub] = await repo.listSubscriptions(service, { preference: "weekly_digest" })
+    expect(sub.prefecture).toBe("東京都")
+    expect(sub.notificationPreferences).toMatchObject({
+      news: false, weekly_digest: true, report_filter: { routeIds: ["a"], period: "school", types: ["traffic"] },
+    })
+    await repo.patchSubscription(owner, endpoint, { preferences: { report_filter: { period: "all" } } })
+    expect((await repo.getSubscription(owner, endpoint))?.notificationPreferences.report_filter).toEqual({ period: "all" })
+    expect(await repo.patchSubscription(admin, endpoint, { preferences: { weekly_digest: false } })).toBeNull()
+  })
+
+  it('週次の集計は対象週の公開・審査済み報告に限定する', async () => {
+    const repo = createPushRepo(database.db as unknown as AppDb)
+    await insertReport("ok", "published", "approved")
+    await insertReport("pending", "pending", "approved")
+    await insertReport("unreviewed", "published", null)
+    await insertReport("rejected", "rejected", "rejected")
+    const counts = await repo.weeklyCounts(service, "2026-09-02", "2026-09-09")
+    expect(counts.reports).toEqual([{ prefecture: null, total: 1 }])
+    expect((await repo.weeklyCounts(service, "2026-09-04", "2026-09-11")).reports).toEqual([])
+    await expect(repo.weeklyCounts(owner, "2026-09-02", "2026-09-09")).rejects.toThrow()
+  })
+
   it.runIf(process.env.RUN_REPORT_LOAD_100K === '1')('paginates nearby routes from 100k stored geometries', async () => {
     const repo = createPushRepo(database.db as unknown as AppDb)
     const insert = database.sqlite.prepare(`INSERT INTO user_routes

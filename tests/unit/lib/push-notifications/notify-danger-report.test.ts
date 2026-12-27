@@ -27,8 +27,8 @@ describe('danger report push notification repository flow', () => {
 
   it('notifies each unique user whose route is within 300m', async () => {
     mocks.listRoutes.mockResolvedValue([
-      { userId: 'u1', routeGeometry: { type: 'LineString', coordinates: [[139, 35], [139.001, 35]] } },
-      { userId: 'u1', routeGeometry: { type: 'LineString', coordinates: [[139, 35], [139.002, 35]] } },
+      { id: 'route-1', userId: 'u1', routeGeometry: { type: 'LineString', coordinates: [[139, 35], [139.001, 35]] } },
+      { id: 'route-2', userId: 'u1', routeGeometry: { type: 'LineString', coordinates: [[139, 35], [139.002, 35]] } },
       { userId: 'u2', routeGeometry: { type: 'LineString', coordinates: [[140, 36], [140.001, 36]] } },
     ])
     mocks.send.mockResolvedValue(1)
@@ -37,7 +37,7 @@ describe('danger report push notification repository flow', () => {
       latitude: 35, longitude: 139.0005,
     })).resolves.toBe(1)
     expect(mocks.send).toHaveBeenCalledTimes(1)
-    expect(mocks.send).toHaveBeenCalledWith('u1', expect.any(Object), 'danger_reports')
+    expect(mocks.send).toHaveBeenCalledWith('u1', expect.any(Object), 'danger_reports', expect.objectContaining({ routeIds: ['route-1', 'route-2'] }))
     const payload = mocks.send.mock.calls[0][1]
     expect(`${payload.title}${payload.body}`).toBe('近隣の通学路に危険報告通学路の危険に関する新しい報告が公開されました。')
     expect(`${payload.title}${payload.body}`).not.toContain('攻撃文')

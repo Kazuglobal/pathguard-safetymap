@@ -4,6 +4,7 @@ import { getActor } from '@/lib/auth/actor'
 import { routeIntersections } from '@/lib/db/repos/hazard.repo'
 import { getRouteById } from '@/lib/db/repos/routes.repo'
 import { getHazardScenarioOptions } from "@/lib/hazard-scenarios"
+import { isUsableRouteLine } from "@/lib/coordinates"
 import type { HazardAreaContext, HazardType } from "@/lib/types"
 
 export const runtime = "nodejs"
@@ -25,11 +26,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "ルートが見つかりません" }, { status: 404 })
     }
 
-    if (!route.routeGeometry) {
-      return NextResponse.json({ markers: [] })
+    if (!isUsableRouteLine(route.routeGeometry)) {
+      return NextResponse.json({ markers: [], lineUnavailable: true })
     }
 
-    const result = await routeIntersections(actor, route.routeGeometry as unknown as GeoJSON.LineString)
+    const result = await routeIntersections(actor, route.routeGeometry)
     const markers = result.markers.map((row) => ({
       ...row,
       hazard_type: row.hazard_type as HazardType,

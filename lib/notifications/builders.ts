@@ -7,14 +7,21 @@
 
 import { BRAND } from '../brand'
 import { buildRegionNewsUrl } from '../user-region'
+import type { ReportFilter } from './report-filters'
 
-export interface NotificationPreferences {
+export interface NotificationTopics {
   danger_reports: boolean
   news: boolean
   magazine: boolean
   local_alerts: boolean
   /** 朝のダイジェスト通知（毎朝7:30 JST・1日1通）。未設定はオプトイン扱い（送信する） */
   daily_digest?: boolean
+  /** 地域の週次まとめは明示的にオンにした購読だけに届ける。 */
+  weekly_digest?: boolean
+}
+
+export interface NotificationPreferences extends NotificationTopics {
+  report_filter?: ReportFilter
 }
 
 export interface PushPayload {
@@ -25,7 +32,7 @@ export interface PushPayload {
   tag: string
   data: {
     url: string
-    type: keyof NotificationPreferences
+    type: keyof NotificationTopics
   }
 }
 
@@ -293,6 +300,22 @@ export function buildDailyDigestPushPayload(params: {
       url: regional ? buildRegionNewsUrl(params.prefecture) : '/school-route-news',
       type: 'daily_digest',
     },
+  }
+}
+
+export function buildWeeklyDigestPushPayload(params: {
+  date: string
+  prefecture: string | null
+  reports: number
+  alerts: number
+}): PushPayload {
+  return {
+    title: `${params.prefecture ?? '全国'}の通学路・週次まとめ`,
+    body: `過去7日間の新しい公開報告は${params.reports}件、地域の安全アラートは${params.alerts}件です。今週の注意点を親子で確認しましょう。`,
+    icon: '/apple-touch-icon.png',
+    badge: '/apple-touch-icon.png',
+    tag: `weekly-digest-${params.date}`,
+    data: { url: params.prefecture ? buildRegionNewsUrl(params.prefecture) : '/school-route-news', type: 'weekly_digest' },
   }
 }
 

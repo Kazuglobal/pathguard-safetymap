@@ -2,6 +2,7 @@
 
 import { createPortal } from "react-dom"
 import { MapPin } from "lucide-react"
+import { REPORT_PRIVACY_BEFORE_ENTRY } from "@/lib/report-entry"
 
 interface MobileLocationSheetProps {
   isMobile: boolean
@@ -76,6 +77,7 @@ export function MobileLocationSheet({
             </div>
           ) : (
             <div className="px-4 pt-3" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 1rem)" }}>
+              <p className="mb-1 text-xs font-semibold leading-relaxed text-stone-700">{REPORT_PRIVACY_BEFORE_ENTRY}</p>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="h-2 w-2 animate-pulse rounded-full" style={{ background: "#F4801F" }}></span>

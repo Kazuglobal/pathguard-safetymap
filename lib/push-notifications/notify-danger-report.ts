@@ -68,9 +68,9 @@ function asLineString(value: Record<string, unknown> | null): GeoJSON.LineString
   return value as unknown as GeoJSON.LineString
 }
 
-async function listUsersNearReport(report: DangerReportLocation): Promise<string[]> {
+async function listUsersNearReport(report: DangerReportLocation) {
   let after = ''
-  const notifiedUserIds = new Set<string>()
+  const routesByUser = new Map<string, string[]>()
   for (;;) {
     const routes = await listNotificationRoutes(getServiceActor(), report, after)
     for (const route of routes) {
@@ -79,10 +79,14 @@ async function listUsersNearReport(report: DangerReportLocation): Promise<string
       try {
         const nearby = findDangersNearRoute(
           geometry,
-          [report as unknown as Parameters<typeof findDangersNearRoute>[1][number]],
+          [report],
           NOTIFICATION_RADIUS_METERS,
         )
-        if (nearby.length > 0) notifiedUserIds.add(route.userId)
+        if (nearby.length > 0) {
+          const ids = routesByUser.get(route.userId) ?? []
+          ids.push(route.id)
+          routesByUser.set(route.userId, ids)
+        }
       } catch {
         // Invalid historical geometry is skipped; other routes still receive notifications.
       }
@@ -90,12 +94,12 @@ async function listUsersNearReport(report: DangerReportLocation): Promise<string
     if (routes.length < 250) break
     after = routes[routes.length - 1].id
   }
-  return [...notifiedUserIds]
+  return routesByUser
 }
 
 interface Recipients {
   /** 通学路の 300m 以内に報告がある人 */
-  readonly nearRoute: readonly string[]
+  readonly nearRoute: ReadonlyMap<string, string[]>
   /**
    * 報告の地点の小学校区にお子さまを登録していて、道すじで判定できない人(学区の名前つき):
    * 「粗く保存」の人と、通学路が短くて道すじを保存していない人
@@ -125,8 +129,7 @@ async function listUsersInReportDistrict(report: DangerReportLocation): Promise<
 
 async function listRecipients(report: DangerReportLocation): Promise<Recipients> {
   const nearRoute = await listUsersNearReport(report)
-  const near = new Set(nearRoute)
-  const byDistrict = (await listUsersInReportDistrict(report)).filter((recipient) => !near.has(recipient.userId))
+  const byDistrict = (await listUsersInReportDistrict(report)).filter((recipient) => !nearRoute.has(recipient.userId))
   return { nearRoute, byDistrict }
 }
 
@@ -137,13 +140,14 @@ async function notifyUsers(report: DangerReportLocation, recipients: Recipients)
     prefecture: report.prefecture,
   })
   const deliveries = [
-    ...recipients.nearRoute.map((userId) => () => sendPushToUser(userId, routePayload, 'danger_reports')),
+    ...Array.from(recipients.nearRoute, ([userId, routeIds]) => () =>
+      sendPushToUser(userId, routePayload, 'danger_reports', { routeIds, dangerType: report.dangerType })),
     ...recipients.byDistrict.map((recipient) => () => sendPushToUser(recipient.userId, buildDangerReportPushPayload({
       reportId: report.id,
       dangerType: report.dangerType,
       prefecture: report.prefecture,
       areaLabel: recipient.districtName || null,
-    }), 'danger_reports')),
+    }), 'danger_reports', { routeIds: [], dangerType: report.dangerType })),
   ]
   let sent = 0
   for (let i = 0; i < deliveries.length; i += 8) {

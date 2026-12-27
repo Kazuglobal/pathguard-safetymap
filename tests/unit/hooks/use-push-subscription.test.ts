@@ -42,7 +42,7 @@ describe('usePushSubscription', () => {
     vi.clearAllMocks()
     process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = 'test-vapid-public-key'
     mockGetRegistration.mockResolvedValue(null)
-    vi.mocked(global.fetch).mockResolvedValue({
+    vi.mocked(global.fetch).mockReset().mockResolvedValue({
       ok: true,
       json: vi.fn().mockResolvedValue({}),
     } as any)
@@ -65,6 +65,19 @@ describe('usePushSubscription', () => {
     })
 
     expect(result.current.state).toBe('unsubscribed')
+  })
+
+  it('端末で購読を確認できない場合は再登録せずに確認をやり直す', async () => {
+    mockGetRegistration.mockRejectedValueOnce(new Error('unavailable'))
+    const { usePushSubscription } = await import('@/hooks/use-push-subscription')
+    const { result } = renderHook(() => usePushSubscription())
+    await act(async () => {})
+    expect(result.current.state).toBe('unavailable')
+    await act(async () => { await result.current.subscribe() })
+    expect(mockRequestPermission).not.toHaveBeenCalled()
+    await act(async () => { result.current.retryPreferences?.() })
+    expect(result.current.state).toBe('unsubscribed')
+    expect(global.fetch).not.toHaveBeenCalled()
   })
 
   it('既存サブスクリプションがあれば subscribed になる', async () => {
@@ -151,6 +164,35 @@ describe('usePushSubscription', () => {
 
     expect(result.current.state).toBe('subscribed')
   })
+
+  it.each([new Response(null, { status: 503 }), Response.json({ subscribed: true })])(
+    '取得できない設定を初期値で上書きせず、再取得した保存済みの条件から再開する %#',
+    async (unavailable) => {
+      mockGetRegistration.mockResolvedValue({ pushManager: { getSubscription: mockGetSubscription } })
+      mockGetSubscription.mockResolvedValue({ endpoint: 'https://example.com/push' })
+      const report_filter = { routeIds: ['route-a'], period: 'school', types: ['traffic'] }
+      vi.mocked(global.fetch)
+        .mockResolvedValueOnce(unavailable)
+        .mockResolvedValueOnce(Response.json({ subscribed: true, preferences: { report_filter } }))
+      const { usePushSubscription } = await import('@/hooks/use-push-subscription')
+      const { result } = renderHook(() => usePushSubscription())
+      await act(async () => {})
+
+      expect(result.current.state).toBe('subscribed')
+      await act(async () => {
+        expect(await result.current.updatePreferences({ news: false })).toBe(false)
+        await result.current.subscribe()
+      })
+      expect(mockRequestPermission).not.toHaveBeenCalled()
+      expect(global.fetch).toHaveBeenCalledTimes(1)
+      expect(result.current.retryPreferences).toBeTypeOf('function')
+      await act(async () => { result.current.retryPreferences?.() })
+      expect(result.current.preferences.report_filter).toEqual(report_filter)
+      expect(result.current.preferenceError).toBeNull()
+      expect(result.current.retryPreferences).toBeUndefined()
+      expect(global.fetch).toHaveBeenCalledTimes(2)
+    },
+  )
 
   it('通知設定更新 API が失敗した場合は optimistic update をロールバックする', async () => {
     const mockSub = {
@@ -251,50 +293,19 @@ describe('usePushSubscription', () => {
         getSubscription: vi.fn().mockResolvedValue(mockSub),
       },
     })
-    vi.mocked(global.fetch)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({
-          subscribed: true,
-          preferences: {
-            danger_reports: false,
-            news: true,
-            magazine: true,
-            local_alerts: true,
-            daily_digest: false,
-          },
-        }),
-      } as any)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({ updated: true }),
-      } as any)
+    vi.mocked(global.fetch).mockResolvedValueOnce({
+      ok: true,
+      json: vi.fn().mockResolvedValue({ updated: true }),
+    } as Response)
 
     const { syncPushSubscriptionRegion } = await import('@/hooks/use-push-subscription')
     await syncPushSubscriptionRegion('東京都')
 
     expect(mockGetRegistration).toHaveBeenCalledWith()
-    expect(global.fetch).toHaveBeenNthCalledWith(
-      1,
-      `/api/push/subscribe?endpoint=${encodeURIComponent(mockSub.endpoint)}`
-    )
-    expect(global.fetch).toHaveBeenNthCalledWith(
-      2,
-      '/api/push/subscribe',
-      expect.objectContaining({ method: 'PATCH' })
-    )
-
-    const body = JSON.parse((vi.mocked(global.fetch).mock.calls[1][1] as RequestInit).body as string)
-    expect(body).toEqual({
-      endpoint: mockSub.endpoint,
-      prefecture: '東京都',
-      preferences: {
-        danger_reports: false,
-        news: true,
-        magazine: true,
-        local_alerts: true,
-        daily_digest: false,
-      },
-    })
+    // 取得失敗や他画面での変更があっても受信条件を上書きしない。
+    expect(global.fetch).toHaveBeenCalledTimes(1)
+    expect(global.fetch).toHaveBeenCalledWith('/api/push/subscribe', expect.objectContaining({ method: 'PATCH' }))
+    const body = JSON.parse((vi.mocked(global.fetch).mock.calls[0][1] as RequestInit).body as string)
+    expect(body).toEqual({ endpoint: mockSub.endpoint, prefecture: '東京都', preferences: {} })
   })
 })

@@ -1,5 +1,7 @@
 import type { Database } from "./database.types"
 
+export type LocationSelectionSource = "manual" | "center" | "gps" | null
+
 export interface DangerReport {
   id: string
   user_id: string
@@ -60,6 +62,8 @@ export interface UserRoute {
   start_address: string
   end_address: string
   route_geometry: GeoJSON.LineString | null
+  /** 端末内にのみ残る線とサーバーで近傍通知に使える線を区別する。 */
+  notification_line_available?: boolean
   distance_meters: number | null
   estimated_time_minutes: number | null
   is_favorite: boolean
@@ -69,6 +73,8 @@ export interface UserRoute {
 
 export interface CreateRouteInput {
   name: string
+  distance_meters?: number
+  estimated_time_minutes?: number
   description?: string
   child_id?: string | null
   child_name?: string | null

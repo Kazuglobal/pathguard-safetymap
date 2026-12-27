@@ -33,7 +33,7 @@ export function EditorialCover({ src, alt, hero = false, priority = false, sizes
       />
     </picture>
     {generatedNews && (
-      <span className="absolute bottom-2 right-2 rounded bg-black/70 px-2 py-0.5 text-[10px] font-medium text-white">
+      <span className="absolute bottom-1 right-1 max-w-[calc(100%-0.5rem)] rounded bg-black/70 px-1 py-0.5 text-center text-xs font-medium leading-tight text-white text-balance">
         AI生成イメージ
       </span>
     )}

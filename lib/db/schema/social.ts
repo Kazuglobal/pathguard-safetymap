@@ -9,6 +9,7 @@ import {
 } from 'drizzle-orm/sqlite-core'
 
 import { createdAt, updatedAt } from './common'
+import type { FieldCheck } from '@/lib/report-field-check'
 import { dangerReports } from './reports'
 
 export const dangerReportReactions = sqliteTable('danger_report_reactions', {
@@ -41,6 +42,7 @@ export const reportComments = sqliteTable('report_comments', {
   reportId: text('report_id').notNull().references(() => dangerReports.id, { onDelete: 'cascade' }),
   userId: text('user_id').notNull(),
   parentCommentId: text('parent_comment_id'),
+  fieldCheck: text('field_check').$type<FieldCheck>(),
   content: text('content').notNull(),
   isEdited: integer('is_edited', { mode: 'boolean' }).notNull().default(false),
   createdAt: createdAt(),
@@ -48,6 +50,7 @@ export const reportComments = sqliteTable('report_comments', {
 }, (table) => [
   index('idx_comments_report_created').on(table.reportId, table.createdAt),
   index('idx_comments_user').on(table.userId),
+  check('comment_field_check', sql`${table.fieldCheck} in ('ongoing','cleared','request')`),
 ])
 
 export const reportLikes = sqliteTable('report_likes', {

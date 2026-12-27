@@ -2,15 +2,24 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 
 import { getActor } from '@/lib/auth/actor'
+import { isUsableRouteLine } from '@/lib/coordinates'
 import { getPushSubscription, patchPushSubscription, upsertPushSubscription } from '@/lib/db/repos/push.repo'
+import { listRoutes } from '@/lib/db/repos/routes.repo'
+import { REPORT_PERIODS, REPORT_TYPES, type ReportFilter } from '@/lib/notifications/report-filters'
 import { NATIONWIDE, isKnownRegion } from '@/lib/user-region'
 
 const preferencesSchema = z.object({
-  danger_reports: z.boolean().optional().default(true),
-  news: z.boolean().optional().default(true),
-  magazine: z.boolean().optional().default(true),
-  local_alerts: z.boolean().optional().default(true),
-  daily_digest: z.boolean().optional().default(true),
+  danger_reports: z.boolean().optional(),
+  news: z.boolean().optional(),
+  magazine: z.boolean().optional(),
+  local_alerts: z.boolean().optional(),
+  daily_digest: z.boolean().optional(),
+  weekly_digest: z.boolean().optional(),
+  report_filter: z.object({
+    routeIds: z.array(z.string().min(1).max(128)).min(1).max(200).optional(),
+    types: z.array(z.enum(REPORT_TYPES)).min(1).max(REPORT_TYPES.length).optional(),
+    period: z.enum(REPORT_PERIODS).optional(),
+  }).strict().optional(),
 })
 const subscribeSchema = z.object({
   endpoint: z.string().url().max(2048), p256dh: z.string().min(1).max(512), auth: z.string().min(1).max(512),
@@ -21,6 +30,13 @@ const endpointSearchSchema = z.object({ endpoint: z.string().url().max(2048) })
 
 function normalizePrefecture(value: string | undefined): string | null {
   return value && value !== NATIONWIDE && isKnownRegion(value) ? value : null
+}
+
+async function acceptsRoutes(actor: Awaited<ReturnType<typeof getActor>>, filter?: ReportFilter) {
+  if (!filter?.routeIds) return true
+  const routes = await listRoutes(actor)
+  const allowed = new Set(routes.filter(route => isUsableRouteLine(route.routeGeometry)).map(route => route.id))
+  return filter.routeIds.every(id => allowed.has(id))
 }
 
 export async function GET(req: NextRequest) {
@@ -47,6 +63,9 @@ export async function POST(req: NextRequest) {
   const parsed = subscribeSchema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: 'パラメータが不正です', details: parsed.error.flatten() }, { status: 400 })
   try {
+    if (!await acceptsRoutes(actor, parsed.data.preferences?.report_filter)) {
+      return NextResponse.json({ error: '通知できる通学路を選び直してください' }, { status: 400 })
+    }
     await upsertPushSubscription(actor, {
       endpoint: parsed.data.endpoint, p256dh: parsed.data.p256dh, auth: parsed.data.auth,
       preferences: parsed.data.preferences, prefecture: normalizePrefecture(parsed.data.prefecture),
@@ -66,6 +85,9 @@ export async function PATCH(req: NextRequest) {
   const parsed = patchSchema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: 'パラメータが不正です', details: parsed.error.flatten() }, { status: 400 })
   try {
+    if (!await acceptsRoutes(actor, parsed.data.preferences.report_filter)) {
+      return NextResponse.json({ error: '通知できる通学路を選び直してください' }, { status: 400 })
+    }
     const row = await patchPushSubscription(actor, parsed.data.endpoint, {
       preferences: parsed.data.preferences,
       ...(parsed.data.prefecture !== undefined ? { prefecture: normalizePrefecture(parsed.data.prefecture) } : {}),

@@ -136,6 +136,17 @@ export class RoutesPageObject {
     await this.addRouteButton.click()
   }
 
+  /** カメラや地図タイルに依存せず、2点以上の道すじを確認する。 */
+  async confirmLine(pointCount = 2) {
+    await this.page.getByTestId('click-mode-button').click()
+    for (let index = 0; index < pointCount; index++) {
+      await this.page.getByTestId('route-point-lat-input').fill(String(35.68 + index * 0.001))
+      await this.page.getByTestId('route-point-lng-input').fill(String(139.75 + index * 0.001))
+      await this.page.getByTestId('add-point-button').click()
+    }
+    await this.page.getByTestId('route-line-confirm').check()
+  }
+
   /**
    * Fill route name input
    */
@@ -224,21 +235,10 @@ export class RoutesPageObject {
    */
   async createRoute(name: string, description: string = '', pointCount: number = 3) {
     await this.clickAddRoute()
+    await this.confirmLine(pointCount)
     await this.fillRouteName(name)
     if (description) {
       await this.fillRouteDescription(description)
-    }
-
-    // Click on map to add points
-    const box = await this.routeMapContainer.boundingBox()
-    if (box) {
-      for (let i = 0; i < pointCount; i++) {
-        await this.page.mouse.click(
-          box.x + 50 + (i * 50),
-          box.y + 50 + (i * 30)
-        )
-        await this.page.waitForTimeout(200)
-      }
     }
 
     await this.saveRoute()

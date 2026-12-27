@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import { check, index, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 import { createdAt, updatedAt } from './common'
+import type { NotificationPreferences } from '@/lib/notifications/builders'
 
 export const pushSubscriptions = sqliteTable('push_subscriptions', {
   id: text('id').primaryKey(),
@@ -10,7 +11,7 @@ export const pushSubscriptions = sqliteTable('push_subscriptions', {
   p256dh: text('p256dh').notNull(),
   auth: text('auth').notNull(),
   notificationPreferences: text('notification_preferences', { mode: 'json' })
-    .$type<Record<string, boolean>>()
+    .$type<Partial<NotificationPreferences>>()
     .notNull()
     .default(sql`'{"danger_reports":true,"news":true,"magazine":true}'`),
   prefecture: text('prefecture'),

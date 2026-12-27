@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
+import { GameKeyboardGuide } from "../game-keyboard-guide"
 import {
   ArrowLeft,
   ArrowRight,
@@ -88,6 +89,8 @@ export function Play({ stage, onBack, onComplete, onNext, onRetry }: Props) {
   const [before, setBefore] = useState(false)
   const [motion] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches)
   const heading = useRef<HTMLHeadingElement>(null)
+  const guide = useRef<HTMLParagraphElement>(null)
+  const guideId = useId()
   const saved = useRef(false)
   const [x, y, w, h] = stage.region
   const phaseText = {
@@ -101,8 +104,11 @@ export function Play({ stage, onBack, onComplete, onNext, onRetry }: Props) {
   const progress = ["walk", "find", "predict", "choose", "look", "review"].indexOf(phase)
   const playing = phase === "walk" || phase === "look"
   useEffect(() => {
-    if (!playing) heading.current?.focus({ preventScroll: true })
-  }, [phase, playing])
+    if (playing) return
+    // 画像の直前から Tab で操作できるようにする。
+    if (phase === "find" && !before) guide.current?.focus({ preventScroll: true })
+    else heading.current?.focus({ preventScroll: true })
+  }, [phase, playing, before])
 
   function tap(px: number, py: number) {
     if (phase !== "find") return
@@ -164,6 +170,7 @@ export function Play({ stage, onBack, onComplete, onNext, onRetry }: Props) {
       </div>
       <div className={s.round}>
         <div>
+          {phase === "find" && !before && <GameKeyboardGuide id={guideId} ref={guide} />}
           <div className={s.scene}>
             {playing ? (
               <Clip key={phase} stage={stage} reveal={phase === "look"} onDone={finishClip} />
@@ -183,7 +190,8 @@ export function Play({ stage, onBack, onComplete, onNext, onRetry }: Props) {
               <button
                 className={s.aim}
                 onKeyDown={move}
-                aria-label="きになる ばしょを タッチ。やじるしキーで うごかして Enter でえらぶ"
+                aria-label={`きになる ばしょを タッチ。${stage.find}`}
+                aria-describedby={guideId}
                 onClick={(e) => {
                   const box = e.currentTarget.getBoundingClientRect()
                   if (!e.detail) tap(...cursor)
