@@ -19,6 +19,7 @@ export interface UseRouteDangerCountsResult {
 interface SettledCounts {
   /** どの条件（バッファ距離 + ルートの署名）で数えた結果か */
   key: string
+  signatures: ReadonlyMap<string, string>
   counts: Record<string, number>
 }
 
@@ -74,21 +75,21 @@ export function useRouteDangerCounts(
   const supabaseContext = useOptionalSupabase()
   const supabase = supabaseContext?.supabase
 
-  // ジオメトリを持つルートの署名。中身が変わったときだけ数え直す。
-  const routesSignature = useMemo(
-    () =>
-      routes
-        .filter((route) => isUsableRouteLine(route.route_geometry))
-        .map((route) => JSON.stringify([route.id, route.route_geometry?.coordinates]))
-        .join(","),
-    [routes]
-  )
+  const signatures = useMemo(() => {
+    const keys = new Map<string, string>()
+    for (const route of routes) {
+      if (isUsableRouteLine(route.route_geometry)) {
+        keys.set(route.id, JSON.stringify([route.id, bufferMeters, route.route_geometry.coordinates]))
+      }
+    }
+    return keys
+  }, [routes, bufferMeters])
 
-  const routesRef = useRef(routes)
-  routesRef.current = routes
+  const routesRef = useRef({ routes, signatures })
+  routesRef.current = { routes, signatures }
 
   // 数える必要があるときだけ、条件を表すキーを持つ（null = 数えない）
-  const requestKey = supabase && routesSignature !== "" ? `${bufferMeters}|${routesSignature}` : null
+  const requestKey = supabase && signatures.size ? Array.from(signatures.values()).join(",") : null
   const [settled, setSettled] = useState<SettledCounts | null>(null)
 
   useEffect(() => {
@@ -98,6 +99,7 @@ export function useRouteDangerCounts(
     }
 
     let cancelled = false
+    const snapshot = routesRef.current
     const isCancelled = () => cancelled
 
     const load = async () => {
@@ -114,7 +116,7 @@ export function useRouteDangerCounts(
               Number.isFinite(danger.longitude)
           )
           const counted = await countDangersPerRoute(
-            routesRef.current,
+            snapshot.routes,
             allDangers,
             bufferMeters,
             isCancelled
@@ -129,7 +131,7 @@ export function useRouteDangerCounts(
       if (cancelled) return
       // 件数の反映は急がない更新にし、カードの操作や入力を優先させる
       startTransition(() => {
-        setSettled({ key: requestKey, counts: nextCounts })
+        setSettled({ key: requestKey, signatures: snapshot.signatures, counts: nextCounts })
       })
     }
 
@@ -140,7 +142,14 @@ export function useRouteDangerCounts(
     }
   }, [requestKey, bufferMeters])
 
-  const counts = requestKey !== null && settled ? settled.counts : NO_COUNTS
+  const counts = useMemo(() => {
+    if (requestKey === null || !settled) return NO_COUNTS
+    if (settled.key === requestKey) return settled.counts
+    // 再集計中も、検索範囲と道すじの両方が変わっていないルートは表示を保つ。
+    return Object.fromEntries(Object.entries(settled.counts).filter(
+      ([id]) => signatures.has(id) && signatures.get(id) === settled.signatures.get(id),
+    ))
+  }, [requestKey, settled, signatures])
   const isLoading = requestKey !== null && settled?.key !== requestKey
 
   return { counts, isLoading }

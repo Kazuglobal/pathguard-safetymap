@@ -77,11 +77,32 @@ describe("useRouteDangerCounts", () => {
     await waitFor(() => expect(result.current.counts[routeA.id]).toBe(1))
     const moved = { ...routeA, route_geometry: { type: "LineString" as const, coordinates: [[139, 35], [139.01, 35.01]] } }
     rerender([moved])
+    expect(result.current.isLoading).toBe(true)
+    expect(result.current.counts[routeA.id]).toBeUndefined()
     await waitFor(() => expect(result.current.counts[routeA.id]).toBe(0))
     for (const coordinates of [[], [[139, 35]], [[139, 35], [139, 35]], [[139, 35], [139, NaN]]]) {
       rerender([{ ...routeA, route_geometry: { type: "LineString", coordinates } }])
       expect(result.current.counts[routeA.id]).toBeUndefined()
     }
+  })
+
+  it("再集計中は道すじと検索範囲が一致する件数だけ残す", async () => {
+    serveRoutesAndReports()
+    const { result, rerender } = renderHook(
+      ({ routes, meters }) => useRouteDangerCounts(routes, meters),
+      { initialProps: { routes: [routeA, routeB], meters: 100 } },
+    )
+    await waitFor(() => expect(result.current.counts).toEqual(expectedCounts()))
+
+    const routes = [{ ...routeWithoutGeometry, id: routeA.id }, routeB]
+    rerender({ routes, meters: 100 })
+    expect(result.current.counts).toEqual({ [routeB.id]: expectedCounts()[routeB.id] })
+    rerender({ routes, meters: 200 })
+    expect(result.current.counts).toEqual({})
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.counts).toEqual({
+      [routeB.id]: findDangersNearRoute(routeB.route_geometry!, reports, 200).length,
+    })
   })
 
   it("useRouteDangers と同じ通報の取得を 1 回で共有し、件数は findDangersNearRoute と同じになる", async () => {
