@@ -65,6 +65,49 @@ test.describe('公開ページの検索導線', () => {
     loaded.forEach((value, i) => expect(Math.abs(value - initial[i])).toBeLessThan(1))
   })
 
+  test('時間帯別マップからJSなしでも統計表や通学路の点検方法に進める', async ({ browser, baseURL, viewport }) => {
+    const page = await browser.newPage({ baseURL, viewport, javaScriptEnabled: false })
+    try {
+      await page.goto('/accidents/replay')
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+      await expect(page.getByText(/地図の再生にはJavaScript/)).toBeVisible()
+      await expect(page.getByText('周辺の事故を集計中…')).not.toBeVisible()
+      await expect(page.getByRole('button', { name: '地点を巡る' })).toHaveCount(0)
+      const links = page.getByRole('navigation', { name: '地図とあわせて読む' })
+      await expect(links.getByRole('link', { name: /市区町村/ })).toHaveAttribute('href', '/accidents/prefectures#regions')
+      await expect(links.getByRole('link', { name: /通学路/ })).toHaveAttribute('href', '/lp/school-route-safety')
+      await page.emulateMedia({ media: 'print' })
+      await expect(links).toBeVisible()
+      await expect(page.getByText(/おやこで歩く.*通学路チェックシート/)).not.toBeVisible()
+      await page.emulateMedia({ media: 'screen' })
+      await page.setViewportSize({ width: 740, height: 360 })
+      await expect(page.locator('main')).toHaveCSS('display', 'block')
+      await expect(links).toBeVisible()
+      if (viewport) await page.setViewportSize(viewport)
+      await links.getByRole('link', { name: /時間帯別/ }).click()
+      await expect(page).toHaveURL(/\/accidents\/prefectures#hourly$/)
+      await expect(page.locator('#hourly tbody tr')).toHaveCount(24)
+      await expect(page.locator('a[href="/accidents/replay"]')).toBeVisible()
+    } finally {
+      await page.close()
+    }
+  })
+
+  test('時間帯別マップの使い方から関連資料を開け、印刷時はシートだけになる', async ({ page }) => {
+    await page.goto('/accidents/replay')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('交通事故マップ')
+    await expect(page.locator('noscript:visible')).toHaveCount(0)
+    await page.getByRole('button', { name: '使い方とデータについて' }).click()
+    const links = page.getByRole('dialog').getByRole('navigation', { name: '地図とあわせて読む' })
+    await expect(links.getByRole('link', { name: /時間帯別/ })).toHaveAttribute('href', '/accidents/prefectures#hourly')
+    await expect(links.getByRole('link', { name: /通学路/ })).toHaveAttribute('href', '/lp/school-route-safety')
+    await page.emulateMedia({ media: 'print' })
+    await expect(page.locator('h1:visible')).toHaveText(/通学路チェックシート/)
+    await expect(links).not.toBeVisible()
+    await page.emulateMedia({ media: 'screen' })
+    await page.getByRole('button', { name: '説明を閉じる' }).click()
+  })
+
   test('初回HTMLから都道府県別統計をたどり、市区町村の地図を選べる', async ({ browser, baseURL }) => {
     const page = await browser.newPage({ baseURL, javaScriptEnabled: false })
     try {

@@ -1,10 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import ReplayPage, { metadata } from '@/app/accidents/replay/page'
 import AccidentReplay from '@/components/accidents/replay'
 import { WalkPanel, type Motion } from '@/components/accidents/replay-walk'
 import { forgetLoadedFiles } from '@/lib/accidents/areas'
-import type { Walk } from '@/lib/accidents/family'
+import { ACCIDENT_SOURCE } from '@/lib/accidents/prefectures'
+import { absoluteUrl } from '@/lib/seo'
+import { shareHash, type Walk } from '@/lib/accidents/family'
 import type { ReplayPoint } from '@/lib/accidents/replay'
 import { accidentPlaceFile, placeRow, singlesFile, type TestAccident } from '../../fixtures/accident-places'
 
@@ -61,6 +65,23 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window.history.replaceState(null, '', '/') })
 
 describe('事故の再生', () => {
+  it('初回HTMLの正規URL・出典・パンくずは、共有した場所や検索条件を含まない', () => {
+    const hash = shareHash({ latitude: 35.861, longitude: 139.971, radius: 1000 }, 'morning', 'pedestrian')
+    window.history.replaceState(null, '', '/accidents/replay' + hash)
+    const html = renderToStaticMarkup(<ReplayPage />)
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const path = '/accidents/replay'
+    expect(metadata.alternates?.canonical).toBe(path)
+    const schema = JSON.parse(doc.querySelector('script[type="application/ld+json"]')!.textContent!)
+    expect(schema.url).toBe(absoluteUrl(path))
+    expect(schema.description).toBe(metadata.description)
+    expect(schema.citation).toBe(ACCIDENT_SOURCE)
+    expect(doc.querySelector('a[href="' + schema.citation + '"]')).toBeTruthy()
+    expect(schema.breadcrumb.itemListElement.map((item: { item: string }) => item.item))
+      .toEqual(['/lp', '/accidents', path].map(absoluteUrl))
+    expect(JSON.stringify(schema)).not.toMatch(/latitude|longitude|35\.861|139\.971|time=morning|participant=pedestrian/)
+  })
+
   it('30秒ガイドは6つの場面を見せ、終わると全時間帯にもどる', async () => {
     threePlaces()
     await start(8)

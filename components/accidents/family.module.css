@@ -158,10 +158,16 @@
   /* チェックシートだけを刷る(サイトのフッターは、この部品の外にある) */
   :global(body):has(.sheet) :global(footer) { display: none; }
   .app { display: block !important; height: auto !important; min-height: 0 !important; }
-  .app > :not(.sheet) { display: none !important; }
+  .app > :not(.sheet, noscript) { display: none !important; }
   .sheet { display: block; color: #101b1a; font-size: 11pt; line-height: 1.6; }
   .sheet h1,.sheet h2,.sheet h3 { font-weight: 800; }
   .sheet h1 { font-size: 19pt; border-bottom: 3px solid #213833; padding-bottom: 8pt; }
   .sheet h2,.sheet h3 { font-size: 14pt; margin: 16pt 0 6pt; }
   .sheet p { margin: 10pt 0; }
+}
+/* 地図を動かせないときは、未集計の地点や空の印刷シートの代わりに統計への案内を出す。 */
+@media (scripting: none) {
+  main.app { display: block; height: auto; min-height: 0; }
+  .app > :not(header, noscript), .app header button { display: none !important; }
+  .app > noscript { display: block; }
 }
