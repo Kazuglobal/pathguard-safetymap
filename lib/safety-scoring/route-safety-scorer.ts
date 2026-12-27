@@ -328,12 +328,6 @@ const HAZARD_TYPE_LABELS: Record<string, string> = {
   tsunami: "津波ハザード",
 }
 
-function getDistinctHazardLabels(routeHazards: NonNullable<RouteSafetySummaryInput["routeHazards"]>) {
-  return Array.from(
-    new Set(routeHazards.map((hazard) => HAZARD_TYPE_LABELS[hazard.hazard_type] ?? "ハザード")),
-  )
-}
-
 function formatEvidenceDate(value?: string | null) {
   if (!value) {
     return "日時不明"
@@ -383,20 +377,6 @@ export function buildRouteSafetySummary({
   const hazardCount = routeHazards.length
   const dangerCount = routeDangers.length
 
-  // 道すじが無い・危険箇所を読み込めないときは、件数が0でも「安全」と言わない
-  if (unavailableDetail && !isLoading) {
-    return {
-      status: "caution",
-      label: "判定できません",
-      headline: `${normalizedRouteName}の安全状況を判定できません`,
-      detail: unavailableDetail,
-      reasons: [],
-      score: null,
-      hazardCount,
-      dangerCount,
-    }
-  }
-
   if (isLoading) {
     return {
       status: "loading",
@@ -414,11 +394,14 @@ export function buildRouteSafetySummary({
   const dangerScore = routeDangers.reduce((sum, danger) => sum + danger.danger_level * 10, 0)
   const score = Math.min(hazardScore + dangerScore, 100)
 
-  const reasons: string[] = []
-  const hazardLabels = getDistinctHazardLabels(routeHazards)
-  if (hazardLabels.length > 0) {
-    reasons.push(...hazardLabels.map((label) => `${label}が${hazardCount}件あります`))
+  const countsByLabel = new Map<string, number>()
+  for (const hazard of routeHazards) {
+    const label = HAZARD_TYPE_LABELS[hazard.hazard_type] ?? "ハザード"
+    countsByLabel.set(label, (countsByLabel.get(label) ?? 0) + 1)
   }
+  const reasons = Array.from(countsByLabel, ([label, count]) =>
+    unavailableDetail ? `${label}を${count}件確認` : `${label}が${count}件あります`,
+  )
   if (dangerCount > 0) {
     reasons.push(`危険報告が${dangerCount}件あります`)
   }
@@ -428,9 +411,23 @@ export function buildRouteSafetySummary({
       status: "danger",
       label: "要確認",
       headline: `${normalizedRouteName}は注意が必要です`,
-      detail: "登校前に危険箇所の位置と内容を確認してください。",
+      detail: unavailableDetail || "登校前に危険箇所の位置と内容を確認してください。",
       reasons,
-      score,
+      score: unavailableDetail ? null : score,
+      hazardCount,
+      dangerCount,
+    }
+  }
+
+  // 情報が欠けているときは、既知の警告を残し、総合点や「該当なし」は出さない。
+  if (unavailableDetail) {
+    return {
+      status: "caution",
+      label: "判定できません",
+      headline: `${normalizedRouteName}の安全状況を判定できません`,
+      detail: unavailableDetail,
+      reasons,
+      score: null,
       hazardCount,
       dangerCount,
     }

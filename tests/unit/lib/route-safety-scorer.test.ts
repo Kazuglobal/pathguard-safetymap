@@ -18,6 +18,32 @@ describe("buildRouteSafetySummary", () => {
     expect(summary.headline).not.toContain("安全です")
   })
 
+  it("浸水情報が欠けていても重大な危険報告は警告し、全体の点数は出さない", () => {
+    const summary = buildRouteSafetySummary({
+      routeDangers: [{ id: "r", danger_level: 3, danger_type: "交通危険", title: "交差点" }],
+      unavailableDetail: "浸水の判定ができません。",
+    })
+    expect(summary).toMatchObject({
+      status: "danger", label: "要確認", score: null,
+      reasons: ["危険報告が1件あります"], detail: "浸水の判定ができません。",
+    })
+  })
+
+  it("部分集計でも重大な浸水の警告を保ち、種類ごとの確認済みの件数を示す", () => {
+    const summary = buildRouteSafetySummary({
+      routeHazards: [
+        { id: "a", hazard_type: "flood", risk_level: 4, title: "交差点", summary: "冠水" },
+        { id: "b", hazard_type: "tsunami", risk_level: 1, title: "沿岸部", summary: "浸水" },
+      ],
+      unavailableDetail: "一部の地点だけを確認しました。",
+    })
+    expect(summary).toMatchObject({
+      status: "danger", label: "要確認", score: null,
+      detail: "一部の地点だけを確認しました。",
+      reasons: ["洪水ハザードを1件確認", "津波ハザードを1件確認"],
+    })
+  })
+
   it("returns danger summary when high-risk hazards and severe danger reports exist", () => {
     const summary = buildRouteSafetySummary({
       routeName: "いつもの通学路",

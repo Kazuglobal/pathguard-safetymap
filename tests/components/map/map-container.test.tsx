@@ -1319,6 +1319,33 @@ describe('MapContainer characterization', () => {
   })
 
   describe('通学路ハザード取得', () => {
+    it.each([false, true])('浸水想定の集計が途中なら、取得済みの地点を残して判定は保留する（地点あり %s）', async (hasMarker) => {
+      const route = {
+        id: 'route-a',
+        name: 'ルートA',
+        route_geometry: { type: 'LineString', coordinates: [[139.7, 35.68], [139.71, 35.69]] },
+      }
+      h.userRoutes.routes = [route]
+      h.userRoutes.primaryRoute = route
+      const markers = hasMarker ? [{
+        id: 'hz-1', hazard_type: 'flood', coordinates: [139.7, 35.68],
+        title: '浸水想定', risk_level: 3, depth_label: '0.5m', area_context: {},
+      }] : []
+      vi.stubGlobal('fetch', vi.fn(async () => ({
+        ok: true, json: async () => ({ markers, truncated: true }),
+      })))
+      renderMapContainer()
+      fireMapLoad()
+      act(() => h.captured.routeHazardPanel.onToggleChange('flood', true))
+      await waitFor(() => expect(h.captured.routeHazardPanel.hazardsPartial).toBe(true))
+      expect(h.captured.routeHazardPanel.hazards).toHaveLength(markers.length)
+      expect(h.captured.routeHazardPanel.summary).toMatchObject({
+        score: null, label: '判定できません', detail: expect.stringContaining('一部'),
+      })
+      act(() => h.captured.routeHazardPanel.onToggleChange('flood', false))
+      expect(h.captured.routeHazardPanel.hazardsPartial).toBe(false)
+    })
+
     it('ハザードトグルON かつ 経路選択済みなら API を取得しパネルへ渡す', async () => {
       const route = {
         id: 'route-a',

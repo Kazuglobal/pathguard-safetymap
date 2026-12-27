@@ -41,6 +41,7 @@ interface RouteHazardPanelProps {
   selectedRouteId: string | null
   selectedHazardsCount: number
   hazardError?: string | null
+  hazardsPartial?: boolean
   summary?: RouteSafetySummary
   evidenceItems?: RouteSafetyEvidenceItem[]
   hazards?: RouteHazardMarker[]
@@ -198,6 +199,7 @@ export function RouteHazardPanel({
   selectedRouteId,
   selectedHazardsCount,
   hazardError,
+  hazardsPartial,
   summary,
   evidenceItems = [],
   hazards = [],
@@ -292,6 +294,7 @@ export function RouteHazardPanel({
     : !toggles.flood && !toggles.tsunami ? "判定オフ"
     : isLoading ? "判定中"
     : hazardError ? "判定できません"
+    : hazardsPartial ? "一部のみ"
     : `${selectedHazardsCount}件`
 
   const findings = selected && (

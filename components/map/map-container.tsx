@@ -348,6 +348,7 @@ export default function MapContainer({
   const {
     routeHazards,
     isRouteHazardsLoading,
+    isRouteHazardsPartial,
     routeHazardError,
     routeHazardsFetchedAt,
     setRouteHazardError,
@@ -435,7 +436,9 @@ export default function MapContainer({
         routeHazards: visibleRouteHazards,
         routeDangers,
         isLoading: Boolean(selectedUserRouteId) && (isRouteHazardsLoading || isRouteDangersLoading),
-        unavailableDetail: routeHazardError && !routeDangers.length
+        unavailableDetail: isRouteHazardsPartial
+          ? "浸水想定の対象が多く、一部しか確認できていません。地図に表示されていない危険箇所がある可能性があります。"
+          : routeHazardError
           ? "ハザードの判定ができません。選択中の道すじと通信状態を確認してください。"
           : !routeDangersError
           ? undefined
@@ -446,6 +449,7 @@ export default function MapContainer({
     [
       isRouteDangersLoading,
       isRouteHazardsLoading,
+      isRouteHazardsPartial,
       routeDangers,
       routeDangersError,
       routeHazardError,
@@ -1346,6 +1350,7 @@ export default function MapContainer({
                 selectedHazardsCount={visibleRouteHazards.length}
                 summary={selectedUserRoute ? routeSafetySummary : undefined}
                 hazardError={routeHazardError}
+                hazardsPartial={isRouteHazardsPartial}
                 evidenceItems={selectedUserRouteId ? routeSafetyEvidenceItems : []}
                 hazards={visibleRouteHazards}
                 accidentHotspotSlot={
