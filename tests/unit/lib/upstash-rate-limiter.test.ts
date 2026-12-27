@@ -337,6 +337,7 @@ describe("checkPaidApiRateLimit", () => {
       api.checkGeminiRateLimit('u'), api.checkHazardAnalysisUploadRateLimit('u'),
       api.checkPaidApiRateLimit('ai', 'u'), api.reserveModerationBudget(1),
       api.checkPaidApiRateLimit('image-processing', 'u'), api.checkImageGenerationRateLimit('u'),
+      api.checkHunterAnalyzeRateLimit('u'), api.reserveHunterAnalysis('u', 3),
     ])
     expect(results.every(result => !result.success && Number(result.reset) > Date.now())).toBe(true)
     expect(mocks.limit).not.toHaveBeenCalled()
@@ -367,22 +368,96 @@ describe("checkPaidApiRateLimit", () => {
     }
   })
 
-  it("charges the shared AI budget by provider calls without counting them against the user's 10 requests", async () => {
-    vi.stubEnv("GLOBAL_AI_DAY_UNITS", "100")
-    try {
-      const { checkGeminiRateLimit } = await import("@/lib/upstash-rate-limiter")
+  describe("the hunter's photo analysis", () => {
+    const MIDNIGHT = Date.parse("2026-09-04T15:00:00Z") // 日本時間の 0 時
+    beforeEach(() => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date("2026-09-04T01:00:00Z"))
+    })
+    afterEach(() => vi.unstubAllEnvs())
 
-      await expect(checkGeminiRateLimit("hunter-analyze:u", 3)).resolves.toEqual({ success: true })
-      expect(mocks.limit).toHaveBeenCalledWith("hunter-analyze:u")
-      expect(mocks.eval.mock.calls[0][2]).toEqual(["3", "100", expect.stringMatching(/^\d+$/)])
+    it("checks the pace (10 a minute) without using up one of today's photos", async () => {
+      const { checkHunterAnalyzeRateLimit } = await import("@/lib/upstash-rate-limiter")
+      await expect(checkHunterAnalyzeRateLimit("user-1")).resolves.toEqual({ success: true })
+      expect(mocks.slidingWindow).toHaveBeenCalledWith(10, "60 s")
+      expect(mocks.limit).toHaveBeenCalledExactlyOnceWith("hunter-analyze:user-1")
 
-      // 残りの枠が 1 回の解析に足りなければ、Redis に聞く前に止める
+      const soon = Date.now() + 30_000
+      mocks.limit.mockResolvedValueOnce({ success: false, reset: soon })
+      await expect(checkHunterAnalyzeRateLimit("user-1")).resolves.toEqual({ success: false, reset: soon })
+      expect(mocks.eval).not.toHaveBeenCalled()
+    })
+
+    it("lets one person analyse 20 photos a day by default, and counts a photo as one however many AI calls it takes", async () => {
+      vi.stubEnv("GLOBAL_AI_DAY_UNITS", "500")
+      const { reserveHunterAnalysis } = await import("@/lib/upstash-rate-limiter")
+      await expect(reserveHunterAnalysis("user-1", 3)).resolves.toEqual({ success: true })
+      expect(mocks.eval.mock.calls[0].slice(1)).toEqual([
+        ["production:paid:daily:hunter-analyze:2026-09-04:user-1", "production:shared:ai:DAY:2026-09-04"],
+        ["3", "60", String(MIDNIGHT), "500", String(MIDNIGHT)],
+      ])
+    })
+
+    it("starts a new count at midnight in Japan", async () => {
+      vi.setSystemTime(new Date(MIDNIGHT))
+      const { reserveHunterAnalysis } = await import("@/lib/upstash-rate-limiter")
+      await reserveHunterAnalysis("user-1", 3)
+      expect(mocks.eval.mock.calls[0].slice(1)).toEqual([
+        ["production:paid:daily:hunter-analyze:2026-09-05:user-1"],
+        ["3", "60", String(Date.parse("2026-09-05T15:00:00Z"))],
+      ])
+    })
+
+    it("says that today's photos are used up only when that is what stopped it", async () => {
+      vi.stubEnv("GLOBAL_AI_MINUTE_UNITS", "50")
+      vi.stubEnv("GLOBAL_AI_DAY_UNITS", "500")
+      vi.stubEnv("GLOBAL_AI_MONTH_UNITS", "5000")
+      vi.spyOn(console, "error").mockImplementation(() => undefined)
+      const { reserveHunterAnalysis } = await import("@/lib/upstash-rate-limiter")
+      const stoppedBy = async (window: number) => {
+        mocks.eval.mockResolvedValueOnce([0, window])
+        return reserveHunterAnalysis("user-1", 3)
+      }
+      // 早く戻る順: 全体の 1 分 → 本人の 1 日 → 全体の 1 日 → 全体の 1 か月
+      await expect(stoppedBy(1)).resolves.toEqual({ success: false, reset: Date.now() + 60_000 })
+      await expect(stoppedBy(2)).resolves.toEqual({ success: false, reset: MIDNIGHT, daily: true })
+      await expect(stoppedBy(3)).resolves.toEqual({ success: false, reset: MIDNIGHT })
+      await expect(stoppedBy(4)).resolves.toEqual({ success: false, reset: Date.parse("2026-09-30T15:00:00Z") })
+      expect(mocks.eval.mock.calls[0][1]).toEqual([
+        expect.stringContaining("shared:ai:MINUTE"), expect.stringContaining("hunter-analyze:2026-09-04:user-1"),
+        expect.stringContaining("shared:ai:DAY"), expect.stringContaining("shared:ai:MONTH"),
+      ])
+      // 数えられないときは止める(上限が外れたまま動かない)
+      mocks.eval.mockRejectedValueOnce(new Error("down"))
+      await expect(reserveHunterAnalysis("user-1", 3)).resolves.toEqual({ success: false, unavailable: true })
+    })
+
+    it.each([
+      [undefined, "60", "300"],
+      ["100", "300", "1500"],
+      ["1", "3", "15"],
+    ])("follows the setting %j, and gives the shared demo account five people's worth", async (setting, units, demoUnits) => {
+      vi.stubEnv("HUNTER_ANALYZE_DAILY_RATE_LIMIT", setting)
+      const { reserveHunterAnalysis } = await import("@/lib/upstash-rate-limiter")
+      expect((await reserveHunterAnalysis("user-1", 3)).success).toBe(true)
+      expect((await reserveHunterAnalysis("demo", 3, { demo: true })).success).toBe(true)
+      expect(mocks.eval.mock.calls.map((call) => call[2][1])).toEqual([units, demoUnits])
+    })
+
+    it.each(["0", "", "20枚", "-5", "2.5"])("stops everyone, the demo too, when the setting is %j (0 or unreadable), and does not promise tomorrow", async (setting) => {
+      vi.stubEnv("HUNTER_ANALYZE_DAILY_RATE_LIMIT", setting)
+      const { reserveHunterAnalysis } = await import("@/lib/upstash-rate-limiter")
+      await expect(reserveHunterAnalysis("user-1", 3)).resolves.toEqual({ success: false, reset: MIDNIGHT })
+      await expect(reserveHunterAnalysis("demo", 3, { demo: true })).resolves.toEqual({ success: false, reset: MIDNIGHT })
+      expect(mocks.eval).not.toHaveBeenCalled()
+    })
+
+    it("stops before asking Redis when the app-wide budget cannot cover one photo", async () => {
       vi.stubEnv("GLOBAL_AI_DAY_UNITS", "2")
-      expect((await checkGeminiRateLimit("hunter-analyze:u", 3)).success).toBe(false)
-      expect(mocks.limit).toHaveBeenCalledTimes(1)
-    } finally {
-      vi.unstubAllEnvs()
-    }
+      const { reserveHunterAnalysis } = await import("@/lib/upstash-rate-limiter")
+      await expect(reserveHunterAnalysis("user-1", 3)).resolves.toEqual({ success: false, reset: MIDNIGHT })
+      expect(mocks.eval).not.toHaveBeenCalled()
+    })
   })
 
   it("caps the hunter's photo crops per user per day and per month by default, apart from posted photos", async () => {
@@ -478,6 +553,7 @@ describe("checkPaidApiRateLimit", () => {
     await expect(checkPaidApiRateLimit("ai", "user-1")).resolves.toEqual({
       success: false,
       reset: Date.parse("2026-09-04T15:00:00.000Z"),
+      daily: true,
     })
   })
 

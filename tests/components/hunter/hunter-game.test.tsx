@@ -163,6 +163,19 @@ describe("HunterGame — 危険が 1 つも出なかったとき", () => {
   })
 })
 
+describe("HunterGame — きょうの写真の分を使い切ったとき", () => {
+  it("また あした と伝える(写真を送る前の画面に残り、まちがった結果は出さない)", async () => {
+    vi.clearAllMocks()
+    window.localStorage.clear()
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(429, { error: "しゃしんを しらべるのは、きょうは ここまで。つづきは また あした！" })))
+    render(<HunterGame />)
+    await sendPhoto()
+    expect(await screen.findByRole("alert")).toHaveTextContent("しゃしんを しらべるのは、きょうは ここまで。つづきは また あした！")
+    expect(screen.getByRole("button", { name: /OK！はじめる/ })).toBeEnabled()
+    expect(screen.queryByText("たんけんモード")).not.toBeInTheDocument()
+  })
+})
+
 describe("HunterGame — 結果画面の導線と採点契約", () => {
   beforeEach(() => {
     vi.clearAllMocks()

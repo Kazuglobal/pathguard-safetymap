@@ -46,7 +46,8 @@ vi.mock("@/lib/upstash-rate-limiter", async () => {
   )
   return {
     ...actual,
-    checkGeminiRateLimit: vi.fn().mockResolvedValue({ success: true }),
+    checkHunterAnalyzeRateLimit: vi.fn().mockResolvedValue({ success: true }),
+    reserveHunterAnalysis: vi.fn().mockResolvedValue({ success: true }),
     checkApiRateLimit: vi.fn().mockResolvedValue({ success: true }),
   }
 })
@@ -67,7 +68,8 @@ import { applyMissionProgress, recordSafetyQuestAttemptAndAward } from "@/lib/db
 import { analyzeHunterImage } from "@/lib/hunter/hunter-ai"
 import { logAnalyzeFallback, logReviewMissing, logSurveyMissing } from "@/lib/hunter/observability"
 import { claimSessionScore, getAnswerKey, isAnswerCacheConfigured, putAnswerKey } from "@/lib/hunter/answer-cache"
-import { checkApiRateLimit, checkGeminiRateLimit } from "@/lib/upstash-rate-limiter"
+import { checkApiRateLimit, checkHunterAnalyzeRateLimit, reserveHunterAnalysis } from "@/lib/upstash-rate-limiter"
+import { DEMO_ACCOUNT_EMAIL } from "@/lib/auth/demo-account"
 import { uploadMaskedPhoto, createPhotoSignedUrl } from "@/lib/hunter/storage"
 import { writeAuditLog } from "@/lib/hunter/audit"
 import { logApiUsage } from "@/lib/api-usage-logger"
@@ -147,7 +149,8 @@ describe("/api/hunter/analyze", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockAuth(mockUser)
-    vi.mocked(checkGeminiRateLimit).mockResolvedValue({ success: true })
+    vi.mocked(checkHunterAnalyzeRateLimit).mockResolvedValue({ success: true })
+    vi.mocked(reserveHunterAnalysis).mockResolvedValue({ success: true })
   })
 
   it("requires auth", async () => {
@@ -157,20 +160,81 @@ describe("/api/hunter/analyze", () => {
     expect(res.status).toBe(401)
   })
 
-  it("returns 429 when rate limited", async () => {
-    vi.mocked(checkGeminiRateLimit).mockResolvedValue({ success: false, reset: Date.now() + 60_000 })
+  it("returns 429 when rate limited, before reading the photo or using up one of today's photos", async () => {
+    vi.mocked(checkHunterAnalyzeRateLimit).mockResolvedValue({ success: false, reset: Date.now() + 60_000 })
+    const { POST } = await import("@/app/api/hunter/analyze/route")
+    const req = makeJsonRequest("http://localhost/api/hunter/analyze", validBody)
+    const res = await POST(req)
+    expect(res.status).toBe(429)
+    expect(res.headers.get("Retry-After")).toBeTruthy()
+    expect((await res.json()).error).toContain("しばらく後に")
+    expect(req.bodyUsed).toBe(false)
+    expect(reserveHunterAnalysis).not.toHaveBeenCalled()
+    expect(analyzeHunterImage).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["broken JSON", "{"],
+    ["an empty body", "{}"],
+    ["no consent", JSON.stringify({ ...validBody, consent: undefined })],
+    ["something that is not a photo", JSON.stringify({ ...validBody, imageBase64: "https://example.com/a.jpg" })],
+  ])("does not use up one of today's photos for %s", async (_name, body) => {
+    const { POST } = await import("@/app/api/hunter/analyze/route")
+    const res = await POST(new NextRequest("http://localhost/api/hunter/analyze", { method: "POST", body }))
+    expect(res.status).toBe(400)
+    expect(checkHunterAnalyzeRateLimit).toHaveBeenCalledWith("user-1")
+    expect(reserveHunterAnalysis).not.toHaveBeenCalled()
+  })
+
+  it("refuses a body too large to be a photo before reading it, and does not use up one of today's photos", async () => {
+    const { POST } = await import("@/app/api/hunter/analyze/route")
+    const req = new NextRequest("http://localhost/api/hunter/analyze", {
+      method: "POST",
+      headers: { "content-length": String(60 * 1024 * 1024) },
+      body: JSON.stringify(validBody),
+    })
+    const res = await POST(req)
+    expect(res.status).toBe(413)
+    expect(req.bodyUsed).toBe(false)
+    expect(reserveHunterAnalysis).not.toHaveBeenCalled()
+    expect(analyzeHunterImage).not.toHaveBeenCalled()
+  })
+
+  it("tells the child to come back tomorrow when today's photos are used up (waiting a minute would not help)", async () => {
+    vi.mocked(reserveHunterAnalysis).mockResolvedValue({ success: false, reset: Date.now() + 5 * 60 * 60_000, daily: true })
     const { POST } = await import("@/app/api/hunter/analyze/route")
     const res = await POST(makeJsonRequest("http://localhost/api/hunter/analyze", validBody))
     expect(res.status).toBe(429)
-    expect(res.headers.get("Retry-After")).toBeTruthy()
+    expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(4 * 60 * 60)
+    expect((await res.json()).error).toBe("しゃしんを しらべるのは、きょうは ここまで。つづきは また あした！")
+    expect(analyzeHunterImage).not.toHaveBeenCalled()
+  })
+
+  it("gives the shared demo account its own allowance, and explains that others may have used it up", async () => {
+    mockAuth({ ...mockUser, email: DEMO_ACCOUNT_EMAIL })
+    vi.mocked(reserveHunterAnalysis).mockResolvedValue({ success: false, reset: Date.now() + 60 * 60_000, daily: true })
+    const { POST } = await import("@/app/api/hunter/analyze/route")
+    const res = await POST(makeJsonRequest("http://localhost/api/hunter/analyze", validBody))
+    expect(reserveHunterAnalysis).toHaveBeenCalledWith("user-1", 3, { demo: true })
+    expect(res.status).toBe(429)
+    expect((await res.json()).error).toBe("デモは みんなで つかっているよ。しゃしんを しらべるのは、きょうは ここまで。また あした ためしてね！")
+  })
+
+  it.each([mockUser.email, DEMO_ACCOUNT_EMAIL])("does not promise tomorrow when something other than today's photos stopped it (%s)", async (email) => {
+    mockAuth({ ...mockUser, email })
+    vi.mocked(reserveHunterAnalysis).mockResolvedValue({ success: false, reset: Date.now() + 60 * 60_000 })
+    const { POST } = await import("@/app/api/hunter/analyze/route")
+    const res = await POST(makeJsonRequest("http://localhost/api/hunter/analyze", validBody))
+    expect(res.status).toBe(429)
+    expect((await res.json()).error).toContain("しばらく後に")
+    expect(analyzeHunterImage).not.toHaveBeenCalled()
   })
 
   it("reserves the shared AI budget for all three calls of one analysis (two surveys + one review)", async () => {
     vi.mocked(analyzeHunterImage).mockResolvedValue(exploreResult([detectedHazard]) as any)
     const { POST } = await import("@/app/api/hunter/analyze/route")
     await POST(makeJsonRequest("http://localhost/api/hunter/analyze", validBody))
-    expect(checkGeminiRateLimit).toHaveBeenCalledTimes(1)
-    expect(checkGeminiRateLimit).toHaveBeenCalledWith("hunter-analyze:user-1", 3)
+    expect(reserveHunterAnalysis).toHaveBeenCalledExactlyOnceWith("user-1", 3, { demo: false })
     // 切り出す方法を渡し忘れると、エラーにならずに拡大なしの解析になる
     expect(vi.mocked(analyzeHunterImage).mock.calls[0][1].cropper).toEqual(expect.any(Function))
   })

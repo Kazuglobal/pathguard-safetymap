@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 
 import { getActor } from "@/lib/auth/actor"
+import { isDemoAccountEmail } from "@/lib/auth/demo-account"
 import { saveHunterPhoto } from "@/lib/db/repos/hunter.repo"
 import { fetchNearbyAccidentStats } from "@/lib/traffic-accident/server"
 import { buildAccidentSummary } from "@/lib/hunter/accident-context"
@@ -9,6 +10,8 @@ import { imagesCropperFor } from "@/lib/hunter/photo-crop"
 import { AI_CALLS_PER_ANALYSIS } from "@/lib/hunter/survey-prompt"
 import { logApiUsage } from "@/lib/api-usage-logger"
 import { calculateCost } from "@/lib/api-cost-calculator"
+import { MAX_HAZARD_ANALYSIS_BODY_BYTES } from "@/lib/hazard-game-request"
+import { readBoundedJsonObject } from "@/lib/read-bounded-json"
 import { buildGuideMode } from "@/lib/hunter/fallback-hazards"
 import { putAnswerKey } from "@/lib/hunter/answer-cache"
 import { toCachedHazardKey } from "@/lib/hunter/answer-key"
@@ -22,8 +25,9 @@ import {
 } from "@/lib/hunter/storage"
 import { writeAuditLog } from "@/lib/hunter/audit"
 import {
-  checkGeminiRateLimit,
+  checkHunterAnalyzeRateLimit,
   rateLimitedResponse,
+  reserveHunterAnalysis,
 } from "@/lib/upstash-rate-limiter"
 import {
   getSanitizedGeminiVisionModel,
@@ -61,6 +65,11 @@ function logHunterAiUsage(usage: HunterAiUsage): void {
     ...(usage.ok ? {} : { error_message: usage.provider === "anthropic" ? "unusable answer; fell back to Gemini" : "request failed" }),
   })
 }
+
+/** きょうの分が終わったときに、子どもの画面へそのまま出す文(待っても きょうは使えないので「あした」と言う)。 */
+const DAILY_LIMIT_MESSAGE = "しゃしんを しらべるのは、きょうは ここまで。つづきは また あした！"
+/** 共用のデモでは、まだ 1 枚も調べていない人にも出る。みんなで使っていることを伝える。 */
+const DEMO_DAILY_LIMIT_MESSAGE = "デモは みんなで つかっているよ。しゃしんを しらべるのは、きょうは ここまで。また あした ためしてね！"
 
 /** 写真の保持期限。サーバ側で now() から算出する。日数はプライバシーポリシーの表と同じ値(lib/retention/policy.ts) */
 const PHOTO_RETENTION_DAYS = RETENTION_DAYS.hunterPhoto
@@ -138,24 +147,30 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "認証が必要です" }, { status: 401 })
   }
 
-  const rate = await checkGeminiRateLimit(`hunter-analyze:${actor.id}`, AI_CALLS_PER_ANALYSIS)
+  const rate = await checkHunterAnalyzeRateLimit(actor.id)
   if (!rate.success) {
     return rateLimitedResponse(rate.reset)
   }
 
-  let body: unknown
-  try {
-    body = await request.json()
-  } catch {
-    return NextResponse.json({ error: "リクエストJSONが正しくありません" }, { status: 400 })
+  const body = await readBoundedJsonObject(request, MAX_HAZARD_ANALYSIS_BODY_BYTES)
+  if (body.ok === false) {
+    const error = body.status === 413 ? "写真が大きすぎます" : "リクエストJSONが正しくありません"
+    return NextResponse.json({ error }, { status: body.status })
   }
 
-  const parsed = parseAnalyzeBody(body)
+  const parsed = parseAnalyzeBody(body.data)
   if (!parsed.ok) {
     return NextResponse.json({ error: parsed.error }, { status: 400 })
   }
 
   const { imageBase64, pin, save } = parsed.data
+
+  const demo = isDemoAccountEmail(actor.email)
+  const quota = await reserveHunterAnalysis(actor.id, AI_CALLS_PER_ANALYSIS, { demo })
+  if (!quota.success) {
+    const dailyMessage = demo ? DEMO_DAILY_LIMIT_MESSAGE : DAILY_LIMIT_MESSAGE
+    return rateLimitedResponse(quota.reset, quota.daily ? dailyMessage : undefined)
+  }
 
   // 事故統計は失敗してもゲームを止めない (graceful degrade)。
   const accidentStats = await fetchNearbyAccidentStats(pin)
