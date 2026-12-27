@@ -1,15 +1,21 @@
 name: Full Tests
 
-# すべてのテストを PR ごとに流す。ほかのワークフローは選んだテストだけを流すので、
-# 変えた場所とは別の所で起きた失敗は、ここで見つける。秘密の値は使わない。
+# すべてのテストを流す(ブラウザを動かす tests/**/*.spec.ts は除く)。ほかのワークフローは選んだテストだけを
+# 流すので、変えた場所とは別の所で起きた失敗は、ここで見つける。秘密の値は使わない。
+#
+# main でも流すのは、PR だけでは調べきれない状態があるため。
+#   - 画像のワークフローが GITHUB_TOKEN で足したコミットには、PR のチェックが付かない
+#   - 別々に合格した2つの PR が、合わさると失敗することがある
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: full-tests-pr-${{ github.event.pull_request.number }}
+  group: full-tests-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -31,6 +37,7 @@ jobs:
       - name: Run script tests
         run: |
           node --test scripts/cloudflare/*.test.mjs
+          python3 scripts/migrate/audit-traffic-source.test.py
           python3 -m unittest discover -s tests/scripts -p test_school_district_import.py
       - name: Run all application tests
         run: pnpm exec vitest run tests

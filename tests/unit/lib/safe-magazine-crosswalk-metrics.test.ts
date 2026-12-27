@@ -23,7 +23,7 @@ describe("横断歩道記事の統計指標", () => {
       .replace(/\r\n/g, "\n") // Windows の作業フォルダでは改行が CRLF になる
     expect(markdown).toContain("# " + article.title)
     expect(markdown.slice(markdown.indexOf("### リード")).trim()).toBe(article.content.trim())
-    const card = getLandingSafeMagazinePreview().find((item) => item.slug === slug)
+    const card = getLandingSafeMagazinePreview(Infinity).find((item) => item.slug === slug)
     expect(card?.title).toBe(article.title)
     expect(card?.excerpt).toBe(article.excerpt)
   })

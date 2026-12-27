@@ -73,8 +73,7 @@ describe("editorial copy alignment", () => {
     unmount()
 
     // 新しい記事に印があるかは日によって変わるので、印を付けた記事で確かめる
-    const [item] = getAllNewsItems().map(toNewsFeedItem)
-    render(<NewsFeedClient items={[{ ...item, isBreaking: true }]} />)
+    render(<NewsFeedClient items={[toNewsFeedItem({ ...getAllNewsItems()[0], isBreaking: true })]} />)
     expect(screen.getByText("注目")).toBeInTheDocument()
     expect(screen.queryByText("速報")).not.toBeInTheDocument()
   })
