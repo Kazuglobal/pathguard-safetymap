@@ -61,7 +61,10 @@ export function ReportNextSteps({ report, routes, selectedRoute, onSelectRoute, 
               {point}
             </label>
           ))}
-          <Link href="/safety-quest/adventure" className="inline-flex min-h-11 items-center font-bold text-emerald-800 underline underline-offset-4">
+          <Link href="/lp/school-route-safety#checklist" className="flex min-h-11 items-center font-bold text-emerald-800 underline underline-offset-4">
+            印刷できる親子の点検シートを開く
+          </Link>
+          <Link href="/safety-quest/adventure" className="flex min-h-11 items-center font-bold text-emerald-800 underline underline-offset-4">
             写真なしで危険予測ゲームをする
           </Link>
         </div>

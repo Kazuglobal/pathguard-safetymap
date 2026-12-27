@@ -57,6 +57,7 @@ describe("危険箇所からの確認", () => {
     const onSelectRoute = vi.fn()
     render(<ReportNextSteps report={report} routes={[current, other]} selectedRoute={current} onSelectRoute={onSelectRoute} />)
     await user.click(screen.getByText("親子で点検する"))
+    expect(screen.getByRole("link", { name: /点検シート/ })).toHaveAttribute("href", "/lp/school-route-safety#checklist")
     expect(screen.getByRole("link", { name: /写真なし/ })).toHaveAttribute("href", "/safety-quest/adventure")
     const item = screen.getAllByRole("checkbox")[0]
     await user.click(item)
