@@ -219,6 +219,11 @@
 }
 @media (max-width: 899px) and (max-height: 700px) {
   .page { min-height: 605px; }
+  /* 縦に3つならぶボタンに、右下の出典の「i」が重ならないように、ボタンを低くして、地図も150pxより低くしない */
+  .stage { min-height: auto; }
+  .map { min-height: 150px; }
+  .controls { top: 6px; }
+  .controls button { height: 36px; }
   .deck { padding-block: 6px max(6px, env(safe-area-inset-bottom)); }
   .periods { margin-bottom: 6px; }
   .periods button { min-height: 0; padding-block: 3px; }

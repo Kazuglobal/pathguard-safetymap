@@ -143,14 +143,13 @@ export default function ReplayMap({ overlays, area, points, hour, selected, tour
       for (const walk of walks) for (const coord of walk.coords) bounds.extend(coord)
     } else for (const [lng, lat] of shape.geometry.coordinates[0]) bounds.extend([lng, lat])
     map.getSource<mapboxgl.GeoJSONSource>('area')?.setData(shape)
-    const width = map.getContainer().clientWidth
+    const { clientWidth: width, clientHeight: height } = map.getContainer()
     const wide = width >= 900
-    map.fitBounds(bounds, {
-      duration: 0, maxZoom: 17,
-      padding: { left: wide && !collapsed ? 385 : 24, right: wide ? 75 : 24,
-        top: walks.length ? 65 : wide ? 30 : 46, bottom: 56 },
-      retainPadding: false,
-    })
+    // 小さいスマホで検索の欄を開いていると、地図は150pxほどの高さしかない。円とピンを、左上のボタンの下ではなく右に置く
+    const low = height < 200 && !walks.length
+    const padding = low ? { left: 180, right: 52, top: 10, bottom: 40 }
+      : { left: wide && !collapsed ? 385 : 24, right: wide ? 75 : 24, top: walks.length ? 65 : wide ? 30 : 46, bottom: 56 }
+    map.fitBounds(bounds, { duration: 0, maxZoom: 17, padding, retainPadding: false })
     setWholeZoom(map.getZoom())
   }, [area, map, walks, collapsed])
 
