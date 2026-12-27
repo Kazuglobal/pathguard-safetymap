@@ -62,6 +62,20 @@ type ViewMode = "list" | "creation" | "edit"
 
 const COMPARISON_LIMIT = 3
 
+function walkingLineBounds(points: [number, number][], start: [number, number] | null, end: [number, number] | null) {
+  const [lng, lat] = points[0]
+  const bounds: [number, number, number, number] = [lng, lat, lng, lat]
+  // 徒歩経路の端が道路に補正されても、利用者が指定したピンも画面内に残す。
+  for (const point of [start, ...points, end]) {
+    if (!point) continue
+    bounds[0] = Math.min(bounds[0], point[0])
+    bounds[1] = Math.min(bounds[1], point[1])
+    bounds[2] = Math.max(bounds[2], point[0])
+    bounds[3] = Math.max(bounds[3], point[1])
+  }
+  return bounds
+}
+
 function readComparison(key: string) {
   try {
     const ids: unknown = JSON.parse(sessionStorage.getItem(key) ?? "[]")
@@ -753,15 +767,6 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
           distance_meters: Number.isFinite(route.distance) && route.distance >= 1 ? Math.round(route.distance) : undefined,
           estimated_time_minutes: Number.isFinite(route.duration) && route.duration > 0 ? Math.ceil(route.duration / 60) : undefined,
         })
-        const [firstLng, firstLat] = line[0]
-        const bounds: [number, number, number, number] = [firstLng, firstLat, firstLng, firstLat]
-        for (const [lng, lat] of line) {
-          bounds[0] = Math.min(bounds[0], lng)
-          bounds[1] = Math.min(bounds[1], lat)
-          bounds[2] = Math.max(bounds[2], lng)
-          bounds[3] = Math.max(bounds[3], lat)
-        }
-        mapRef.current?.fitBounds?.(bounds, { padding: 48, duration: 0, maxZoom: 17 })
       } catch (err) {
         if (request.signal.aborted) return
         setValidationError(
@@ -1653,7 +1658,10 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
             mapStyle={DEFAULT_MAPBOX_STYLE}
             initialViewState={editorInitialViewState}
             onIdle={({ target }) => {
-              if (showSketch && target.getLayer("route-line-layer")) setRenderedLine(creationPoints)
+              // 住所検索の応答時点では地図が未初期化のことがある。線の準備後に一度だけ合わせる。
+              if (!showSketch || !target.getLayer("route-line-layer")) return
+              target.fitBounds(walkingLineBounds(creationPoints, startPoint, endPoint), { padding: 48, duration: 0, maxZoom: 17 })
+              setRenderedLine(creationPoints)
             }}
             onClick={
               viewMode === "creation" && (inputMode === "click" || inputMode === "route")
@@ -1805,8 +1813,8 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
             <RouteLinePreview points={creationPoints} />
           </div>
         )}
-        {mapToken && viewMode === "creation" && !showSketch && (
-          <div className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-white/95 px-3 py-1 text-xs font-bold shadow-sm">
+        {mapToken && viewMode === "creation" && !(inputMode === "route" && hasLine) && (
+          <div className="pointer-events-none absolute bottom-9 left-3 rounded-md bg-white/95 px-3 py-1 text-xs font-bold shadow-sm">
             {inputMode === "route"
               ? isLoadingRoute
                 ? "ルート検索中..."
@@ -1814,7 +1822,7 @@ export function RouteManager({ onRouteSelect }: RouteManagerProps) {
                   ? "開始地点をタップ"
                   : !endPoint
                     ? "終了地点をタップ"
-                    : hasLine ? "ルート生成完了" : "線を作成できません"
+                    : "線を作成できません"
               : inputMode === "draw"
                 ? isDrawing
                   ? "描画中..."
