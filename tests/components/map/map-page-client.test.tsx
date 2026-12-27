@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/components/map/map-container", () => ({
   default: (props: {
     autoOpenReport?: boolean
+    onAutoOpenReportHandled?: () => void
     preferredRouteId?: string | null
     initialReportId?: string | null
     onTopDetailsVisibleChange?: (isVisible: boolean) => void
@@ -25,6 +26,7 @@ vi.mock("@/components/map/map-container", () => ({
         <button type="button" onClick={() => props.onTopDetailsVisibleChange?.(true)}>open-details</button>
         <button type="button" onClick={() => props.onTopDetailsVisibleChange?.(false)}>fold-details</button>
         <button type="button" onClick={() => props.onBusyChange?.(true)}>open-form</button>
+        <button type="button" onClick={props.onAutoOpenReportHandled}>report-ready</button>
         <button type="button" onClick={() => props.onBusyChange?.(false)}>close-form</button>
       </div>
     )
@@ -87,6 +89,8 @@ describe("MapPageClient", () => {
       )
     })
 
+    expect(mocks.replace).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText("report-ready"))
     await waitFor(() => {
       expect(mocks.replace).toHaveBeenCalledWith("/map?routeId=abc", { scroll: false })
     })

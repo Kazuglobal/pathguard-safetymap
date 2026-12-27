@@ -493,6 +493,7 @@ function lastMap() {
 
 function renderMapContainer(props?: {
   autoOpenReport?: boolean
+  onAutoOpenReportHandled?: () => void
   preferredRouteId?: string | null
   initialReportId?: string | null
 }) {
@@ -592,7 +593,7 @@ describe('MapContainer characterization', () => {
         return { ok: true, json: async () => ({ markers: [] }) } as Response
       })
 
-      renderMapContainer({ initialReportId: 'rejected-1' })
+      render(<MapContainer initialReportId="rejected-1" />, { reactStrictMode: true })
 
       await waitFor(() => {
         expect(h.captured.detailModal).toEqual(
@@ -969,6 +970,9 @@ describe('MapContainer characterization', () => {
 
       expect(h.captured.reportForms.isReportFormOpen).toBe(true)
       expect(h.captured.reportForms.selectedLocation).toEqual([139.6917, 35.6895])
+      expect(h.captured.reportForms.locationSource).toBe('center')
+      fireMapClick(139.72, 35.67)
+      expect(h.captured.reportForms.selectedLocation).toEqual([139.72, 35.67])
       expect(h.captured.reportForms.locationSource).toBe('manual')
     })
 
@@ -995,8 +999,11 @@ describe('MapContainer characterization', () => {
     })
 
     it('autoOpenReport: デスクトップはフォーム、モバイルは地点選択モードが開く', () => {
-      renderMapContainer({ autoOpenReport: true })
+      const handled = vi.fn()
+      renderMapContainer({ autoOpenReport: true, onAutoOpenReportHandled: handled })
+      expect(handled).not.toHaveBeenCalled()
       fireMapLoad()
+      expect(handled).toHaveBeenCalledTimes(1)
       expect(h.captured.reportForms.isReportFormOpen).toBe(true)
     })
 

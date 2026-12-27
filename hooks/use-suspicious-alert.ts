@@ -12,7 +12,7 @@ import {
 } from "react"
 import mapboxgl from "mapbox-gl"
 import { useSearchParams } from "next/navigation"
-import type { DangerReport } from "@/lib/types"
+import type { DangerReport, LocationSelectionSource } from "@/lib/types"
 import type { DangerReportSubmitPayload } from "@/components/danger-report/danger-report-form"
 import type { SuspiciousAlertFormPayload } from "@/components/danger-report/suspicious-alert-form"
 import type { useToast } from "@/components/ui/use-toast"
@@ -25,7 +25,6 @@ import {
 } from "@/lib/suspicious-alert"
 import { resolveSuspiciousModerationOutcome } from "@/lib/suspicious-moderation-response"
 
-type LocationSelectionSource = "manual" | "gps" | null
 
 interface UseSuspiciousAlertParams {
   mapRef: MutableRefObject<mapboxgl.Map | null>

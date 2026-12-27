@@ -68,10 +68,10 @@ export function useDangerMarkers({
     }> = []
 
     const removeRenderedMarkers = () => {
-      for (const { marker, unmount } of markerResources.splice(0)) {
-        marker.remove()
-        unmount?.()
-      }
+      const previous = markerResources.splice(0)
+      for (const { marker } of previous) marker.remove()
+      // 別の React ツリーを地図の更新中に同期で unmount しない。
+      if (previous.length) queueMicrotask(() => previous.forEach(({ unmount }) => unmount?.()))
     }
 
     const addMarker = (

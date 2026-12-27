@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 import DangerReportForm from "@/components/danger-report/danger-report-form"
@@ -183,9 +183,60 @@ describe("DangerReportForm", () => {
     vi.unstubAllGlobals()
   })
 
+  const goToPhotoStep = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByTestId("location-confirm-toggle"))
+    await user.click(screen.getByTestId("danger-type-traffic"))
+    await user.click(screen.getByTestId("danger-level-3"))
+    await user.click(screen.getByTestId("wizard-next"))
+  }
+
+  it("地図中央・交通・レベル3を自動で確定せず、入力前に写真と位置の扱いを伝える", async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn()
+    const { container } = render(
+      <DangerReportForm onSubmit={onSubmit} onCancel={vi.fn()} locationSource="center" selectedLocation={[139.7, 35.65]} />
+    )
+    const next = screen.getByTestId("wizard-next")
+    expect(next).toBeDisabled()
+    expect(screen.getByText(/地図の中央/)).toBeInTheDocument()
+    expect(screen.getByTestId("report-privacy")).toHaveTextContent(/ぼかし.*外部のAI/)
+    expect(screen.getByTestId("report-privacy")).toHaveTextContent(/約100m.*住所検索/)
+    expect(screen.getByTestId("danger-type-traffic")).toHaveAttribute("aria-checked", "false")
+    expect(screen.getByTestId("danger-level-3")).toHaveAttribute("aria-checked", "false")
+    await user.click(screen.getByTestId("location-confirm-toggle"))
+    await user.click(screen.getByTestId("danger-type-traffic"))
+    expect(next).toBeDisabled()
+    expect(screen.getByTestId("report-missing")).toHaveTextContent("危険度")
+    await user.click(screen.getByTestId("danger-level-3"))
+    expect(next).toBeEnabled()
+    fireEvent.submit(container.querySelector("form")!)
+    expect(onSubmit).not.toHaveBeenCalled()
+    await user.click(screen.getByTestId("location-confirm-toggle"))
+    expect(next).toBeDisabled()
+  })
+
+  it("GPSを含むピンの変更後は、再確認するまで送れない", async () => {
+    const user = userEvent.setup()
+    const props = { onSubmit: vi.fn(), onCancel: vi.fn(), locationSource: "gps" as const }
+    const { rerender } = render(<DangerReportForm {...props} selectedLocation={[139.7, 35.65]} />)
+    await user.click(screen.getByTestId("danger-type-disaster"))
+    await user.click(screen.getByTestId("danger-level-4"))
+    expect(screen.getByTestId("wizard-next")).toBeDisabled()
+    await user.click(screen.getByTestId("gps-confirm-toggle"))
+    await user.click(screen.getByTestId("wizard-next"))
+    await user.click(screen.getByTestId("wizard-next"))
+    expect(screen.getByTestId("wizard-submit")).toBeInTheDocument()
+    rerender(<DangerReportForm {...props} selectedLocation={[139.71, 35.65]} />)
+    expect(screen.getByTestId("gps-confirm-toggle")).toHaveAttribute("aria-checked", "false")
+    expect(screen.getByTestId("wizard-next")).toBeDisabled()
+    expect(screen.queryByTestId("wizard-submit")).not.toBeInTheDocument()
+    expect(screen.getByTestId("danger-type-disaster")).toHaveAttribute("aria-checked", "true")
+    expect(screen.getByTestId("danger-level-4")).toHaveAttribute("aria-checked", "true")
+  })
+
   /** ウィザードを「おくる」ステップまで進める */
   const goToSendStep = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(screen.getByTestId("wizard-next")) // きけん → しゃしん
+    await goToPhotoStep(user)
     await user.click(screen.getByTestId("wizard-next")) // しゃしん → おくる
   }
 
@@ -194,7 +245,7 @@ describe("DangerReportForm", () => {
     container: HTMLElement,
   ) => {
     URL.createObjectURL = vi.fn(() => "blob:original") as typeof URL.createObjectURL
-    await user.click(screen.getByTestId("wizard-next"))
+    await goToPhotoStep(user)
     const originalInput = container.querySelectorAll('input[type="file"]')[0] as HTMLInputElement
     const pngFile = new File(
       [Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
@@ -285,7 +336,7 @@ describe("DangerReportForm", () => {
       />
     )
 
-    await user.click(screen.getByTestId("wizard-next")) // きけん → しゃしん
+    await goToPhotoStep(user)
 
     expect(screen.getByText("シミュレーション要約")).toBeInTheDocument()
     expect(screen.getByText("危険要約")).toBeInTheDocument()
@@ -308,7 +359,7 @@ describe("DangerReportForm", () => {
       />
     )
 
-    await user.click(screen.getByTestId("wizard-next"))
+    await goToPhotoStep(user)
     expect(screen.getByTestId("photo-requirements")).toHaveTextContent("JPEG・PNG・WebP")
     const originalInput = container.querySelectorAll('input[type="file"]')[0] as HTMLInputElement
     const pngFile = new File([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], "street.png", { type: "image/png" })
@@ -334,7 +385,7 @@ describe("DangerReportForm", () => {
       />
     )
 
-    await user.click(screen.getByTestId("wizard-next"))
+    await goToPhotoStep(user)
     const originalInput = container.querySelectorAll('input[type="file"]')[0] as HTMLInputElement
     await user.upload(originalInput, new File([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], "street.png", { type: "image/png" }))
 
@@ -354,7 +405,7 @@ describe("DangerReportForm", () => {
       />
     )
 
-    await user.click(screen.getByTestId("wizard-next"))
+    await goToPhotoStep(user)
     const originalInput = container.querySelectorAll('input[type="file"]')[0] as HTMLInputElement
     const heic = new File([Uint8Array.from([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63])], "IMG_0001.HEIC", { type: "image/heic" })
     await user.upload(originalInput, heic, { applyAccept: false })
@@ -382,7 +433,7 @@ describe("DangerReportForm", () => {
       />
     )
 
-    await user.click(screen.getByTestId("wizard-next"))
+    await goToPhotoStep(user)
     const originalInput = container.querySelectorAll('input[type="file"]')[0] as HTMLInputElement
     const pngFile = new File(
       [Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
@@ -429,7 +480,7 @@ describe("DangerReportForm", () => {
       />
     )
 
-    await user.click(screen.getByTestId("wizard-next")) // きけん → しゃしん
+    await goToPhotoStep(user)
     await screen.findByText(/ばしょの しゃしんを とろう/)
 
     const originalInput = container.querySelectorAll('input[type="file"]')[0] as HTMLInputElement

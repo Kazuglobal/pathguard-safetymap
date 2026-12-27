@@ -3,7 +3,9 @@
 import { useRef, useState, useEffect, useMemo } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { AlertTriangle, Share2, Loader2, Flag } from "lucide-react"
-import type { DangerReport } from "@/lib/types"
+import type { DangerReport, UserRoute } from "@/lib/types"
+import { ReportNextSteps } from "./detail/report-next-steps"
+import { PUBLIC_DANGER_REPORT_STATUSES } from "@/lib/danger-report-status"
 import { ImageZoomOverlay } from "@/components/ui/image-zoom-overlay"
 import { useAccidentStats } from "@/hooks/use-accident-stats"
 import { useMediaQuery } from "@/hooks/use-media-query"
@@ -47,6 +49,9 @@ interface DangerReportDetailModalProps {
   allReports?: DangerReport[]
   /** 近隣報告タップ時にその報告へ表示を切り替える */
   onNearbyReportSelect?: (report: DangerReport) => void
+  routes?: UserRoute[]
+  selectedRoute?: UserRoute | null
+  onSelectRoute?: (id: string) => void
 }
 
 export default function DangerReportDetailModal({
@@ -58,6 +63,9 @@ export default function DangerReportDetailModal({
   onAccidentNavigate,
   allReports,
   onNearbyReportSelect,
+  routes,
+  selectedRoute,
+  onSelectRoute,
 }: DangerReportDetailModalProps) {
   // Zoom overlay state
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null)
@@ -66,6 +74,7 @@ export default function DangerReportDetailModal({
   const supabaseClient = optionalSupabase?.supabase ?? null
   const { toast } = useToast()
   const shareCardRef = useRef<HTMLDivElement | null>(null)
+  const commentsRef = useRef<HTMLDivElement>(null)
   const [isSharing, setIsSharing] = useState(false)
   const [isReporting, setIsReporting] = useState(false)
 
@@ -199,7 +208,7 @@ export default function DangerReportDetailModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className={dialogContentClassName}>
+      <DialogContent className={`${dialogContentClassName} grid-cols-[minmax(0,1fr)] [overflow-wrap:anywhere]`}>
         {/* Accessible title/description (visually hidden) */}
         <DialogTitle className="sr-only">{report.title}</DialogTitle>
         <DialogDescription className="sr-only">
@@ -238,6 +247,21 @@ export default function DangerReportDetailModal({
 
         {/* 5. Metadata Bar */}
         <ReportMetadataBar report={report} />
+
+        <div className="px-4 py-3 md:px-6">
+          <ReportNextSteps
+            key={report.id}
+            report={report}
+            routes={routes}
+            selectedRoute={selectedRoute}
+            onSelectRoute={onSelectRoute}
+            showSave={!!supabaseClient && PUBLIC_DANGER_REPORT_STATUSES.some((status) => status === report.status)}
+            onOpenComments={() => {
+              commentsRef.current?.focus({ preventScroll: true })
+              commentsRef.current?.scrollIntoView({ block: "start" })
+            }}
+          />
+        </div>
 
         {/* 6. Accident Statistics */}
         <ReportAccidentSection
@@ -290,8 +314,8 @@ export default function DangerReportDetailModal({
         </div>
 
         {/* 8. Comments */}
-        <div className="px-4 md:px-6 py-4 border-t border-gray-100">
-          <ReportCommentSection reportId={report.id} />
+        <div ref={commentsRef} tabIndex={-1} className="px-4 md:px-6 py-4 border-t border-gray-100">
+          <ReportCommentSection key={report.id} reportId={report.id} reportStatus={report.status} />
         </div>
       </DialogContent>
 

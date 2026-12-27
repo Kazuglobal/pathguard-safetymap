@@ -23,12 +23,12 @@ import {
 } from "lucide-react"
 import { useToast } from "@/components/ui/use-toast"
 import ImagePreviewDialog from "./image-preview-dialog"
-import type { DangerReport } from "@/lib/types"
+import type { DangerReport, LocationSelectionSource } from "@/lib/types"
 import { compressImage, fileToBase64 } from "@/lib/image-utils"
 import { useMaskedPhotoPicker } from "@/components/media/use-masked-photo-picker"
 import { urlOrDataUrlToBlob } from "@/lib/data-url-utils"
 import { tankenTokens } from "@/lib/design/tanken"
-import { REPORT_ENTRY_LABEL } from "@/lib/report-entry"
+import { REPORT_ENTRY_LABEL, REPORT_PRIVACY_BEFORE_ENTRY } from "@/lib/report-entry"
 import {
   TankenButton,
   PaperCard,
@@ -76,10 +76,11 @@ interface DangerReportFormProps {
   onSubmit: (data: DangerReportSubmitPayload) => Promise<{ reportId: string; imageUrl: string | null }>
   onCancel: () => void
   selectedLocation: [number, number] | null
-  locationSource?: "manual" | "gps" | null
+  locationSource?: LocationSelectionSource
   selectedRouteId?: string | null
   selectedRouteName?: string | null
   isMobileFullscreen?: boolean
+  withoutMap?: boolean
 }
 
 export type DangerReportSubmitPayload = Partial<DangerReport> & {
@@ -229,6 +230,7 @@ export default function DangerReportForm({
   selectedRouteId = null,
   selectedRouteName = null,
   isMobileFullscreen = false,
+  withoutMap = false,
 }: DangerReportFormProps) {
   const { toast } = useToast()
   const pathname = usePathname()
@@ -237,8 +239,8 @@ export default function DangerReportForm({
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [title, setTitle] = useState("")
   const [description, setDescription] = useState("")
-  const [dangerType, setDangerType] = useState<string>("traffic")
-  const [dangerLevel, setDangerLevel] = useState<number>(3)
+  const [dangerType, setDangerType] = useState<string | null>(null)
+  const [dangerLevel, setDangerLevel] = useState<number | null>(null)
   // ���摜�֘A�̏��
   const [originalImageFile, setOriginalImageFile] = useState<File | null>(null)
   const [originalImagePreview, setOriginalImagePreview] = useState<string | null>(null)
@@ -255,15 +257,15 @@ export default function DangerReportForm({
   const [uploadProgress, setUploadProgress] = useState(0)
   const [cameraError, setCameraError] = useState<string | null>(null)
   const isGpsLocation = locationSource === "gps"
-  const [isGpsLocationConfirmed, setIsGpsLocationConfirmed] = useState(false)
-
-  useEffect(() => {
-    if (isGpsLocation) {
-      setIsGpsLocationConfirmed(false)
-      return
-    }
-    setIsGpsLocationConfirmed(true)
-  }, [isGpsLocation, selectedLocation?.[0], selectedLocation?.[1]])
+  const locationKey = selectedLocation ? `${locationSource}:${selectedLocation.join(",")}` : null
+  const [confirmedLocation, setConfirmedLocation] = useState<string | null>(null)
+  const locationConfirmed = !!locationKey && locationKey === confirmedLocation
+  const pinLabel = isGpsLocation ? "GPSの現在地" : locationSource === "center" ? "地図の中央（自動）" : "地図で選んだ場所"
+  const missing = [
+    !locationConfirmed && "場所",
+    !dangerType && "種別",
+    !dangerLevel && "危険度",
+  ].filter(Boolean)
 
   const [riskAnalysis, setRiskAnalysis] = useState<RiskAnalysisItem[] | null>(null)
   const [autoGenLoading, setAutoGenLoading] = useState(false)
@@ -289,6 +291,18 @@ export default function DangerReportForm({
   // ウィザード進行状態(0:きけん 1:しゃしん 2:おくる 3:かんりょう)
   const [step, setStep] = useState(0)
   const [stepDir, setStepDir] = useState<1 | -1>(1)
+  const wizardRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!confirmedLocation || locationConfirmed || step === 3 || isSubmitting) return
+    setConfirmedLocation(null)
+    setStepDir(-1)
+    setStep(0)
+  }, [confirmedLocation, locationConfirmed, step, isSubmitting])
+
+  useEffect(() => {
+    wizardRef.current?.scrollIntoView?.({ block: "start", behavior: "instant" })
+  }, [step])
   const reduceMotion = useReducedMotion()
 
   // 一括生成用の状態
@@ -1156,29 +1170,13 @@ export default function DangerReportForm({
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    if (!selectedLocation) {
-      toast({
-        title: "エラー",
-        description: "地図上で位置を選択してください。",
-        variant: "destructive",
-      })
-      return
-    }
+    if (step !== 2 || isSubmitting || !selectedLocation || !locationConfirmed || !dangerType || !dangerLevel) return
 
     // 入力検証
     if (!title.trim()) {
       toast({
         title: "エラー",
         description: "タイトルを入力してください。",
-        variant: "destructive",
-      })
-      return
-    }
-
-    if (isGpsLocation && !isGpsLocationConfirmed) {
-      toast({
-        title: "確認が必要です",
-        description: "現在地の確認チェックを入れてから送信してください。",
         variant: "destructive",
       })
       return
@@ -1269,7 +1267,6 @@ export default function DangerReportForm({
     }
   }
 
-  const canSubmit = !!selectedLocation && (!isGpsLocation || isGpsLocationConfirmed)
   const showVlmPanel = vlmStatus !== "idle" || submittedReportId
   const extractedQuickSummary = extractSimulationQuickSummary(vlmResult)
   const preSubmitQuickSummary = extractPreSubmitSimulationQuickSummary(
@@ -1321,24 +1318,7 @@ export default function DangerReportForm({
   }
 
   const goNext = () => {
-    if (step === 0) {
-      if (!selectedLocation) {
-        toast({
-          title: "ばしょが えらばれていないよ",
-          description: "ちずを タップして ばしょを えらんでね。",
-          variant: "destructive",
-        })
-        return
-      }
-      if (isGpsLocation && !isGpsLocationConfirmed) {
-        toast({
-          title: "ばしょの かくにんを してね",
-          description: "「この ばしょで OK」を おしてから すすんでね。",
-          variant: "destructive",
-        })
-        return
-      }
-    }
+    if (missing.length > 0) return
     setStepDir(1)
     setStep((s) => Math.min(s + 1, 2))
   }
@@ -1352,20 +1332,16 @@ export default function DangerReportForm({
     }
   }
 
-  // 危険度レベル変更ハンドラー
-  const handleDangerLevelChange = (value: string) => {
-    setDangerLevel(Number.parseInt(value, 10))
-  }
-
   const selectedTypeInfo = DANGER_TYPES.find((t) => t.id === dangerType)
-  const titleSuggestions = TITLE_SUGGESTIONS[dangerType] ?? TITLE_SUGGESTIONS.other
+  const titleSuggestions = (dangerType && TITLE_SUGGESTIONS[dangerType]) || TITLE_SUGGESTIONS.other
 
   return (
     <div
       className={
         isMobileFullscreen ? "flex min-h-full flex-col px-4 pb-2 pt-3" : "flex flex-col p-4"
       }
-      style={{ fontFamily: tankenTokens.font.family, wordBreak: "keep-all", overflowWrap: "break-word" }}
+      style={{ fontFamily: tankenTokens.font.family, overflowWrap: "anywhere" }}
+      ref={wizardRef}
       data-testid="danger-report-wizard"
     >
       {/* ヘッダー - モバイルフルスクリーン時は親で表示するため非表示 */}
@@ -1413,6 +1389,14 @@ export default function DangerReportForm({
                   </div>
                 )}
 
+                <aside
+                  data-testid="report-privacy"
+                  className="rounded-xl border bg-white/75 px-3 py-2 text-[12px] font-bold leading-relaxed"
+                  style={{ color: C.inkSoft, borderColor: tankenTokens.border.soft }}
+                >
+                  {REPORT_PRIVACY_BEFORE_ENTRY} 表札や車のナンバーも隠してください。
+                </aside>
+
                 {/* ばしょ */}
                 {selectedLocation ? (
                   <PaperCard tone="green" className="flex items-center gap-3 p-3">
@@ -1424,10 +1408,10 @@ export default function DangerReportForm({
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-[14px] font-black leading-tight" style={{ color: C.ink }}>
-                        ちずに ピンを たてたよ
+                        {withoutMap ? "GPSの現在地を使うよ" : `${pinLabel}にピンがあるよ`}
                       </p>
                       <p className="mt-0.5 text-[12px] font-bold leading-snug" style={{ color: C.inkSoft }}>
-                        {isMobileFullscreen
+                        {withoutMap ? "場所が違うときは「住所や地図から選ぶ」を使ってね" : isMobileFullscreen
                           ? "ばしょを かえたいときは「地点を変更」からね"
                           : "ばしょを かえたいときは ちずを クリックしてね"}
                       </p>
@@ -1437,40 +1421,39 @@ export default function DangerReportForm({
                   <PaperCard tone="accent" className="flex items-center gap-3 p-3">
                     <MapPin className="h-5 w-5 shrink-0" style={{ color: C.accentStrong }} />
                     <p className="text-[13px] font-black" style={{ color: C.accentStrong }}>
-                      ちずを タップして ばしょを えらんでね
+                      {withoutMap ? "上のボタンで ばしょを えらんでね" : "ちずを タップして ばしょを えらんでね"}
                     </p>
                   </PaperCard>
                 )}
 
-                {/* GPS確認(現在地由来のとき) */}
-                {isGpsLocation && selectedLocation && (
+                {selectedLocation && (
                   <button
                     type="button"
                     role="switch"
-                    aria-checked={isGpsLocationConfirmed}
-                    data-testid="gps-confirm-toggle"
-                    onClick={() => setIsGpsLocationConfirmed(!isGpsLocationConfirmed)}
+                    aria-checked={locationConfirmed}
+                    data-testid={isGpsLocation ? "gps-confirm-toggle" : "location-confirm-toggle"}
+                    onClick={() => setConfirmedLocation(locationConfirmed ? null : locationKey)}
                     className={`flex w-full items-center gap-3 rounded-[16px] border-2 p-3 text-left ${tankenTokens.cls.focus}`}
                     style={{
-                      background: isGpsLocationConfirmed ? C.primarySoft : C.sunSoft,
-                      borderColor: isGpsLocationConfirmed ? "rgba(21,158,114,.5)" : "rgba(226,168,18,.5)",
+                      background: locationConfirmed ? C.primarySoft : C.sunSoft,
+                      borderColor: locationConfirmed ? "rgba(21,158,114,.5)" : "rgba(226,168,18,.5)",
                     }}
                   >
                     <span
                       className="grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 transition-colors"
                       style={{
-                        background: isGpsLocationConfirmed ? C.primary : "#fff",
-                        borderColor: isGpsLocationConfirmed ? C.primaryStrong : "rgba(67,57,43,.25)",
+                        background: locationConfirmed ? C.primary : "#fff",
+                        borderColor: locationConfirmed ? C.primaryStrong : "rgba(67,57,43,.25)",
                       }}
                     >
-                      {isGpsLocationConfirmed && <Check className="h-4 w-4 text-white" strokeWidth={3.4} />}
+                      {locationConfirmed && <Check className="h-4 w-4 text-white" strokeWidth={3.4} />}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[13.5px] font-black leading-tight" style={{ color: C.ink }}>
-                        いまいる ばしょで OK！
+                        {withoutMap ? "いまいる場所で報告するよ" : "ピンの場所を確認したよ"}
                       </span>
                       <span className="mt-0.5 block text-[12px] font-bold leading-snug" style={{ color: C.inkSoft }}>
-                        GPSの ばしょは すこし ずれることがあるよ。ちずの ピンを みてね。
+                        {isGpsLocation ? "GPSは ずれることがあるよ。場所が合っているか確かめてね。" : "きけんを みつけた ばしょと あっているかな？"}
                       </span>
                     </span>
                   </button>
@@ -1821,6 +1804,7 @@ export default function DangerReportForm({
                       しゃしん {originalImagePreview ? 1 + processedImagePreviews.length : processedImagePreviews.length}まい
                     </span>
                   </div>
+                  {locationConfirmed && <p className="text-[13px] font-bold">{pinLabel}を確認済み</p>}
                   {!selectedLocation && (
                     <p className="text-[12px] font-black" style={{ color: C.danger }}>
                       {isMobileFullscreen
@@ -1966,6 +1950,11 @@ export default function DangerReportForm({
               paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 0.6rem)",
             }}
           >
+            {step === 0 && (
+              <p role="status" data-testid="report-missing" className="mb-1.5 rounded-lg bg-[#FBF5E9] px-1 py-1 text-center text-[13px] font-black" style={{ color: C.ink }}>
+                {missing.length ? `未確認の項目　${missing.join("・")}` : "場所・種別・危険度を確認しました"}
+              </p>
+            )}
             <div className="flex gap-2">
               {step > 0 && (
                 <TankenButton variant="paper" onClick={goBack} className="flex-1" testId="wizard-back">
@@ -1974,7 +1963,7 @@ export default function DangerReportForm({
                 </TankenButton>
               )}
               {step < 2 ? (
-                <TankenButton variant="green" onClick={goNext} className="flex-[2]" testId="wizard-next">
+                <TankenButton variant="green" onClick={goNext} disabled={missing.length > 0} className="flex-[2]" testId="wizard-next">
                   つぎへ
                   <ArrowRight className="h-5 w-5" strokeWidth={2.8} />
                 </TankenButton>
@@ -1982,7 +1971,7 @@ export default function DangerReportForm({
                 <TankenButton
                   variant="accent"
                   type="submit"
-                  disabled={isSubmitting || !canSubmit || !title.trim()}
+                  disabled={isSubmitting || missing.length > 0 || !title.trim()}
                   className="flex-[2]"
                   testId="wizard-submit"
                 >

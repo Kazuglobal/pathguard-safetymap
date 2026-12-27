@@ -43,7 +43,7 @@ describe("useDangerMarkers", () => {
     mocks.roots.length = 0
   })
 
-  it("ズーム再描画とアンマウント時にMapbox MarkerとReact rootを破棄する", () => {
+  it("ズーム再描画とアンマウント時にピンは即座に、別のReact rootは描画後に破棄する", async () => {
     const handlers = new Map<string, () => void>()
     const map = {
       getZoom: vi.fn(() => 15),
@@ -113,11 +113,15 @@ describe("useDangerMarkers", () => {
 
     handlers.get("zoomend")?.()
     expect(mocks.markers[0].remove).toHaveBeenCalledTimes(1)
+    expect(mocks.roots[0].unmount).not.toHaveBeenCalled()
+    await Promise.resolve()
     expect(mocks.roots[0].unmount).toHaveBeenCalledTimes(1)
 
     expect(mocks.markers).toHaveLength(2)
     unmount()
     expect(mocks.markers[1].remove).toHaveBeenCalledTimes(1)
+    expect(mocks.roots[1].unmount).not.toHaveBeenCalled()
+    await Promise.resolve()
     expect(mocks.roots[1].unmount).toHaveBeenCalledTimes(1)
     expect(map.off).toHaveBeenCalledWith("zoomend", expect.any(Function))
   })

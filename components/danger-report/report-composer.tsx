@@ -9,7 +9,7 @@ import { useDangerReportSubmit } from "@/hooks/use-danger-report-submit"
 import { useSupabase } from "@/components/providers/supabase-provider"
 import { useToast } from "@/components/ui/use-toast"
 import { tankenTokens } from "@/lib/design/tanken"
-import { REPORT_ENTRY_LABEL, REPORT_PATH } from "@/lib/report-entry"
+import { REPORT_ENTRY_LABEL, REPORT_PATH, REPORT_PRIVACY_BEFORE_ENTRY } from "@/lib/report-entry"
 
 export default function ReportComposer() {
   const { supabase } = useSupabase()
@@ -131,6 +131,7 @@ export default function ReportComposer() {
             selectedLocation={selectedLocation}
             locationSource={locationSource}
             isMobileFullscreen
+            withoutMap
           />
         </div>
       </div>
@@ -169,6 +170,9 @@ export default function ReportComposer() {
             </li>
           ))}
         </ol>
+        <p className="mt-3 rounded-xl bg-white/95 p-3 text-xs font-semibold leading-relaxed" style={{ color: t.color.ink }}>
+          {REPORT_PRIVACY_BEFORE_ENTRY}
+        </p>
 
         {/* 報告の入口は、どこから入っても地図つきの報告フォームにそろえる(UIUX改装 項目5) */}
         <Link

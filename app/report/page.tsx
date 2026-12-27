@@ -14,6 +14,7 @@ import { AlertTriangle, Bookmark, Heart, Images, MapPin, MessageCircle, Loader2 
 import ImagePreviewDialog from "@/components/danger-report/image-preview-dialog"
 import { LongPressZoomableImage } from "@/components/ui/long-press-zoomable-image"
 import { ReportCommentSection } from "@/components/comments/report-comment-section"
+import { ReportNextSteps } from "@/components/danger-report/detail/report-next-steps"
 import { useReportInteractionsBatch } from "@/hooks/use-report-interactions"
 import { PUBLIC_DANGER_REPORT_STATUSES } from "@/lib/danger-report-status"
 import { isDateOnly } from "@/lib/report-dates"
@@ -764,10 +765,14 @@ export default function ReportHubPage() {
                     <Badge variant="outline">危険度 {selectedReport.danger_level ?? "?"}</Badge>
                   </div>
 
+                  <ReportNextSteps key={selectedReport.id} report={selectedReport} />
+
                   {/* コメントセクション */}
                   <div className="border-t pt-6">
                     <ReportCommentSection
+                      key={selectedReport.id}
                       reportId={selectedReport.id}
+                      reportStatus={selectedReport.status}
                     />
                   </div>
                 </div>
