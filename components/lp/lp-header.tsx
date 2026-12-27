@@ -63,12 +63,12 @@ function HeaderActions() {
 export function LpHeader() {
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center px-3 pt-2.5 md:pt-3.5">
-      <div className="pointer-events-auto flex h-14 w-full items-center justify-between gap-2 rounded-full bg-white pl-5 pr-1.5 leading-normal shadow-[0_8px_30px_rgba(20,53,35,0.16)] md:w-auto md:gap-8 md:pl-6">
+      <div className="pointer-events-auto flex min-h-14 w-full min-w-0 max-w-full flex-wrap items-center justify-between gap-1 rounded-[28px] bg-white pl-3 pr-1.5 leading-normal shadow-[0_8px_30px_rgba(20,53,35,0.16)] sm:gap-2 sm:pl-5 md:w-auto md:gap-8 md:pl-6">
         <Link href="/lp" aria-label="PathGuardian 紹介ページの先頭へ" className="flex items-center">
           <BrandLogo size="compact" />
         </Link>
 
-        <nav aria-label="紹介ページの中の移動" className="hidden items-center gap-4 whitespace-nowrap md:flex lg:gap-6">
+        <nav aria-label="紹介ページの中の移動" className="hidden items-center gap-3 whitespace-nowrap md:flex lg:gap-6">
           {NAV_LINKS.map((link) => (
             <a
               key={link.href}

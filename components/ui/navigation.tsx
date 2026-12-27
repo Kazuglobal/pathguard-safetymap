@@ -370,17 +370,16 @@ export function Navigation({
                   key={item.key}
                   type="button"
                   className={cn(
-                    "relative flex min-w-0 flex-1 flex-col items-center justify-end gap-0.5 pb-2 text-[12px] font-black leading-tight",
+                    "group relative flex min-w-0 flex-1 flex-col items-center justify-end gap-0.5 pb-2 text-[12px] font-black leading-tight",
                     tankenTokens.cls.focus
                   )}
                   style={{ color: C.inkSoft }}
                   aria-label={item.label}
                   onClick={() => setIsReportOpen(true)}
                 >
-                  <motion.span
-                    whileTap={reduce ? undefined : { scale: 0.9, y: 3 }}
-                    transition={tankenTokens.spring}
-                    className="absolute -top-6 flex h-[3.5rem] w-[3.5rem] items-center justify-center rounded-full border-2"
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-6 flex h-[3.5rem] w-[3.5rem] items-center justify-center rounded-full border-2 motion-safe:transition-transform motion-safe:group-active:translate-y-[3px] motion-safe:group-active:scale-90"
                     style={{
                       background: C.sun,
                       borderColor: "rgba(67,57,43,.22)",
@@ -388,7 +387,7 @@ export function Navigation({
                     }}
                   >
                     <LupeFace size={40} />
-                  </motion.span>
+                  </span>
                   {item.mobileLabelLines ? (
                     // 2行にしても中央の丸と重ならないよう、行の高さを詰める
                     <span className="mt-auto block text-center leading-none" aria-hidden="true">

@@ -57,8 +57,9 @@
 .tag { position: absolute; top: 22px; padding: 3px 18px; border-radius: 99px; background: #fff; font-size: 15px; font-weight: 700; }
 .tag[data-side="left"] { left: 22px; }
 .tag[data-side="right"] { right: 22px; }
-.divider { position: absolute; top: 0; bottom: 0; left: var(--edge); width: 3px; margin-left: -1.5px; background: #fff; }
-.divider > div { position: absolute; left: 50%; top: 56%; translate: -50% -50%; display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: #fff; }
+.divider { --handle: 72px; --inset: calc(var(--handle) / 2 + 6px); position: absolute; inset: 0; pointer-events: none; }
+.divider::before { content: ""; position: absolute; inset-block: 0; left: var(--edge); width: 3px; translate: -50% 0; background: #fff; }
+.divider > div { position: absolute; left: clamp(var(--inset), var(--edge), 100% - var(--inset)); top: 56%; translate: -50% -50%; display: grid; place-items: center; width: var(--handle); height: var(--handle); border-radius: 50%; background: #fff; pointer-events: auto; }
 .divider svg { width: 32px; height: 32px; }
 .advice { background: #fff; padding-top: 30px; }
 .advice > div { display: grid; grid-template-columns: 1fr 1.5fr; gap: 10px 40px; }
@@ -92,7 +93,7 @@
   .sky[data-scene="rain"][data-tilted="true"] .umbrella { transform: translateY(0) scale(1, 1.26); }
   .umbrellaButtons button { flex: 1; padding-inline: 12px; }
   .compare { height: 70svh; }
-  .divider > div { width: 62px; height: 62px; }
+  .divider { --handle: 62px; }
   .lensRoad { height: 74svh; }
   .device { height: 64%; border-width: 7px; border-radius: 32px; }
   .pin { padding: 6px 10px; font-size: 12px; }

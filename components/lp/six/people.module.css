@@ -34,7 +34,7 @@
   .who button { min-height: 52px; border-radius: 16px; background: #eef2f0; font-size: 16px; }
   .who button::after { display: none; }
   .who button[aria-pressed="true"] { background: var(--lp-hedge); color: #fff; }
-  .panel { grid-template-columns: 1fr; }
+  .panel { grid-template-columns: minmax(0, 1fr); }
   .screens { min-height: 0; margin-inline: -24px; padding: 34px 16px 0; border-radius: 0; }
   .screens[data-kind="phone"] > div { width: 47%; }
   .screens[data-kind="browser"] { padding: 34px 0 34px 24px; }
