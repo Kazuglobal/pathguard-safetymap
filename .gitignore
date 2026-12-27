@@ -153,6 +153,9 @@ header.txt
 # -----------------------------------------
 /public/cesium/
 
+# ニュース・特集の表紙はビルド時に元の JPEG から生成
+/public/images/editorial-covers/
+
 # MediaPipe WASM（copy-mediapipeスクリプトで node_modules から再生成）
 # モデル(.tflite)は再生成されないため public/mediapipe/models は追跡する
 /public/mediapipe/wasm/

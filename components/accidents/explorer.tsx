@@ -17,6 +17,7 @@ import type { SchoolSearchResult } from '@/lib/school-search'
 import { getStoredAccidentsArea, setStoredAccidentsArea } from '@/lib/user-region'
 import { AreaPicker } from './area-picker'
 import { FilterBar } from './filter-bar'
+import { MapLoading } from './map-loading'
 import { cardId, PlaceList } from './place-list'
 
 const PlaceMap = dynamic(() => import('./place-map'), { ssr: false, loading: () => <div className="h-full bg-paper-deep" /> })
@@ -92,7 +93,7 @@ export default function AccidentExplorer() {
   // 「現在地」の答えを待っているか。待つ間に町や学校を選んだら、あとから届いた現在地で上書きしない
   const waiting = useRef(false)
   const [located, setLocated] = useState(false)
-  const [pickerOpen, setPickerOpen] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState<boolean | null>(area.prefecture ? false : null)
   const [shown, setShown] = useState(FIRST_SHOWN)
   const { location, isLoading: locating, error: locationError, requestLocation } = useCurrentLocation({ showErrorToast: false })
   const data = useAccidentPlaces(area, origin, index)
@@ -102,8 +103,8 @@ export default function AccidentExplorer() {
   useEffect(() => {
     if (area.prefecture) return
     const { prefecture, town } = getStoredAccidentsArea()
+    setPickerOpen(!prefecture)
     if (prefecture) goTo({ ...state, area: { prefecture, municipality: town } }, 'replace')
-    else setPickerOpen(true)
     // 開いた直後の1回だけ。あとで「全国」を選んだときに、前の町へ戻さない
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -206,6 +207,9 @@ export default function AccidentExplorer() {
   const spotText = topOnly ? `件数の多い${spots}` : showsSingles ? spots : isFiltered ? `${years}年で${minimum}件以上起きた場所のうち、条件に合うのは${spots}` : `${minimum}件以上起きた場所 ${spots}`
   // ふだんは出していない、1件だけの死亡事故の場所。あることは伝えて、すぐ見られるようにする
   const hiddenFatal = useMemo(() => (data.status !== 'ready' || filters.fatalOnly || data.file?.topOnly ? 0 : rankPlaces(data.places.filter((place) => place.fatalOnly), { ...filters, fatalOnly: true }).length), [data, filters])
+  // 前の町を確認するまで、選択欄の開閉で地図の位置を動かさない。
+  if (pickerOpen === null) return <MapLoading />
+
   const fatalNote = hiddenFatal > 0 && (
     <p className="flex flex-wrap items-center justify-between gap-x-3 rounded-xl bg-paper-deep px-3 text-sm leading-6">
       <span className="py-2">{ranked.length > 0 && 'このほか、'}1件だけの死亡事故の場所が{hiddenFatal}か所あります。</span>

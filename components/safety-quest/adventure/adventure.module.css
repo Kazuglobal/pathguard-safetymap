@@ -53,7 +53,9 @@
 }
 .loading {
   display: grid;
-  min-height: 80svh;
+  min-height: 32svh;
+  align-content: center;
+  gap: 12px;
   place-items: center;
   color: var(--green);
 }

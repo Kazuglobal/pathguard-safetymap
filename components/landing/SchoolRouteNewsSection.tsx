@@ -1,5 +1,5 @@
 import Link from "next/link"
-import Image from "next/image"
+import { EditorialCover } from "@/components/editorial-cover"
 import { ChevronRight, AlertTriangle, AlertCircle, Construction, FileText, Users, MapPin, Clock, Newspaper } from "lucide-react"
 import { formatLandingNewsDate, getLandingNewsPreview } from "@/lib/landing-news-preview"
 import { tankenTokens } from "@/lib/design/tanken"
@@ -70,13 +70,7 @@ export function SchoolRouteNewsSection() {
                     style={{ backgroundColor: `${item.categoryColor}15` }}
                   >
                     {item.thumbnailUrl ? (
-                      <Image
-                        src={item.thumbnailUrl}
-                        alt=""
-                        fill
-                        className="object-cover"
-                        sizes="96px"
-                      />
+                      <EditorialCover src={item.thumbnailUrl} alt="" sizes="96px" />
                     ) : (
                       <div className="absolute inset-0 flex items-center justify-center">
                         {IconComponent && (

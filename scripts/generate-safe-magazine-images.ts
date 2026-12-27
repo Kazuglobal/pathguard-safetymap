@@ -50,6 +50,138 @@ Technical specifications:
 // 記事ごとの画像設定（高品質プロンプト）
 const ARTICLE_IMAGES: ImageConfig[] = [
   {
+    articleId: "2026-12-26-crosswalk-pedestrian-priority-5years",
+    articleSlug: "crosswalk-pedestrian-priority-5years",
+    category: "danger-ranking",
+    title: "歩行者の死亡事故の7割は横断中——横断歩道まで歩く",
+    thumbnailPrompt: `Create a warm Japanese editorial illustration about a parent and a child choosing to walk the extra distance to a proper zebra crossing instead of cutting straight across the road.
+
+Composition: a single illustration, viewed from across the street at a slight angle. In the middle distance, a Japanese elementary school child in a yellow school cap and a winter coat, with a randoseru backpack, walks hand in hand with a parent along the pavement towards a clearly marked zebra crossing a little further ahead. Both are seen from behind and three-quarters, faces not detailed.
+
+Main focus:
+- The zebra crossing ahead: crisp white stripes across the asphalt, a pedestrian crossing sign on a pole beside it, a stop line painted before it
+- A car has come to a complete stop behind the stop line, waiting, its brake lights glowing softly
+- The pair are walking past a nearer point where a gap between parked cars would have tempted a shortcut; that gap is visible but they are passing it by, continuing towards the crossing
+
+Background:
+- A quiet Japanese residential street in late December: a green-painted pedestrian belt along the kerb, a guardrail on the far side, a school zone sign at the corner, low garden walls, bare trees, a vending machine and a distant low apartment block
+- Low winter afternoon light, long soft shadows, clear pale sky
+
+Mood: Calm, patient and quietly sensible — the small virtue of the detour. No collision, no near miss, no injury, no alarm, nobody being scolded, no speeding car.
+Style: Japanese manga/anime inspired editorial illustration, soft winter light, clean lines, gentle shading
+Color palette: Cool winter blues and greys with warm amber afternoon light, the white of the crossing stripes as the brightest element, a green accent from the pedestrian belt
+Avoid (negative prompt): photographic realistic faces, identifiable real people, real brand logos, recognisable real locations, depiction of a crash, a fall or an injury, blood, emergency vehicles, text overlays, any readable lettering or numbers anywhere in the image
+${QUALITY_SUFFIX}`,
+    contentImages: [
+      {
+        id: "where-crossings-happen",
+        prompt: `Create a wordless Japanese educational illustration, split into two equal panels side by side, contrasting two places where a pedestrian crosses a road. The image must contain absolutely no writing: no letters, no words, no numbers, no captions, no titles, no labels, no badges, no banners, no signage text, in any language. Everything is communicated by drawing alone.
+
+Left panel — crossing at the zebra crossing: a zebra crossing with crisp white stripes, a pedestrian crossing sign on a pole, a plain white transverse stop bar (a single unbroken white line, never a painted word) and a car halted behind that white line with its front wheels still. A child in a yellow school cap with a randoseru stands at the kerb with one hand raised, waiting, not yet stepping out. The scene is open and bright; sight lines between the child and the driver are clear and unobstructed, suggested by open space and even light.
+
+Right panel — crossing between parked cars: the same street further along, with a row of parked cars along the kerb and no crossing markings, no sign, no white line. A child figure is shown stepping out from the narrow gap between two parked vehicles. The parked bodywork blocks the view in both directions, suggested by deep shadow in the gap and the bulk of the vehicles cutting across the sight line. A moving car approaches in the lane beyond, its driver's view of the gap plainly obstructed. Nothing has happened yet: no impact, no contact, no fallen figure — only the obstructed view.
+
+Shared elements across both panels: the same Japanese residential street setting, a green-painted pedestrian belt along the kerb, a guardrail, low garden walls, bare winter trees, a school zone sign on a corner pole, soft low winter sunlight.
+
+Camera and framing: view both panels from a raised vantage point, roughly first-floor height, looking down the street at a shallow angle. Crop the composition so that the nearest few metres of road surface are outside the frame; no large area of empty foreground asphalt is visible in either panel.
+
+CRITICAL TEXT REQUIREMENTS: The road surface carries nothing but plain white stripes and plain unbroken white lines. There is no painted writing anywhere on the asphalt: no painted words, no painted kanji, no painted kana, no painted letters, no painted numerals, no speed numbers, no stop-word markings, no arrows containing characters, no pseudo-characters. Vehicle number plates are blank white rectangles. Signs carry pictograms only. Draw absolutely no text of any kind anywhere in the image, in any language.
+
+Mood: Instructive and calm, not frightening. The difference between the panels is carried by light, open space and sight lines, not by any depiction of injury.
+Style: Japanese manga/anime inspired educational illustration, clean lines, flat soft shading, clear visual hierarchy between the two panels
+Color palette: Cool winter blues and greys; the left panel brighter and more open with white crossing stripes and a green belt accent, the right panel darker and more enclosed with heavy shadow in the gap between the vehicles
+Avoid (negative prompt): photographic realistic faces, identifiable real people, real brand logos, recognisable real locations, depiction of a crash, a fall, contact or an injury, blood, emergency vehicles, text overlays, any readable lettering or numbers anywhere in the image
+${QUALITY_SUFFIX}`,
+        description: "横断する場所による見通しの違い。左＝横断歩道で渡る場面。白い縞模様の横断歩道、横断歩道の標識、停止線の手前で止まっている車、手を上げて歩道の端で待つ黄色い通学帽の子ども。子どもと運転者の視線が互いに通っている。右＝駐車車両の間から渡る場面。横断歩道も標識も停止線もなく、並んだ駐車車両のすきまから子どもが道路に出ようとしており、車体が左右の見通しを遮っている。車道の先から別の車が近づいているが、衝突は描かない",
+      },
+      {
+        id: "wait-until-it-stops",
+        prompt: `Create a wordless Japanese educational illustration, split into three equal vertical panels side by side, showing the correct order of actions for a child crossing at a zebra crossing. The image must contain absolutely no writing: no letters, no words, no numbers, no captions, no titles, no labels, no arrows containing text, no signage text, in any language. Everything is communicated by drawing alone.
+
+Panel 1 — show the intention: a Japanese elementary school child in a yellow school cap with a randoseru stands at the kerb at the end of a zebra crossing, one arm raised straight up, both feet firmly on the pavement, not yet on the road. A car is approaching in the distance.
+
+Panel 2 — wait for the car to stop: the same child, arm still raised, still standing on the pavement with both feet, while the approaching car has now come to a complete halt behind the stop line. Show stillness in the car: wheels not turning, body settled, brake lights glowing.
+
+Panel 3 — then cross: the child is now walking across the white stripes of the crossing, looking towards the stopped car, with the stopped vehicle clearly waiting behind the stop line and the road ahead clear.
+
+Shared elements across all three panels: the same Japanese residential street, the same zebra crossing and stop line, a green-painted pedestrian belt, a guardrail, a school zone sign on a corner pole, low garden walls, bare winter trees, soft low winter sunlight. Keep the child's posture and clothing consistent so the three panels read as one sequence.
+
+Mood: Patient, orderly and reassuring — the point is the pause between raising the hand and stepping out. No collision, no near miss, no fallen figure, no alarm.
+Style: Japanese manga/anime inspired educational illustration, clean lines, flat soft shading, clearly separated panels of equal size
+Color palette: Cool winter blues and greys with warm amber afternoon light, the white crossing stripes as the brightest element, a green accent from the pedestrian belt and a soft red glow from the brake lights
+Avoid (negative prompt): photographic realistic faces, identifiable real people, real brand logos, recognisable real locations, depiction of a crash, a fall or an injury, blood, emergency vehicles, text overlays, any readable lettering or numbers anywhere in the image
+${QUALITY_SUFFIX}`,
+        description: "横断歩道を渡るときの順番を3コマで示す図。1コマ目＝歩道の上で手を上げて渡る意思を見せる（まだ足は車道に出さない）、2コマ目＝手を上げたまま歩道で待ち、近づいてきた車が停止線の手前で完全に止まる、3コマ目＝止まった車を見ながら白い縞模様の上を渡る。手を上げることと渡り始めることの間に「待つ」が入ることを、同じ子ども・同じ横断歩道で連続して見せる",
+      },
+    ],
+  },
+  {
+    articleId: "2026-12-26-child-crime-victims-r7",
+    articleSlug: "child-crime-victims-r7",
+    category: "safety-tips",
+    title: "13歳未満の被害13,780件——冬休みに備える3つ",
+    thumbnailPrompt: `Create a warm Japanese editorial illustration about a parent and a child walking the neighbourhood during the winter school holiday to find the local "kodomo 110-ban no ie" safe house sticker in a shop window.
+
+Composition: a single illustration, three-quarter view from behind and slightly to the side. A Japanese elementary school child in a winter coat and a knitted hat points up at a small blank rectangular sticker in the glass door of a neighbourhood shop, while a parent stands beside the child, crouching slightly to follow the pointing hand. Faces are not detailed; the gesture of pointing and looking carries the scene. The sticker itself is a plain blank coloured rectangle with no writing and no symbols.
+
+Main focus:
+- The act of finding and pointing at the sticker: the child's raised arm, the parent's attentive posture, both looking at the same small bright rectangle on the glass
+- The shop front is open, lit and welcoming, with a soft warm glow spilling onto the pavement
+
+Background:
+- A quiet Japanese residential street in late December: a green-painted pedestrian belt along the kerb, a guardrail, low garden walls with evergreen hedges, bare trees, a utility pole, a vending machine further along, and a low apartment block in the distance
+- Late winter afternoon light with long soft shadows; a street lamp beginning to glow
+
+Mood: Warm, reassuring and practical — a small discovery on an ordinary walk, not a warning. No stranger figure, no pursuit, no fear, no distress, nobody hiding or watching.
+Style: Japanese manga/anime inspired editorial illustration, soft winter light, clean lines, gentle shading
+Color palette: Cool winter blues and greys outside, contrasted with the warm amber light of the shop front; a clear bright accent colour on the blank sticker
+Avoid (negative prompt): photographic realistic faces, identifiable real people, real brand logos, recognisable real locations, any depiction of an abduction, a stranger approaching or following a child, a frightened child, restraint, violence, police tape, emergency vehicles, text overlays, any readable lettering or numbers anywhere in the image
+${QUALITY_SUFFIX}`,
+    contentImages: [
+      {
+        id: "safety-map-three-eyes",
+        prompt: `Create a wordless Japanese educational illustration, split into three equal vertical panels side by side, showing the three kinds of places a child looks for when making a neighbourhood safety map with a parent. The image must contain absolutely no writing: no letters, no words, no numbers, no captions, no titles, no labels, no badges, no signage text, in any language. Everything is communicated by drawing alone.
+
+Panel 1 — easy to enter but hard to see into: the mouth of a narrow gap between two buildings, or the far end of a small car park, seen from the pavement. The space is open and reachable at the front but falls away into deep shadow; walls and parked vehicles block any view inside. No figure lurks there and nobody is hiding: the panel shows only the empty, shadowed space itself.
+
+Panel 2 — where people can see you: a bright, open stretch of the same neighbourhood — a shop front with its lights on, a bus stop, a wide crossroads with clear sight lines in every direction. A few neighbours go about their day at a distance, drawn as simple calm figures. The whole panel is evenly lit with no deep shadow.
+
+Panel 3 — where you can run for help: a welcoming shop doorway with a small blank coloured rectangular sticker on the glass, an open convenience store front, and a small neighbourhood police box further along the street. Warm light spills from the doorways onto the pavement. A child in a winter coat stands at the entrance, simply looking in, calm and unhurried.
+
+Shared elements across all three panels: the same Japanese residential neighbourhood, a green-painted pedestrian belt, a guardrail, low garden walls, bare winter trees, utility poles, soft low winter sunlight.
+
+Mood: Instructive, calm and reassuring. The difference between the panels is carried entirely by light, openness and sight lines — never by showing a threat. The sequence should end on safety and warmth.
+Style: Japanese manga/anime inspired educational illustration, clean lines, flat soft shading, three clearly separated panels of equal size
+Color palette: Panel 1 cool and shadowed in deep blue-grey, panel 2 bright and even in pale winter daylight, panel 3 warm amber light from the doorways with a clear bright accent on the blank sticker
+Avoid (negative prompt): photographic realistic faces, identifiable real people, real brand logos, recognisable real locations, any depiction of an abduction, a stranger approaching, following or watching a child, a lurking figure, a frightened or crying child, restraint, violence, police tape, emergency vehicles, text overlays, any readable lettering or numbers anywhere in the image
+${QUALITY_SUFFIX}`,
+        description: "親子で地域安全マップを作るときに子ども自身に見つけさせる3種類の場所。1コマ目＝入りやすくて見えにくい場所（建物のすきま、駐車場の奥。奥は深い影になり中が見通せないが、人影は描かない）、2コマ目＝人の目が届く場所（明かりのついた店先、バス停、見通しのよい交差点。全体が均一に明るい）、3コマ目＝逃げ込める場所（文字のない無地のステッカーが貼られた店の入口、開いているコンビニ、交番。入口から暖色の光がこぼれる）",
+      },
+      {
+        id: "winter-break-device-check",
+        prompt: `Create a wordless Japanese educational illustration showing a parent and a child sitting together at a low living-room table in winter, going through the settings of a newly unwrapped tablet and a handheld game console side by side. The image must contain absolutely no writing: no letters, no words, no numbers, no captions, no titles, no labels, no user interface text, no icons bearing letters, in any language. Every screen in the picture is shown as a soft blank glow or as plain abstract coloured shapes with no readable content.
+
+Composition: a single warm interior scene, viewed slightly from the side and above. A Japanese parent and an elementary-school-aged child sit next to each other on the floor at a low table. The parent holds the tablet so both can see it; the child leans in, one finger reaching towards the screen. A plain, invented handheld game device lies on the table beside them, its screen also glowing blank. This handheld must not resemble any real product: give it a single uniform matte light-grey body with the controls built into the body as plain grey buttons, no detachable side controllers, no coloured controller grips, no red or blue parts, no logos and no markings of any kind. Faces are soft and not detailed; the shared attention between the two carries the scene.
+
+Main focus:
+- The two of them looking at the same screen together, deciding something as a pair rather than the parent taking the device away
+- A small padlock drawn as a simple wordless pictogram glows gently at the centre of the tablet screen, suggesting a protective setting being switched on
+- Open gift wrapping and a ribbon rest to one side of the table, showing the device is new
+
+Background:
+- A cosy Japanese living room in late December: a kotatsu-style low table, floor cushions, a warm rug, a window with the curtain half drawn showing a cold blue dusk outside, a small potted evergreen in the corner, a softly lit floor lamp
+- Warm interior light contrasted with the cool blue of the window
+
+Mood: Warm, collaborative and matter-of-fact — a quiet household task done together on the first day of the holiday. No conflict, no scolding, no confiscation, no child in distress, no stranger figure, nobody on the other side of the screen.
+Style: Japanese manga/anime inspired educational illustration, soft warm interior light, clean lines, gentle shading
+Color palette: Warm amber and cream interior tones against the cool blue dusk of the window, with a clear blue accent on the glowing screens and the padlock pictogram
+Avoid (negative prompt): photographic realistic faces, identifiable real people, real brand logos, any recognisable real games console or tablet design, detachable coloured controllers, red and blue controller grips, recognisable real locations, readable user interface, app icons with lettering, chat bubbles containing text, any depiction of a stranger, an adult contacting a child online, a frightened or crying child, an argument, text overlays, any readable lettering or numbers anywhere in the image
+${QUALITY_SUFFIX}`,
+        description: "冬休みの初日に、親子で新しい端末の設定を一緒に確認する場面。低いテーブルに並んで座り、親がタブレットを子どもにも見えるように持ち、子どもが画面に手を伸ばしている。横には無地の携帯ゲーム機（実在の製品に似せない、単色のグレー筐体でロゴなし）が置かれ、どちらの画面も文字のない淡い光として描かれる。タブレットの中央には文字のない南京錠のピクトグラムがやわらかく光り、保護機能を有効にしていることを示す。テーブルの端には開いた包装紙とリボンがあり、端末が新しいことが分かる。叱る場面でも取り上げる場面でもなく、二人で一緒に決めている様子",
+      },
+    ],
+  },
+  {
     articleId: "2026-12-19-bicycle-helmet-rate-r8",
     articleSlug: "bicycle-helmet-rate-r8",
     category: "safety-tips",

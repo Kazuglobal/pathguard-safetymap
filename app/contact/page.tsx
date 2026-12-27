@@ -1,14 +1,14 @@
-import type { Metadata } from "next"
+import { publicPageMetadata } from "@/lib/seo"
 import Link from "next/link"
 import { LegalPageShell, LegalSection } from "@/components/legal/legal-page-shell"
 import { ContactForm } from "@/components/contact/contact-form"
 import { contactKindFromParam } from "@/lib/contact/contact-schema"
 
-export const metadata: Metadata = {
-  title: "お問い合わせ",
-  description: "PathGuardian(通学路みまもりアプリ)へのお問い合わせ・サービス改善要望の送信フォームと、アカウントの削除のご案内です。",
-  alternates: { canonical: "/contact" },
-}
+export const metadata = publicPageMetadata(
+  "/contact",
+  "お問い合わせ",
+  "PathGuardian(通学路みまもりアプリ)へのお問い合わせ・サービス改善要望の送信フォームと、アカウントの削除のご案内です。",
+)
 
 /**
  * お問い合わせ・サービス改善要望(UIUX改装 項目4・40)。公開の場(GitHub など)には誘導しない。

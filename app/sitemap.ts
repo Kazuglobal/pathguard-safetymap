@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next"
+import { ACCIDENT_PREFECTURES } from "@/lib/accidents/prefectures"
 import { LP_AWARD } from "@/lib/lp-content"
 import { getAllArticles } from "@/lib/safe-magazine"
 import { getAllNewsItems } from "@/lib/school-route-news"
@@ -47,9 +48,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
           ? latestMagazineDate
           : page.path === "/landing"
             ? latestContentDate
-            : undefined,
+            : page.lastModified,
     changeFrequency: page.changeFrequency,
     priority: page.priority,
   }))
-  return [...pages, { url: absoluteUrl(LP_AWARD.articlePath) }, ...news, ...magazine]
+  const regions = ACCIDENT_PREFECTURES.map(({ path }) => ({ url: absoluteUrl(path) }))
+  return [...pages, { url: absoluteUrl(LP_AWARD.articlePath) }, ...regions, ...news, ...magazine]
 }

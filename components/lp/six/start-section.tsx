@@ -22,6 +22,7 @@ export function LpFactsStrip() {
         <nav aria-label="ほかの入口">
           <Link href={LP_AWARD.articlePath} prefetch={false}>{LP_AWARD.awardName} {LP_AWARD.prize} 受賞の記事を読む</Link>
           <Link href="/lp/school-route-safety" prefetch={false}>危険箇所の探し方</Link>
+          <Link href="/accidents" prefetch={false}>交通事故マップを開く</Link>
           <Link href="/landing" prefetch={false}>登録せずにアプリを見る</Link>
         </nav>
       </div>
