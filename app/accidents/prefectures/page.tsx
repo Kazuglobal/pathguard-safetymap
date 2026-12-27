@@ -60,6 +60,7 @@ export default async function NationalReport() {
           </section>
           <div className="space-y-6">
             <HourlyTable name="全国" {...NATIONAL_HOURS} />
+            <Link href="/accidents/replay" prefetch={false} className={`inline-block ${link}`}>学校や住所のまわりの事故を時間帯別マップで見る</Link>
             <section className="rounded-2xl bg-white p-5">
               <h2 className="text-lg font-bold">出典と集計方法</h2>
               <p className="my-2">警察庁「<a href={ACCIDENT_SOURCE} className={link}>交通事故統計情報のオープンデータ</a>」の本票を{BRAND.name}が集計しました。物損のみの事故を除き、当事者AまたはBが歩行者・自転車の事故が対象です。通学以外の事故も含みます。</p>

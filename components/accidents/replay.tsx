@@ -47,6 +47,17 @@ function reducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+function ReplayLinks() {
+  const link = 'inline-flex min-h-11 items-center font-bold text-forest-strong underline underline-offset-4'
+  return (
+    <nav aria-label="地図とあわせて読む" className="flex flex-col items-start">
+      <Link className={link} prefetch={false} href="/accidents/prefectures#hourly">全国の時間帯別の事故件数を表で見る</Link>
+      <Link className={link} prefetch={false} href="/accidents/prefectures#regions">都道府県を選んで市区町村の件数を見る</Link>
+      <Link className={link} prefetch={false} href="/lp/school-route-safety">通学路の危険箇所マップを作る</Link>
+    </nav>
+  )
+}
+
 export default function AccidentReplay() {
   const [area, setArea] = useState(firstArea)
   const [place, setPlace] = useState('柏駅')
@@ -318,6 +329,14 @@ export default function AccidentReplay() {
         <CircleHelp size={20} /><span>使い方</span>
       </button>
     </header>
+    <noscript>
+      <section className="mx-auto max-w-2xl space-y-4 px-5 py-8 leading-7">
+        <h2 className="text-xl font-bold">時間帯ごとに事故を調べる</h2>
+        <p>地図の再生にはJavaScriptが必要です。統計表では、警察庁が公表した{YEARS}の人身事故のうち、歩行者・自転車が関わる事故を確認できます。</p>
+        <p>登下校の時間に起きた事故には、通学中以外の事故も含まれます。</p>
+        <ReplayLinks />
+      </section>
+    </noscript>
     <div className={styles.stage}>
       <section aria-label="調べる場所" className={styles.search} hidden={collapsed}>
         <div className={styles.searchBox} onFocus={pause}>
@@ -444,6 +463,7 @@ export default function AccidentReplay() {
       <p>警察庁が公開している<a className="underline" href="https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html" target="_blank" rel="noopener noreferrer">交通事故統計情報のオープンデータ</a>の、{YEARS}に起きた、けがや死亡のあった事故をすべて数えています。車が傷ついただけの事故と、高速道路などの事故、位置の記録がない事故は入っていません。</p>
       <p>半径{radiusMeters}m以内で起きた事故は1つの丸にまとめ、その中心が円の中にあるかどうかで数えます。車や人がたくさん通る所ほど件数は多くなります。件数が少ない所や、丸がない所が、安全とは限りません。</p>
       <p>交差点と踏切の名前は <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>(ODbL)、町の名前は<a className="underline" href="https://www.e-stat.go.jp/gis" target="_blank" rel="noopener noreferrer">国勢調査の境界(総務省統計局・e-Stat)</a>を加工して付けました。くわしい数え方は「<Link className="underline" href="/accidents#about-data">町の事故が多い場所</Link>」にあります。</p>
+      <ReplayLinks />
     </dialog>
   </main>
 }
