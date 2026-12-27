@@ -6,9 +6,11 @@ type Props = {
   hero?: boolean
   priority?: boolean
   sizes?: string
+  /** 80〜96px の小さな枠。生成画像の印を、折れずに1行で収まる短い言い方にする */
+  small?: boolean
 }
 
-export function EditorialCover({ src, alt, hero = false, priority = false, sizes }: Props) {
+export function EditorialCover({ src, alt, hero = false, priority = false, sizes, small = false }: Props) {
   const eager = hero || priority
   // 生成工程を通したビルドだけで WebP を案内し、開発時も元画像で表示できるようにする。
   const variants = process.env.NEXT_PUBLIC_EDITORIAL_WEBP === "1" ? editorialCoverVariants(src) : []
@@ -33,8 +35,8 @@ export function EditorialCover({ src, alt, hero = false, priority = false, sizes
       />
     </picture>
     {generatedNews && (
-      <span className="absolute bottom-2 right-2 rounded bg-black/70 px-2 py-0.5 text-[10px] font-medium text-white">
-        AI生成イメージ
+      <span className={`absolute rounded bg-black/70 text-xs font-medium text-white ${small ? "bottom-1 right-1 px-1.5" : "bottom-2 right-2 px-2 py-0.5"}`}>
+        {small ? "AI生成" : "AI生成イメージ"}
       </span>
     )}
     </>

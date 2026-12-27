@@ -54,6 +54,16 @@ describe("ニュースと特集の表紙", () => {
     expect(cover().querySelector("img")?.getAttribute("src")).toBe(src)
   })
 
+  it("生成したニュース画像には印を付け、小さな枠では短い言い方にする", () => {
+    const label = (small: boolean, image = src) => {
+      const html = renderToStaticMarkup(<EditorialCover src={image} alt="" small={small} />)
+      return new DOMParser().parseFromString(html, "text/html").querySelector("span")?.textContent
+    }
+    expect(label(false)).toBe("AI生成イメージ")
+    expect(label(true)).toBe("AI生成")
+    expect(label(true, src.replace("school-route-news", "safe-magazine"))).toBeUndefined()
+  })
+
   it("2つの編集部の画像が同じファイル名でも衝突しない", () => {
     const magazine = editorialCoverVariants(src.replace("school-route-news", "safe-magazine"))
     expect(magazine).toHaveLength(3)
