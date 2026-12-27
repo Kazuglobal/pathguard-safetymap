@@ -26,11 +26,12 @@ export const CATEGORY_ICONS = {
 
 interface NewsItemCardProps {
   item: SchoolRouteNewsFeedItem
+  priority?: boolean
   isRead: boolean
   onRead: (slug: string) => void
 }
 
-export function NewsItemCard({ item, isRead, onRead }: NewsItemCardProps) {
+export function NewsItemCard({ item, priority, isRead, onRead }: NewsItemCardProps) {
   const IconComponent =
     CATEGORY_ICONS[item.categoryIcon as keyof typeof CATEGORY_ICONS] ?? AlertTriangle
 
@@ -49,7 +50,7 @@ export function NewsItemCard({ item, isRead, onRead }: NewsItemCardProps) {
           style={{ backgroundColor: `${item.categoryColor}15` }}
         >
           {item.thumbnailUrl ? (
-            <EditorialCover src={item.thumbnailUrl} alt={item.title} />
+            <EditorialCover src={item.thumbnailUrl} alt={item.title} priority={priority} />
           ) : (
             <div className="absolute inset-0 flex items-center justify-center">
               <IconComponent

@@ -17,6 +17,15 @@ async function beforeHydration(page: Page, path: string, check: () => Promise<vo
   }
 }
 
+async function expectFirstCover(page: Page, section: 'school-route-news' | 'safe-magazine') {
+  const selector = `a[href^="/${section}/"] picture img`
+  const covers = page.locator(selector)
+  await expect(covers.first()).toHaveAttribute('loading', 'eager')
+  await expect(covers.first()).toHaveAttribute('fetchpriority', 'high')
+  await expect(page.locator(`${selector}[fetchpriority="high"]`)).toHaveCount(1)
+  await expect(covers.nth(1)).toHaveAttribute('loading', 'lazy')
+}
+
 test.describe('公開ページの検索導線', () => {
   test('地図の読み込みで都道府県のリンクが画面外へ飛ばない', async ({ page }) => {
     const regions = page.locator('#prefectures')
@@ -119,6 +128,7 @@ test.describe('公開ページの検索導線', () => {
       .sort()
     expect(expected.length).toBeGreaterThan(0)
     await page.goto('/school-route-news')
+    await expectFirstCover(page, 'school-route-news')
     const stories = page.locator('a[href^="/school-route-news/"]')
     const linked = () => stories.evaluateAll(links => links.map(a => a.getAttribute('href')).sort())
     expect(await linked()).toEqual(expected)
@@ -137,6 +147,7 @@ test.describe('公開ページの検索導線', () => {
 
   test('特集一覧をテーマで絞り込んでから全件に戻せる', async ({ page }) => {
     await page.goto('/safe-magazine')
+    await expectFirstCover(page, 'safe-magazine')
     const topics = page.getByRole('group', { name: '特集のテーマ' })
     const articles = page.locator('a[href^="/safe-magazine/"]')
     const count = await articles.count()

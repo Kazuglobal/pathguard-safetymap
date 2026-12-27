@@ -4,10 +4,12 @@ type Props = {
   src: string
   alt: string
   hero?: boolean
+  priority?: boolean
   sizes?: string
 }
 
-export function EditorialCover({ src, alt, hero = false, sizes }: Props) {
+export function EditorialCover({ src, alt, hero = false, priority = false, sizes }: Props) {
+  const eager = hero || priority
   // 生成工程を通したビルドだけで WebP を案内し、開発時も元画像で表示できるようにする。
   const variants = process.env.NEXT_PUBLIC_EDITORIAL_WEBP === "1" ? editorialCoverVariants(src) : []
   return (
@@ -23,8 +25,8 @@ export function EditorialCover({ src, alt, hero = false, sizes }: Props) {
         src={src}
         alt={alt}
         decoding="async"
-        loading={hero ? "eager" : "lazy"}
-        fetchPriority={hero ? "high" : undefined}
+        loading={eager ? "eager" : "lazy"}
+        fetchPriority={eager ? "high" : undefined}
         className={hero ? "size-full object-contain" : "size-full object-cover"}
       />
     </picture>
