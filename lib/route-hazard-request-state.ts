@@ -1,4 +1,5 @@
 import type { HazardType, UserRoute } from "@/lib/types"
+import { isUsableRouteLine } from "@/lib/coordinates"
 
 type RouteHazardVisibility = Record<HazardType, boolean>
 
@@ -8,7 +9,7 @@ export function getRouteHazardRequestState(
   route: RouteHazardRouteLike,
   visibility: RouteHazardVisibility,
 ) {
-  const hasRouteGeometry = Boolean(route?.route_geometry?.coordinates?.length)
+  const hasRouteGeometry = isUsableRouteLine(route?.route_geometry)
   const hasVisibleLayer = visibility.flood || visibility.tsunami
   const shouldFetch = hasRouteGeometry && hasVisibleLayer
 

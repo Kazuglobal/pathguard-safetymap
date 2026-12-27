@@ -4,6 +4,7 @@ import { startTransition, useEffect, useMemo, useRef, useState } from "react"
 import { useOptionalSupabase } from "@/components/providers/supabase-provider"
 import { findDangersNearRoute } from "@/lib/geo/route-danger-finder"
 import { fetchPublicReports } from "@/lib/reports-fetch-cache"
+import { isUsableRouteLine } from "@/lib/coordinates"
 import type { DangerReport, UserRoute } from "@/lib/types"
 
 type DangerReportCoordinates = Pick<DangerReport, "latitude" | "longitude">
@@ -48,7 +49,7 @@ async function countDangersPerRoute(
 ): Promise<Record<string, number> | null> {
   const counts: Record<string, number> = {}
   for (const route of routes) {
-    if (!route.route_geometry) continue
+    if (!isUsableRouteLine(route.route_geometry)) continue
     await yieldToMain()
     if (isCancelled()) return null
     counts[route.id] = findDangersNearRoute(route.route_geometry, dangers, bufferMeters).length
@@ -77,8 +78,8 @@ export function useRouteDangerCounts(
   const routesSignature = useMemo(
     () =>
       routes
-        .filter((route) => route.route_geometry)
-        .map((route) => route.id)
+        .filter((route) => isUsableRouteLine(route.route_geometry))
+        .map((route) => JSON.stringify([route.id, route.route_geometry?.coordinates]))
         .join(","),
     [routes]
   )

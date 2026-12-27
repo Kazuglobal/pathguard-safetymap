@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { getRouteHazardRequestState } from "@/lib/route-hazard-request-state"
+import { isUsableRouteLine } from "@/lib/coordinates"
 import {
   buildHazardExplanation,
   getHazardAreaLabel,
@@ -28,7 +29,7 @@ export function useRouteHazards({ selectedUserRoute, hazardLayerVisibility }: Us
   useEffect(() => {
     const requestState = getRouteHazardRequestState(selectedUserRoute, hazardLayerVisibility)
 
-    if (!selectedUserRoute?.route_geometry?.coordinates?.length) {
+    if (!selectedUserRoute || !isUsableRouteLine(selectedUserRoute.route_geometry)) {
       setRouteHazards([])
       setRouteHazardError(null)
       setRouteHazardsFetchedAt(null)
@@ -43,6 +44,8 @@ export function useRouteHazards({ selectedUserRoute, hazardLayerVisibility }: Us
     }
 
     let cancelled = false
+    setRouteHazards([])
+    setRouteHazardsFetchedAt(null)
     setIsRouteHazardsLoading(requestState.isLoading)
     setRouteHazardError(null)
 
@@ -56,22 +59,19 @@ export function useRouteHazards({ selectedUserRoute, hazardLayerVisibility }: Us
       })
       .then((body) => {
         if (cancelled) return
-        const markers = Array.isArray(body.markers)
-          ? body.markers.map((marker: RouteHazardMarker) => ({
-              ...marker,
-              area_label: marker.area_label ?? getHazardAreaLabel(marker.area_context),
-              explanation:
-                marker.explanation ??
-                buildHazardExplanation({
-                  hazardType: marker.hazard_type,
-                  depthLabel: marker.depth_label,
-                }),
-              evacuation_points:
-                marker.evacuation_points?.length
-                  ? marker.evacuation_points
-                  : getHazardEvacuationPoints(marker.hazard_type),
-            }))
-          : []
+        if (body.lineUnavailable) throw new Error("サーバーに道すじが保存されていないため、浸水の判定ができません。")
+        if (!Array.isArray(body.markers)) throw new Error("危険箇所の取得に失敗しました")
+        const markers = body.markers.map((marker: RouteHazardMarker) => ({
+          ...marker,
+          area_label: marker.area_label ?? getHazardAreaLabel(marker.area_context),
+          explanation: marker.explanation ?? buildHazardExplanation({
+            hazardType: marker.hazard_type,
+            depthLabel: marker.depth_label,
+          }),
+          evacuation_points: marker.evacuation_points?.length
+            ? marker.evacuation_points
+            : getHazardEvacuationPoints(marker.hazard_type),
+        }))
         setRouteHazards(markers)
         setRouteHazardsFetchedAt(new Date().toISOString())
       })

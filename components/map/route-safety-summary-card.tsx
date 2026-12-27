@@ -1,6 +1,6 @@
 "use client"
 
-import { AlertTriangle, CheckCircle2, Loader2, ShieldAlert } from "lucide-react"
+import { AlertTriangle, Info, Loader2, ShieldAlert } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import type { RouteSafetySummary } from "@/lib/safety-scoring/route-safety-scorer"
@@ -23,10 +23,10 @@ const statusStyles: Record<
     badge: "bg-sky-50 text-sky-900 border-sky-200",
     icon: Loader2,
   },
-  safe: {
-    container: "border-emerald-200 bg-emerald-50/95 text-emerald-950",
-    badge: "bg-white text-emerald-700 border-emerald-200",
-    icon: CheckCircle2,
+  no_findings: {
+    container: "border-slate-200 bg-slate-50/95 text-slate-950",
+    badge: "bg-white text-slate-700 border-slate-200",
+    icon: Info,
   },
   caution: {
     container: "border-amber-200 bg-amber-50/95 text-amber-950",
@@ -53,7 +53,7 @@ export function RouteSafetySummaryCard({
       className={`rounded-2xl border px-4 py-3 shadow-lg backdrop-blur-sm ${style.container}`}
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
           <div className="flex items-center gap-2">
             <Icon
               className={`h-4 w-4 ${

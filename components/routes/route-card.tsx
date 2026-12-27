@@ -3,6 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { Card } from "@/components/ui/card"
+import { isUsableRouteLine } from "@/lib/coordinates"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -25,7 +26,6 @@ import {
   MoreHorizontal,
   Map as MapIcon,
   PencilLine,
-  ShieldCheck,
   TriangleAlert,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -42,6 +42,7 @@ export interface RouteCardProps {
   onGenerateReport?: (route: UserRoute) => void
   onShare?: (route: UserRoute) => void
   showCompareToggle?: boolean
+  comparisonFull?: boolean
   isComparisonSelected?: boolean
   onToggleCompare?: (route: UserRoute) => void
   /** 通学路の近くにある注意ポイント数。未取得のときは undefined。 */
@@ -53,7 +54,7 @@ export interface RouteCardProps {
 const { color, border, radius, shadow, cls } = tankenTokens
 
 function formatDistance(meters: number | null): string {
-  if (meters === null) {
+  if (meters === null || !Number.isFinite(meters) || meters <= 0) {
     return "きょりはこれから"
   }
   if (meters < 1000) {
@@ -63,7 +64,7 @@ function formatDistance(meters: number | null): string {
 }
 
 function formatTime(minutes: number | null): string {
-  if (minutes === null) {
+  if (minutes === null || !Number.isFinite(minutes) || minutes <= 0) {
     return "じかんはこれから"
   }
   return `約${minutes}分`
@@ -108,14 +109,15 @@ export function RouteCard({
   onGenerateReport,
   onShare,
   showCompareToggle = false,
+  comparisonFull = false,
   isComparisonSelected = false,
   onToggleCompare,
   dangerCount,
   isDangerCountLoading = false,
 }: RouteCardProps) {
-  const hasGeometry = Boolean(route.route_geometry)
-  const distanceKnown = route.distance_meters !== null
-  const timeKnown = route.estimated_time_minutes !== null
+  const hasGeometry = isUsableRouteLine(route.route_geometry)
+  const distanceKnown = Number.isFinite(route.distance_meters) && (route.distance_meters ?? 0) > 0
+  const timeKnown = Number.isFinite(route.estimated_time_minutes) && (route.estimated_time_minutes ?? 0) > 0
   const showDangerFrame = hasGeometry && typeof dangerCount === "number"
   const showDangerPending = hasGeometry && !showDangerFrame && isDangerCountLoading
 
@@ -141,7 +143,7 @@ export function RouteCard({
       role="article"
       tabIndex={0}
       className={cn(
-        "cursor-pointer border transition-shadow duration-200 hover:shadow-lg",
+        "min-w-0 cursor-pointer border p-0 transition-shadow duration-200 [overflow-wrap:anywhere] hover:shadow-lg",
         cls.focus,
         isSelected && "selected"
       )}
@@ -161,7 +163,7 @@ export function RouteCard({
             <div className="mb-1 flex flex-wrap items-center gap-2">
               <span
                 data-testid="route-child-badge"
-                className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-black"
+                className="inline-flex max-w-full items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-black"
                 style={{ background: color.primarySoft, color: color.primaryStrong }}
               >
                 {route.child_name?.trim() || "みんなの通学路"}
@@ -290,12 +292,12 @@ export function RouteCard({
                 dangerCount && dangerCount > 0 ? (
                   <TriangleAlert className="h-4 w-4" />
                 ) : (
-                  <ShieldCheck className="h-4 w-4" />
+                  <MapPin className="h-4 w-4" />
                 )
               }
-              tone={dangerCount && dangerCount > 0 ? "accent" : "primary"}
+              tone={dangerCount && dangerCount > 0 ? "accent" : "ink"}
             >
-              {dangerCount && dangerCount > 0 ? `注意ポイント ${dangerCount}か所` : "注意ポイントなし"}
+              {dangerCount && dangerCount > 0 ? `注意ポイント ${dangerCount}か所` : "周辺の公開報告 0件"}
             </MetricPill>
           )}
           {showDangerPending && (
@@ -344,6 +346,7 @@ export function RouteCard({
           {showCompareToggle && onToggleCompare && (
             <Button
               data-testid="compare-route-button"
+              disabled={comparisonFull && !isComparisonSelected}
               type="button"
               variant="ghost"
               className={cn("chunky-press h-10 rounded-full border-2 px-3 font-black", cls.focus)}
@@ -367,7 +370,7 @@ export function RouteCard({
               aria-pressed={isComparisonSelected}
             >
               <GitCompareArrows className="h-4 w-4" aria-hidden />
-              くらべる
+              {isComparisonSelected ? "比較中" : "くらべる"}
             </Button>
           )}
         </div>

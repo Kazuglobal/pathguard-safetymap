@@ -202,6 +202,8 @@ test.describe('School Route Management - Phase 2.1', () => {
       await routesPage.waitForLoaded()
 
       await routesPage.clickAddRoute()
+      await expect(routesPage.routeNameInput).toBeDisabled()
+      await routesPage.confirmLine()
       await routesPage.fillRouteName('テスト通学路')
 
       await expect(routesPage.routeNameInput).toHaveValue('テスト通学路')
@@ -239,12 +241,9 @@ test.describe('School Route Management - Phase 2.1', () => {
       await routesPage.waitForLoaded()
 
       await routesPage.clickAddRoute()
-      // Don't enter name, just try to save
-      await routesPage.saveRoute()
-
-      // Should show validation error
-      const error = page.locator('text=/名前|必須|required/i')
-      await expect(error).toBeVisible({ timeout: 5000 })
+      await routesPage.confirmLine()
+      await expect(routesPage.saveRouteButton).toBeDisabled()
+      await expect(page.getByTestId('route-progress')).toContainText('ルート名を入力')
     })
   })
 

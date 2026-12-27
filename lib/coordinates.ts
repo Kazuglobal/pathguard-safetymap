@@ -15,6 +15,15 @@ export function isValidCoordinates(latitude: number, longitude: number): boolean
   return isValidLatitude(latitude) && isValidLongitude(longitude)
 }
 
+/** 空の線・不正座標・同じ点だけの線は「周辺に0件」と判定できない。 */
+export function isUsableRouteLine(value: unknown): value is GeoJSON.LineString {
+  if (!value || typeof value !== "object" || !("type" in value) || value.type !== "LineString" || !("coordinates" in value)) return false
+  const points = value.coordinates
+  return Array.isArray(points) && points.length >= 2 &&
+    points.every((point) => Array.isArray(point) && isValidCoordinates(point[1], point[0])) &&
+    points.some(([lng, lat]) => lng !== points[0][0] || lat !== points[0][1])
+}
+
 /**
  * 匿名ユーザー向けプレビュー用に座標をグリッドへスナップする（丸め込み）。
  *

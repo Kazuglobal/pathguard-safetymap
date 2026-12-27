@@ -66,7 +66,7 @@ export interface RouteSafetySummaryInput {
 }
 
 export interface RouteSafetySummary {
-  status: "loading" | "safe" | "caution" | "danger"
+  status: "loading" | "no_findings" | "caution" | "danger"
   label: string
   headline: string
   detail: string
@@ -450,11 +450,11 @@ export function buildRouteSafetySummary({
   }
 
   return {
-    status: "safe",
-    label: "安全",
-    headline: `${normalizedRouteName}は比較的安全です`,
-    detail: "現在確認できる大きな危険情報は見つかっていません。",
-    reasons: ["現在確認できる大きな危険情報は見つかっていません"],
+    status: "no_findings",
+    label: "該当なし",
+    headline: `${normalizedRouteName}で表示中の危険情報は0件です`,
+    detail: "公開報告と表示中のハザードに限った結果です。安全を保証するものではありません。",
+    reasons: [],
     score,
     hazardCount,
     dangerCount,

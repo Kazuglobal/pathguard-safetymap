@@ -6,18 +6,16 @@ import {
   findDangersNearRoute,
   sortDangersByRoutePosition,
 } from "@/lib/geo/route-danger-finder"
-import {
-  FetchJsonError,
-  fetchPublicReports,
-  type PublicReportsPayload,
-} from "@/lib/reports-fetch-cache"
+import { fetchPublicReports } from "@/lib/reports-fetch-cache"
 import { withLocalRouteGeometry } from "@/lib/route-local-geometry"
+import { isUsableRouteLine } from "@/lib/coordinates"
 
 /**
  * 道すじが無いときの知らせ。サーバーには両端を削った線しか無く、短い通学路と「粗く保存」の道すじは保存しない。
  * 元の線は作った端末にだけある(lib/route-local-geometry.ts)
  */
 export const ROUTE_LINE_UNAVAILABLE_MESSAGE = "この端末には通学路の道すじがありません"
+const NO_DANGERS: DangerReport[] = []
 
 export interface UseRouteDangersResult {
   dangers: DangerReport[]
@@ -41,98 +39,14 @@ export function useRouteDangers(
   routeId: string,
   bufferMeters: number = 100
 ): UseRouteDangersResult {
-  const [dangers, setDangers] = useState<DangerReport[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [result, setResult] = useState<{
+    key: string
+    dangers: DangerReport[]
+    error: string | null
+  } | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
-  // refetch() のときだけ、共有キャッシュを使わずに通報を取り直す
   const forceReloadRef = useRef(false)
-
-  const fetchDangers = useCallback(async () => {
-    const forceReload = forceReloadRef.current
-    forceReloadRef.current = false
-
-    if (!routeId) {
-      setDangers([])
-      setIsLoading(false)
-      return
-    }
-
-    try {
-      setIsLoading(true)
-      setError(null)
-
-      const routeResponse = await fetch(`/api/routes/${encodeURIComponent(routeId)}`, { credentials: "same-origin" })
-      if (!routeResponse.ok) {
-        setError(routeResponse.status === 404 ? "ルートが見つかりません" : "ルートの取得に失敗しました")
-        setDangers([])
-        setIsLoading(false)
-        return
-      }
-      const { route } = await routeResponse.json() as { route?: UserRoute }
-
-      if (!route) {
-        setError("ルートが見つかりません")
-        setDangers([])
-        setIsLoading(false)
-        return
-      }
-
-      // 作った端末では、手元に残した元の線(両端を削る前)で判定する。サーバーの線は両端が無く、短い線は保存していない
-      const typedRoute = typeof route.user_id === "string" && route.user_id
-        ? withLocalRouteGeometry(route.user_id, route as UserRoute)
-        : route as UserRoute
-
-      if (!typedRoute.route_geometry) {
-        setError(ROUTE_LINE_UNAVAILABLE_MESSAGE)
-        setDangers([])
-        setIsLoading(false)
-        return
-      }
-
-      let reportsPayload: PublicReportsPayload<DangerReport> | null
-      try {
-        reportsPayload = await fetchPublicReports<DangerReport>({ force: forceReload })
-      } catch (reportsError) {
-        if (reportsError instanceof FetchJsonError) {
-          setError("危険箇所の取得に失敗しました")
-          setDangers([])
-          setIsLoading(false)
-          return
-        }
-        throw reportsError
-      }
-      const allDangers = reportsPayload?.reports ?? []
-
-      if (!allDangers || allDangers.length === 0) {
-        setDangers([])
-        setIsLoading(false)
-        return
-      }
-
-      // Filter dangers near the route
-      const nearbyDangers = findDangersNearRoute(
-        typedRoute.route_geometry,
-        allDangers as DangerReport[],
-        bufferMeters
-      )
-
-      // Sort by position along route
-      const sortedDangers = sortDangersByRoutePosition(
-        typedRoute.route_geometry,
-        nearbyDangers
-      )
-
-      setDangers(sortedDangers)
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "危険箇所の取得に失敗しました"
-      )
-      setDangers([])
-    } finally {
-      setIsLoading(false)
-    }
-  }, [routeId, bufferMeters])
+  const key = JSON.stringify([routeId, bufferMeters, refreshKey])
 
   const refetch = useCallback(() => {
     forceReloadRef.current = true
@@ -140,14 +54,49 @@ export function useRouteDangers(
   }, [])
 
   useEffect(() => {
-    fetchDangers()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeId, bufferMeters, refreshKey])
+    if (!routeId) {
+      setResult(null)
+      return
+    }
+    const request = new AbortController()
+    const force = forceReloadRef.current
+    forceReloadRef.current = false
 
+    async function load() {
+      const response = await fetch(`/api/routes/${encodeURIComponent(routeId)}`, {
+        credentials: "same-origin", signal: request.signal,
+      })
+      if (!response.ok) throw new Error(response.status === 404 ? "ルートが見つかりません" : "ルートの取得に失敗しました")
+      const { route } = await response.json() as { route?: UserRoute }
+      if (!route || route.id !== routeId) throw new Error("ルートが見つかりません")
+      // 作った端末では、両端を省略する前の線で確認する。
+      const local = route.user_id ? withLocalRouteGeometry(route.user_id, route) : route
+      const line = local.route_geometry
+      if (!isUsableRouteLine(line)) throw new Error(ROUTE_LINE_UNAVAILABLE_MESSAGE)
+      if (request.signal.aborted) return
+
+      // 共有リクエストそのものは止めない。前の通学路の応答は破棄する。
+      const payload = await fetchPublicReports<DangerReport>({ force }).catch(() => null)
+      if (request.signal.aborted) return
+      const reports = payload?.reports
+      if (!Array.isArray(reports)) throw new Error("危険箇所の取得に失敗しました")
+      const nearby = findDangersNearRoute<DangerReport>(line, reports, bufferMeters)
+      setResult({ key, dangers: sortDangersByRoutePosition(line, nearby), error: null })
+    }
+
+    void load().catch((error: unknown) => {
+      if (request.signal.aborted) return
+      setResult({ key, dangers: [], error: error instanceof Error ? error.message : "危険箇所の取得に失敗しました" })
+    })
+    return () => request.abort()
+  }, [key, routeId, bufferMeters])
+
+  // 切り替えた最初の描画にも、直前のルートの件数や「0件」を出さない。
+  const current = result?.key === key ? result : null
   return {
-    dangers,
-    isLoading,
-    error,
+    dangers: current?.dangers ?? NO_DANGERS,
+    isLoading: Boolean(routeId) && !current,
+    error: current?.error ?? null,
     refetch,
   }
 }

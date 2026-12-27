@@ -302,6 +302,8 @@ describe('RouteManager Component', () => {
           json: async () => ({
             routes: [
               {
+                distance: 815.2,
+                duration: 612,
                 geometry: {
                   coordinates: [
                     [139.75, 35.68],
@@ -330,7 +332,9 @@ describe('RouteManager Component', () => {
       render(<RouteManager />)
 
       await userEvent.click(screen.getByTestId('add-route-button'))
-      await userEvent.type(screen.getByTestId('route-name-input'), '見守りルート')
+      expect(screen.getByTestId('route-name-input')).toBeDisabled()
+      expect(screen.getByTestId('save-route-button')).toBeDisabled()
+      expect(screen.getByTestId('route-progress')).toHaveTextContent('開始地点')
 
       const searchInput = screen.getByPlaceholderText('学校名や住所を検索')
 
@@ -346,11 +350,22 @@ describe('RouteManager Component', () => {
       expect(screen.getByTestId('route-start-summary')).toHaveTextContent('東京都千代田区立テスト小学校')
       expect(screen.getByTestId('route-end-summary')).toHaveTextContent('東京都千代田区テスト1-2-3')
 
+      const review = screen.getByTestId('route-line-confirm')
+      const name = screen.getByTestId('route-name-input')
+      expect(screen.getByRole('img', { name: '入力した通学路の線' })).toBeInTheDocument()
+      expect(screen.getByTestId('route-map-container').compareDocumentPosition(review)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(review.compareDocumentPosition(name)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(screen.getByTestId('route-progress')).toHaveTextContent('線を確認')
+      await userEvent.click(review)
+      expect(screen.getByTestId('route-progress')).toHaveTextContent('ルート名を入力')
+      await userEvent.type(name, '見守りルート')
       await userEvent.click(screen.getByTestId('save-route-button'))
 
       await waitFor(() => {
         expect(mockAddRoute).toHaveBeenCalledWith(
           expect.objectContaining({
+            distance_meters: 815,
+            estimated_time_minutes: 11,
             start_address: '東京都千代田区立テスト小学校',
             end_address: '東京都千代田区テスト1-2-3',
           })
@@ -358,16 +373,22 @@ describe('RouteManager Component', () => {
       })
     })
 
-    it('allows entering route name', async () => {
+    it('invalidates line confirmation after a point is changed or undone', async () => {
       render(<RouteManager />)
-
       await userEvent.click(screen.getByTestId('add-route-button'))
       await userEvent.click(screen.getByTestId('click-mode-button'))
-
-      const nameInput = screen.getByTestId('route-name-input')
-      await userEvent.type(nameInput, 'テスト通学路')
-
-      expect(nameInput).toHaveValue('テスト通学路')
+      for (const lat of ['35.68', '35.69']) {
+        fireEvent.change(screen.getByTestId('route-point-lat-input'), { target: { value: lat } })
+        fireEvent.change(screen.getByTestId('route-point-lng-input'), { target: { value: '139.7' } })
+        await userEvent.click(screen.getByTestId('add-point-button'))
+      }
+      await userEvent.click(screen.getByTestId('route-line-confirm'))
+      await userEvent.type(screen.getByTestId('route-name-input'), 'テスト通学路')
+      expect(screen.getByTestId('save-route-button')).toBeEnabled()
+      await userEvent.click(screen.getByTestId('undo-point-button'))
+      expect(screen.getByTestId('route-line-confirm')).not.toBeChecked()
+      expect(screen.getByTestId('route-name-input')).toHaveValue('テスト通学路')
+      expect(screen.getByTestId('save-route-button')).toBeDisabled()
     })
 
     it('calls addRoute when save is clicked', async () => {
@@ -390,9 +411,6 @@ describe('RouteManager Component', () => {
       await userEvent.click(screen.getByTestId('add-route-button'))
       await userEvent.click(screen.getByTestId('click-mode-button'))
 
-      const nameInput = screen.getByTestId('route-name-input')
-      await userEvent.type(nameInput, 'テスト通学路')
-
       const latInput = screen.getByTestId('route-point-lat-input')
       const lngInput = screen.getByTestId('route-point-lng-input')
       const addPointButton = screen.getByTestId('add-point-button')
@@ -405,6 +423,8 @@ describe('RouteManager Component', () => {
       await userEvent.type(lngInput, '139.7000')
       await userEvent.click(addPointButton)
 
+      await userEvent.click(screen.getByTestId('route-line-confirm'))
+      await userEvent.type(screen.getByTestId('route-name-input'), 'テスト通学路')
       await userEvent.click(screen.getByTestId('save-route-button'))
 
       await waitFor(() => {
@@ -655,39 +675,19 @@ describe('RouteManager Component', () => {
       })
     })
 
-    it('shows validation error when route name is empty', async () => {
+    it('explains incomplete routes before save, including two identical points', async () => {
       render(<RouteManager />)
-
-      // Click add route button to enter creation mode
-      const addButton = screen.getByTestId('add-route-button')
-      await userEvent.click(addButton)
-
-      // Wait for creation panel to appear
-      await waitFor(() => {
-        expect(screen.getByTestId('route-creation-panel')).toBeInTheDocument()
-      })
-
-      // Click save with empty name
-      await userEvent.click(screen.getByTestId('save-route-button'))
-
-      // Check for validation error
-      await waitFor(() => {
-        expect(screen.getByText(/ルート名を入力/i)).toBeInTheDocument()
-      })
-    })
-
-    it('shows a next-step hint when route points are missing in auto-route mode', async () => {
-      render(<RouteManager />)
-
       await userEvent.click(screen.getByTestId('add-route-button'))
-      await userEvent.type(screen.getByTestId('route-name-input'), 'テストルート')
-      await userEvent.click(screen.getByTestId('save-route-button'))
-
-      await waitFor(() => {
-        expect(
-          screen.getByText(/開始地点と終了地点を設定してください。住所検索か地図タップが使えます/i)
-        ).toBeInTheDocument()
-      })
+      expect(screen.getByTestId('route-progress')).toHaveTextContent('開始地点')
+      expect(screen.getByTestId('save-route-button')).toBeDisabled()
+      await userEvent.click(screen.getByTestId('click-mode-button'))
+      for (let i = 0; i < 2; i++) {
+        fireEvent.change(screen.getByTestId('route-point-lat-input'), { target: { value: '35' } })
+        fireEvent.change(screen.getByTestId('route-point-lng-input'), { target: { value: '139' } })
+        await userEvent.click(screen.getByTestId('add-point-button'))
+      }
+      expect(screen.getByTestId('route-progress')).toHaveTextContent('別の場所')
+      expect(screen.getByTestId('save-route-button')).toBeDisabled()
     })
 
     it('shows error from hook when addRoute fails', async () => {
@@ -718,9 +718,6 @@ describe('RouteManager Component', () => {
       await userEvent.click(screen.getByTestId('add-route-button'))
       await userEvent.click(screen.getByTestId('click-mode-button'))
 
-      const nameInput = screen.getByTestId('route-name-input')
-      await userEvent.type(nameInput, 'テスト')
-
       const latInput = screen.getByTestId('route-point-lat-input')
       const lngInput = screen.getByTestId('route-point-lng-input')
       const addPointButton = screen.getByTestId('add-point-button')
@@ -733,13 +730,15 @@ describe('RouteManager Component', () => {
       await userEvent.type(lngInput, '139.7000')
       await userEvent.click(addPointButton)
 
+      await userEvent.click(screen.getByTestId('route-line-confirm'))
+      await userEvent.type(screen.getByTestId('route-name-input'), 'テスト通学路')
       await userEvent.click(screen.getByTestId('save-route-button'))
 
       // Rerender to reflect the updated error state
       rerender(<RouteManager />)
 
       // Error from hook should be displayed
-      expect(screen.getByText(/ポイント|地点/i)).toBeInTheDocument()
+      expect(screen.getByText('ルートには2つ以上のポイントが必要です')).toBeInTheDocument()
     })
   })
 })

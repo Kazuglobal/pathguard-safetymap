@@ -48,16 +48,17 @@ describe("buildRouteSafetySummary", () => {
     )
   })
 
-  it("returns safe summary when no hazards or danger reports are found", () => {
+  it("reports zero findings without promising safety", () => {
     const summary = buildRouteSafetySummary({
       routeName: "公園までの道",
       routeHazards: [],
       routeDangers: [],
     })
 
-    expect(summary.status).toBe("safe")
-    expect(summary.label).toBe("安全")
-    expect(summary.detail).toContain("大きな危険情報は見つかっていません")
+    expect(summary.status).toBe("no_findings")
+    expect(summary.label).toBe("該当なし")
+    expect(summary.headline).not.toContain("安全")
+    expect(summary.detail).toContain("安全を保証")
   })
 
   it("returns loading summary while evaluation is in progress", () => {
