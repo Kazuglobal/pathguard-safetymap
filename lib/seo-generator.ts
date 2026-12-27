@@ -4,9 +4,7 @@
 
 import type { SafeMagazineArticle } from "./safe-magazine"
 import { BRAND } from "./brand"
-import { absoluteUrl, breadcrumbList } from "./seo"
-
-const LOGO_URL = absoluteUrl("/icon-512.png")
+import { absoluteUrl, breadcrumbList, OPERATOR_SCHEMA } from "./seo"
 
 /**
  * SEO最適化されたタイトルを生成
@@ -69,16 +67,7 @@ export function generateArticleSchema(
       "@type": "Organization",
       name: news ? BRAND.name : `${BRAND.magazine}編集部`,
     },
-    publisher: {
-      "@type": "Organization",
-      "@id": absoluteUrl("/#organization"),
-      name: BRAND.name,
-      url: absoluteUrl("/lp"),
-      logo: {
-        "@type": "ImageObject",
-        url: LOGO_URL
-      }
-    },
+    publisher: OPERATOR_SCHEMA,
     mainEntityOfPage: {
       "@type": "WebPage",
       "@id": articleUrl,

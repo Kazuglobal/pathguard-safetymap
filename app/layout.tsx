@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   keywords: ["通学路", "見守り", "安全マップ", "ヒヤリハット", "不審者情報", "子ども", "防災"],
   authors: [{ name: BRAND.name }],
   creator: BRAND.name,
-  publisher: BRAND.name,
+  publisher: BRAND.operator.name,
   robots: { index: true, follow: true, "max-image-preview": "large" },
   // Google Search Console の所有権の確認(HTML タグ方式)。値がないときは出さない
   ...(googleSiteVerification ? { verification: { google: googleSiteVerification } } : {}),

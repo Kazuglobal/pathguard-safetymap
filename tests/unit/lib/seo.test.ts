@@ -60,7 +60,7 @@ describe("sitemap.xml", () => {
   })
 
   it("紹介ページ・主要公開ページと、すべてのニュース・マガジン記事を絶対URLで載せる", () => {
-    for (const path of ["/lp", "/landing", "/school-route-news", "/safe-magazine", "/accidents", "/safety-quest"]) {
+    for (const path of ["/lp", "/globalbunny", "/landing", "/school-route-news", "/safe-magazine", "/accidents", "/safety-quest"]) {
       expect(paths).toContain(path)
     }
     for (const item of getAllNewsItems()) expect(paths).toContain(`/school-route-news/${item.slug}`)
@@ -107,6 +107,7 @@ describe("公開ページと記事のメタデータ", () => {
         expect(schema.datePublished).toBe(item.publishedDate)
         expect(schema.citation).toEqual(item.sources)
         expect(schema.publisher["@id"]).toBe(absoluteUrl("/#organization"))
+        expect(schema.publisher.name).toBe("Globalbunny")
         expect(schema.mainEntityOfPage["@id"]).toBe(path)
         expect(schema.mainEntityOfPage.breadcrumb.itemListElement.map(entry => entry.item)).toEqual([
           absoluteUrl("/lp"), absoluteUrl(`/${section}`), path,
@@ -151,6 +152,9 @@ describe("紹介ページの検索向けの文", () => {
     expect(graph.find(node => node["@type"] === "WebSite")).toMatchObject({
       name: BRAND.name, alternateName: BRAND.reading, url: absoluteUrl("/lp"),
       publisher: { "@id": absoluteUrl("/#organization") },
+    })
+    expect(graph.find(node => node["@type"] === "Organization")).toMatchObject({
+      "@id": absoluteUrl("/#organization"), name: "Globalbunny", url: absoluteUrl("/globalbunny"),
     })
     expect(LP_HERO.sub).toContain(BRAND.reading)
     const faq = graph.find((node) => node["@type"] === "FAQPage") as { mainEntity: Array<{ name: string; acceptedAnswer: { text: string } }> }

@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
 import TermsPage from "@/app/terms/page"
@@ -10,7 +10,8 @@ describe("利用規約", () => {
     expect(container.textContent).toContain(
       `本サービスは、${BRAND.operator.name}(代表 ${BRAND.operator.representative}。以下「運営者」)が提供します。`,
     )
-    expect(container.textContent).toContain("本サービスは、PathGuardian(代表 大舘和史。以下「運営者」)が提供します。")
+    expect(container.textContent).toContain("本サービスは、Globalbunny(代表 大舘和史。以下「運営者」)が提供します。")
+    expect(screen.getByRole("link", { name: "Globalbunny" })).toHaveAttribute("href", "/globalbunny")
   })
 
   it("準拠法と管轄の裁判所を書く(住所は出さずに「運営者の住所地」で決める)", () => {

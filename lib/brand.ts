@@ -30,14 +30,13 @@ export const BRAND = {
   contactFormUrl: null as string | null,
   /** OFUSE の自分のページ(例: https://ofuse.me/xxxx)。入れると /lp/support のボタンと、紹介HPからの案内が出る */
   ofuseUrl: 'https://ofuse.me/b3a40992' as string | null,
-  /**
-   * 運営者。フッターにはサービス名だけ(「運営: PathGuardian」)を出し、押すとプライバシーポリシーの
-   * 運営者の節(detailsHref)で代表者の名前を見られるようにする。代表者の名前はフッターに直接書かない。
-   */
+  /** 運営団体。代表者は団体紹介と規約類に、所在地は市までを団体紹介に掲載する。 */
   operator: {
-    name: 'PathGuardian',
+    name: 'Globalbunny',
+    type: '任意団体',
     representative: '大舘和史',
-    detailsHref: '/privacy#operator',
+    location: '千葉県柏市',
+    detailsHref: '/globalbunny',
   },
 } as const
 
