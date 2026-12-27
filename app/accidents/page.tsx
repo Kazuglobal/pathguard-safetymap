@@ -11,7 +11,7 @@ import { ACCIDENT_SOURCE } from '@/lib/accidents/prefectures'
 import { absoluteUrl, breadcrumbList, jsonLdString, publicPageMetadata } from '@/lib/seo'
 
 const { firstYear, lastYear } = ACCIDENT_PLACES_META
-const DESCRIPTION = `警察庁の交通事故オープンデータ(${firstYear}〜${lastYear}年)から、市区町村ごとに歩行者・自転車の事故が多い交差点や道路を、地図と一覧で調べられます。現在地や学校のまわり、登下校の時間でもしぼれます。`
+const DESCRIPTION = `警察庁の交通事故オープンデータ(${firstYear}〜${lastYear}年)から、市区町村ごとに歩行者・自転車の事故が多い交差点や道路を、地図と一覧で調べられます。現在地や学校の周辺、登下校時間帯でもしぼれます。過去の事故件数であり、交通量あたりの事故率や通学中の事故件数ではありません。`
 
 const title = '交通事故マップ｜市区町村ごとに事故が多い場所を調べる'
 export const metadata = publicPageMetadata('/accidents', title, DESCRIPTION)

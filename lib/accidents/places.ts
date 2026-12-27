@@ -22,11 +22,11 @@ export const DEFAULT_FILTERS: PlaceFilters = Object.freeze({ participant: 'all',
 
 type When = Pick<AccidentRecord, 'hour' | 'dayOff'>
 
-/** 時間の区切り。登校・下校は、土日祝をのぞく。build.py の TIMES と同じ(全国・都道府県の一覧は、この区切りの上位だけを持っている) */
+/** 時間の区切り。登校・下校時間帯は土日祝をのぞく時刻だけで判定する。実際の通学目的・学校の登校日は判定しない。build.py の TIMES と同じ(全国・都道府県の一覧は、この区切りの上位だけを持っている) */
 export const TIME_SLOTS: readonly { key: TimeSlot; label: string; hours: string; includes: (when: When) => boolean }[] = [
   { key: 'all', label: '1日', hours: 'すべての時間', includes: () => true },
-  { key: 'morning', label: '登校', hours: '平日の朝7〜8時台', includes: ({ hour, dayOff }) => !dayOff && (hour === 7 || hour === 8) },
-  { key: 'afternoon', label: '下校', hours: '平日の午後2〜4時台', includes: ({ hour, dayOff }) => !dayOff && hour >= 14 && hour <= 16 },
+  { key: 'morning', label: '登校時間帯', hours: '平日の朝7〜8時台', includes: ({ hour, dayOff }) => !dayOff && (hour === 7 || hour === 8) },
+  { key: 'afternoon', label: '下校時間帯', hours: '平日の午後2〜4時台', includes: ({ hour, dayOff }) => !dayOff && hour >= 14 && hour <= 16 },
   { key: 'evening', label: '夕方', hours: '夕方5〜6時台', includes: ({ hour }) => hour === 17 || hour === 18 },
   { key: 'night', label: '夜', hours: '夜7時〜朝4時台', includes: ({ hour }) => hour >= 19 || hour <= 4 },
 ]

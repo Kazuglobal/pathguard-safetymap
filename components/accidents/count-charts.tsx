@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { countText } from '@/lib/accidents/place-text'
 import { TIME_SLOTS } from '@/lib/accidents/places'
 
-/** 強調(登校・下校の時間)と、そのほか。色だけに頼らず、下に「登校」「下校」と書く */
+/** 強調(朝・午後の時刻)と、そのほか。色だけでなく具体的な時刻を示す。 */
 const EMPHASIS = '#D8660A'
 const CONTEXT = '#B9AC92'
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
@@ -14,9 +14,9 @@ const isSchoolHour = (hour: number) => SCHOOL.some(({ includes }) => includes({ 
 /** 目盛りの文字を、その時刻の棒のまん中に合わせる(1列 = 1時間) */
 const TICKS = [
   { text: '0時', column: '1 / span 3', align: 'left' },
-  { text: '登校', column: '7 / span 4', school: true },
+  { text: '7〜8時台', column: '7 / span 4', school: true },
   { text: '12時', column: '12 / span 3' },
-  { text: '下校', column: '15 / span 3', school: true },
+  { text: '14〜16時台', column: '14 / span 5', school: true },
   { text: '23時', column: '21 / span 4', align: 'right' },
 ] as const
 
@@ -31,13 +31,13 @@ function busiest(byHour: readonly number[]): string {
 const height = (count: number, most: number) => (count === 0 ? '2px' : `${Math.max(8, (count / most) * 100)}%`)
 
 /** 0〜23時台の件数。棒にふれると、その時間の件数を上に出す */
-export function HourChart({ byHour }: { byHour: readonly number[] }) {
+export function HourChart({ byHour, filtered = false }: { byHour: readonly number[]; filtered?: boolean }) {
   const [pointed, setPointed] = useState<number | null>(null)
   const most = Math.max(1, ...byHour)
   return (
     <figure>
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <span><span className="font-bold">時間ごとの件数</span><span className="ml-1 text-xs text-ink-soft">土日祝もふくむ</span></span>
+        <span><span className="font-bold">時間ごとの件数</span><span className="ml-1 text-xs text-ink-soft">{filtered ? '選択条件に一致する事故' : '土日祝もふくむ'}</span></span>
         <span className="text-sm tabular-nums text-ink-soft" aria-hidden="true">{pointed === null ? busiest(byHour) : `${pointed}時台 ${countText(byHour[pointed])}`}</span>
       </figcaption>
       <div aria-hidden="true" onPointerLeave={() => setPointed(null)}>
@@ -54,6 +54,7 @@ export function HourChart({ byHour }: { byHour: readonly number[] }) {
           ))}
         </div>
       </div>
+      <p className="mt-1 text-xs leading-5 text-ink-soft">色付きの棒は朝7〜8時台・午後2〜4時台です。通学目的を示すものではありません。</p>
       <table className="sr-only">
         <caption>時間ごとの事故の件数</caption>
         <tbody>{HOURS.filter((at) => byHour[at] > 0).map((at) => <tr key={at}><th scope="row">{at}時台</th><td>{countText(byHour[at])}</td></tr>)}</tbody>

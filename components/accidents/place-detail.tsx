@@ -25,7 +25,7 @@ export function PlaceDetail({ place, filters }: { place: AccidentPlace; filters:
   const tips = useMemo(() => walkingTips(place, placeStats(matchingRecords(place, DEFAULT_FILTERS), []), isFiltered), [place, isFiltered])
   const facts: readonly [string, number][] = [
     // 時間で絞っているときは、登下校の時間の件数に意味がない
-    ...(filters.time === 'all' ? [['登下校(平日)', stats.school] as [string, number]] : []), ['平日', stats.weekday], ['暗い時間', stats.dark], ['雨の日', stats.rain],
+    ...(filters.time === 'all' ? [['登下校時間帯(平日)', stats.school] as [string, number]] : []), ['平日', stats.weekday], ['暗い時間', stats.dark], ['雨の日', stats.rain],
     ['信号のある所', stats.signal], ['死亡事故', stats.fatal],
   ]
 
@@ -46,7 +46,7 @@ export function PlaceDetail({ place, filters }: { place: AccidentPlace; filters:
       {isFiltered && (
         <p className="rounded-xl bg-paper-deep px-3 py-2 text-sm leading-6">いまの条件({conditions.join('・')})に合う<b>{countText(stats.total)}</b>の内訳です。この場所の事故は、ぜんぶで{countText(place.records.length)}あります。</p>
       )}
-      <HourChart byHour={stats.byHour} />
+      <HourChart byHour={stats.byHour} filtered={isFiltered} />
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[15px] sm:grid-cols-3 lg:grid-cols-2">
         {facts.map(([label, count]) => (
           <div key={label} className="flex items-baseline justify-between gap-2 border-b border-dotted border-border pb-1">
@@ -54,6 +54,7 @@ export function PlaceDetail({ place, filters }: { place: AccidentPlace; filters:
           </div>
         ))}
       </dl>
+      <p className="text-sm leading-6 text-ink-soft">登下校時間帯は土日祝を除く朝7〜8時台・午後2〜4時台です。通学中の児童・生徒の事故だけを数えたものではありません。</p>
       <YearChart byYear={stats.byYear} />
       <div className="rounded-xl bg-sun-soft p-3">
         <p className="flex items-center gap-1.5 font-bold"><Footprints aria-hidden="true" className="size-5" />歩くときのヒント</p>

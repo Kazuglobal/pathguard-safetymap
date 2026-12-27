@@ -50,11 +50,21 @@ describe('条件ごとの順位', () => {
     expect(counts({ participant: 'pedestrian', time: 'afternoon', fatalOnly: true })).toEqual([])
   })
 
-  it('登校・下校は、土日祝をのぞいて数える', () => {
+  it('登校・下校時間帯は、土日祝をのぞいた時刻だけで数える', () => {
     const places = parse({ places: [placeRow(3638076, 14045809, 1, 0, 0, 0, [{ hour: 7 }, { hour: 8, dayOff: true }, { hour: 15, dayOff: true }, { hour: 17, dayOff: true }])] }).places
     const count = (time: 'morning' | 'afternoon' | 'evening') => rankPlaces(places, { ...DEFAULT_FILTERS, time })[0]?.count ?? 0
     expect([count('morning'), count('afternoon'), count('evening')]).toEqual([1, 0, 1])
     expect(placeStats(matchingRecords(places[0], DEFAULT_FILTERS), []).school).toBe(1)
+  })
+
+  it('登下校時間帯の集計は時刻の境界も守り、年齢や目的を推定しない', () => {
+    const [place] = parse({ places: [placeRow(3638076, 14045809, 1, 0, 0, 0, [
+      ...[6, 7, 8, 9, 13, 14, 15, 16, 17].map(hour => ({ hour })),
+      ...[7, 8, 14, 15, 16].map(hour => ({ hour, dayOff: true })),
+    ])] }).places
+    expect(matchingRecords(place, { ...DEFAULT_FILTERS, time: 'morning' }).map(({ hour }) => hour)).toEqual([7, 8])
+    expect(matchingRecords(place, { ...DEFAULT_FILTERS, time: 'afternoon' }).map(({ hour }) => hour)).toEqual([14, 15, 16])
+    expect(placeStats(matchingRecords(place, DEFAULT_FILTERS), []).school).toBe(5)
   })
 
   it('1件だけの場所は「死亡事故だけ」のときに出す。事故が少ない町では、いつも出す', () => {
