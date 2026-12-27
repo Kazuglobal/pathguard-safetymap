@@ -50,6 +50,47 @@ describe("MapSearch", () => {
     expect(pick).toHaveBeenCalledWith([139.9, 35.8], "第一小学校　千葉県柏市")
   })
 
+  it("drops a late answer once the search box is gone", async () => {
+    let answer: (response: Response) => void = () => {}
+    const fetchMock = vi.spyOn(global, "fetch").mockImplementation(() => new Promise((resolve) => { answer = resolve }))
+    const pick = vi.fn()
+    const { unmount } = render(<MapSearch map={null} onPickPlace={pick} />)
+    const input = screen.getByPlaceholderText("住所や学校名を入力")
+    fireEvent.change(input, { target: { value: "第一小学校" } })
+    fireEvent.submit(input.closest("form")!)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    unmount()
+    answer({
+      ok: true,
+      json: async () => ({ features: [{ geometry: { coordinates: [139.9, 35.8] }, properties: { name: "第一小学校", full_address: "千葉県柏市", feature_type: "poi" } }] }),
+    } as Response)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(pick).not.toHaveBeenCalled()
+  })
+
+  it("closes only the list, not the surrounding dialog, when Escape is pressed on a candidate", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        features: ["第一小学校", "第二小学校"].map((name, at) => ({
+          id: name, geometry: { coordinates: [139.9 + at, 35.8] }, properties: { name, full_address: "千葉県柏市", feature_type: "poi" },
+        })),
+      }),
+    } as Response)
+    const outside = vi.fn()
+    render(<div onKeyDown={outside}><MapSearch map={null} onPickPlace={vi.fn()} /></div>)
+    const input = screen.getByPlaceholderText("住所や学校名を入力")
+    fireEvent.change(input, { target: { value: "小学校" } })
+    const second = await screen.findByRole("button", { name: /第二小学校/ })
+    second.focus()
+    // 既定の動き(dialog を閉じる)を止めたときは false が返る
+    expect(fireEvent.keyDown(second, { key: "Escape" })).toBe(false)
+    expect(outside).not.toHaveBeenCalled()
+    expect(screen.queryByRole("button", { name: /第二小学校/ })).toBeNull()
+    expect(input).toHaveValue("小学校")
+    expect(input).toHaveFocus()
+  })
+
   it("accepts custom shell classes so it can render inside the top overlay", () => {
     render(
       <MapSearch

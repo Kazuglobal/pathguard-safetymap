@@ -357,6 +357,9 @@ export default function MapSearch({
     setShowResults(false)
   }, [dismissResultsSignal])
 
+  // この部品が消えたあと(小窓を閉じた・別の場所を開いた)に届いた検索の答えは使わない
+  useEffect(() => () => { searchRequestIdRef.current++ }, [])
+
   // 入力時の予測検索（デバウンス 300ms）
   useEffect(() => {
     if (skipNextSearchRef.current) {
@@ -497,6 +500,14 @@ export default function MapSearch({
       ref={searchRef}
       data-testid="map-search-root"
       className={`relative w-full max-w-none ${className ?? ""}`.trim()}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !showResults) return
+        // 候補だけを閉じて、入力欄にもどる(入れものの小窓まで閉じて、打った文字を消さない)
+        e.preventDefault()
+        e.stopPropagation()
+        setShowResults(false)
+        searchRef.current?.querySelector("input")?.focus()
+      }}
     >
       <form onSubmit={handleSearch} className="relative">
         <Input
@@ -511,14 +522,6 @@ export default function MapSearch({
             setShowResults(false)
             setIsSearching(false)
             setQuery(e.target.value)
-          }}
-          onKeyDown={e => {
-            if (e.key === "Escape" && showResults) {
-              // 候補だけを閉じる(入れものの小窓まで閉じて、打った文字を消さない)
-              e.preventDefault()
-              e.stopPropagation()
-              setShowResults(false)
-            }
           }}
           className={`pr-10 bg-white ${inputClassName ?? ""}`.trim()}
         />

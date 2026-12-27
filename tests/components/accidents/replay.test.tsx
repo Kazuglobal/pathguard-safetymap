@@ -2,7 +2,9 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AccidentReplay from '@/components/accidents/replay'
+import { WalkPanel, type Motion } from '@/components/accidents/replay-walk'
 import { forgetLoadedFiles } from '@/lib/accidents/areas'
+import type { Walk } from '@/lib/accidents/family'
 import type { ReplayPoint } from '@/lib/accidents/replay'
 import { accidentPlaceFile, placeRow, singlesFile, type TestAccident } from '../../fixtures/accident-places'
 
@@ -121,6 +123,24 @@ describe('事故の再生', () => {
     expect(button('500 m')).toHaveAttribute('aria-pressed', 'true')
     expect(button('歩行者')).toHaveAttribute('aria-pressed', 'true')
     expect(button('登校、平日7〜9時、2件')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('同じタブに貼った共有リンクの履歴を Next.js に覚えさせる(別のページから「戻る」で帰れるように)', async () => {
+    await start(5)
+    window.history.replaceState(null, '', '/accidents/replay#latitude=35.862&longitude=139.971&radius=500&time=all&participant=all')
+    const remember = vi.spyOn(window.history, 'replaceState')
+    act(() => { window.dispatchEvent(new HashChangeEvent('hashchange')) })
+    expect(remember).toHaveBeenCalledExactlyOnceWith(null, '', window.location.href)
+    expect(await screen.findByText('共有された場所付近')).toBeInTheDocument()
+  })
+
+  it('検索の答えを待つあいだに半径を変えたら、あとから届いた場所も、変えたあとの半径で調べる', async () => {
+    await start(5)
+    const answer = box.pick!
+    fireEvent.click(button('3 km'))
+    act(() => { answer([139.9715, 35.8623], '柏駅') })
+    expect(button('3 km')).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByText('計 5 件')).toBeInTheDocument()
   })
 
   it('前の場所のデータが、次の場所を選んだのと同じ瞬間に届いても、次の場所の件数として出さない', async () => {
@@ -260,6 +280,41 @@ describe('事故の再生', () => {
     broken = ''
     fireEvent.click(retry)
     expect(await screen.findByText('計 8 件')).toBeInTheDocument()
+  })
+
+  it('共有リンクで開いて読み込めなかったとき、もう一度試しても、リンクの場所を URL から消さない', async () => {
+    window.history.replaceState(null, '', '/accidents/replay#latitude=35.862&longitude=139.971&radius=1000&time=morning&participant=pedestrian')
+    broken = '/singles/'
+    render(<AccidentReplay />)
+    const retry = await screen.findByRole('button', { name: '再試行' })
+    broken = ''
+    fireEvent.click(retry)
+    expect(await screen.findByText('計 2 件')).toBeInTheDocument()
+    expect(screen.getByText('共有された場所付近')).toBeInTheDocument()
+    expect(window.location.hash).toContain('latitude=35.862')
+  })
+
+  it('小窓は、画面から消える前に閉じる(ブラウザが、開いたときのボタンへフォーカスをもどせるように)', async () => {
+    const onScreen: boolean[] = []
+    HTMLDialogElement.prototype.close = function () { onScreen.push(this.isConnected); this.open = false }
+    await start(5)
+    fireEvent.click(button('家族に共有・印刷'))
+    fireEvent.click(within(screen.getByRole('dialog', { name: '共有と印刷' })).getByRole('button', { name: '閉じる' }))
+    expect(screen.queryByRole('dialog', { name: '共有と印刷' })).toBeNull()
+    expect(onScreen).toEqual([true])
+  })
+
+  it('徒歩ルートを歩くあいだ、変わり続ける距離は読み上げず、止まった地点と到着だけを知らせる', () => {
+    const point = { hours: Array.from({ length: 24 }, (_, hour) => (hour === 8 ? 3 : 0)) } as ReplayPoint
+    const walk: Walk = { coords: [[139.97, 35.86], [139.98, 35.86]], lengths: [0, 900], meters: 900, partial: false, count: 3, stops: [{ at: 400, point }] }
+    const panel = (motion: Motion) => <WalkPanel walks={[walk]} route={0} motion={motion} via={false} change={vi.fn()} choose={vi.fn()} edit={vi.fn()} exit={vi.fn()} lesson={vi.fn()} />
+    const { rerender } = render(panel({ meters: 120, next: 0, running: true, waiting: false }))
+    expect(screen.getByText('出発地から 120m')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    rerender(panel({ meters: 400, next: 1, running: true, waiting: true }))
+    expect(screen.getByRole('status')).toHaveTextContent('ここで確認 ・ 3件の記録')
+    rerender(panel({ meters: 900, next: 1, running: false, waiting: false }))
+    expect(screen.getByRole('status')).toHaveTextContent('目的地に到着')
   })
 
   it('半径を変えると数え直す。記録がない範囲を「安全」とは書かない', async () => {

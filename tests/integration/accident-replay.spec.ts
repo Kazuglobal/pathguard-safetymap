@@ -18,7 +18,7 @@ async function coveredBy(page: Page) {
 
 // 小さいスマホでは、検索の欄や地点のカードに押されて、地図の高さが150pxほどになる。
 // 地図のボタンの上に出典の「i」や凡例が乗ると、「縮小」を押したつもりで出典が開いてしまう。
-for (const [width, height] of [[320, 568], [360, 640], [390, 844]] as const) {
+for (const [width, height] of [[320, 568], [360, 640], [640, 587], [390, 844]] as const) {
   test(`事故の再生: ${width}×${height} で、地図のボタンと中心のピンがほかの部品に隠れない`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await page.goto('/accidents/replay')
@@ -30,6 +30,12 @@ for (const [width, height] of [[320, 568], [360, 640], [390, 844]] as const) {
 
     await page.getByRole('button', { name: '地点を巡る' }).click()
     await expect(page.getByRole('region', { name: '地点ガイド' })).toBeVisible()
-    expect(await coveredBy(page)).toEqual([])
+    expect(await coveredBy(page), '地点を巡る').toEqual([])
+
+    // 2019〜2025年のデータで0件になる条件。データを足して件数が出るようになったら、別の場所に替える
+    await page.goto('about:blank')
+    await page.goto('/accidents/replay#latitude=35.862&longitude=139.971&radius=300&time=morning&participant=bicycle')
+    await expect(page.getByText('この時間帯の該当地点はありません')).toBeVisible({ timeout: 20_000 })
+    expect(await coveredBy(page), '該当地点なし').toEqual([])
   })
 }

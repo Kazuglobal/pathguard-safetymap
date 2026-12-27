@@ -133,8 +133,13 @@ export default function AccidentReplay() {
   })
   useEffect(() => {
     openShared()
-    window.addEventListener('hashchange', openShared)
-    return () => window.removeEventListener('hashchange', openShared)
+    const onPaste = () => {
+      // 貼ってできた履歴を、この画面のものとして Next.js に覚えさせる。知らないままだと、別のページから「戻る」を押しても画面が変わらない
+      window.history.replaceState(window.history.state, '', window.location.href)
+      openShared()
+    }
+    window.addEventListener('hashchange', onPaste)
+    return () => window.removeEventListener('hashchange', onPaste)
   }, [openShared])
 
   useEffect(() => {
@@ -269,7 +274,8 @@ export default function AccidentReplay() {
     setModal(name)
   }
 
-  function pickPlace([lng, lat]: [number, number], label: string) {
+  // 検索の答えは遅れて届く。待つあいだに変えた半径を、前の値にもどさない
+  const pickPlace = useEventCallback(([lng, lat]: [number, number], label: string) => {
     stopExtras()
     setTrip(null)
     setFolded(false)
@@ -277,7 +283,7 @@ export default function AccidentReplay() {
     setPeriod('all')
     nextPlayback.current = 'story'
     search({ ...area, latitude: Number(lat.toFixed(6)), longitude: Number(lng.toFixed(6)) }, label)
-  }
+  })
 
   const beginDay = () => {
     seek(6)
@@ -387,7 +393,7 @@ export default function AccidentReplay() {
         notice ? <div className={styles.message} role="status">
         {notice}
         {walk && <button onClick={stopExtras}>通学路を閉じる</button>}
-        {failed && <button onClick={() => search({ ...area })}>再試行</button>}
+        {failed && <button onClick={() => show({ ...area }, place)}>再試行</button>}
         {data && !!spots.length && !filtered.length &&
           <button onClick={() => { seek(null); setParticipant('all') }}>すべてに戻す</button>}
         {data && !filtered.length && area.radius < 3000 &&
