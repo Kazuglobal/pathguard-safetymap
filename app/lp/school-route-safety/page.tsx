@@ -99,7 +99,7 @@ export default function SchoolRouteSafetyPage() {
         </section>
 
         <div className={styles.paperTitle}>
-          <strong>わが家の通学路安全マップ</strong>
+          <strong>わが家の通学路の安全マップ</strong>
           <span>点検日　　　年　　　月　　　日</span>
         </div>
         <section id="checklist" className={styles.checks}>

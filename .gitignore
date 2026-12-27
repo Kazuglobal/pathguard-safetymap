@@ -113,6 +113,7 @@ env.defaults.json
 !.github/workflows/
 .github/workflows/*
 !.github/workflows/cloudflare-preview.yml
+!.github/workflows/full-tests.yml
 !.github/workflows/school-route-news-images.yml
 !.github/workflows/safe-magazine-images.yml
 .goose/

@@ -147,7 +147,8 @@ export function parseCliArgs(argv: readonly string[], spec: CliSpec): CliArgs {
 /** テストや import で main を走らせないため、直接起動されたときだけ真にする（tsx でも CJS でも動く判定） */
 export function isDirectRun(scriptName: string, entry: string | undefined = process.argv[1]): boolean {
   if (!entry) return false
-  return path.basename(entry).replace(/\.[cm]?[jt]s$/i, '') === scriptName
+  // win32 は「\」と「/」の両方を区切りと読むので、どの OS で動かしても同じ答えになる
+  return path.win32.basename(entry).replace(/\.[cm]?[jt]s$/i, '') === scriptName
 }
 
 export interface D1StatementResult {
