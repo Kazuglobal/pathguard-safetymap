@@ -70,7 +70,7 @@ export function SchoolRouteNewsSection() {
                     style={{ backgroundColor: `${item.categoryColor}15` }}
                   >
                     {item.thumbnailUrl ? (
-                      <EditorialCover src={item.thumbnailUrl} alt="" sizes="96px" />
+                      <EditorialCover src={item.thumbnailUrl} alt="" sizes="96px" small />
                     ) : (
                       <div className="absolute inset-0 flex items-center justify-center">
                         {IconComponent && (

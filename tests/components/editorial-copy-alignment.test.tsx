@@ -4,8 +4,10 @@ import SchoolRouteNewsPage from "@/app/school-route-news/page"
 import NewsDetailPage from "@/app/school-route-news/[slug]/page"
 import SafeMagazinePage from "@/app/safe-magazine/page"
 import { SchoolRouteNewsSection } from "@/components/landing/SchoolRouteNewsSection"
+import { NewsFeedClient } from "@/components/school-route-news/news-feed-client"
 import { getLandingNewsPreview } from "@/lib/landing-news-preview"
 import { getAllNewsItems } from "@/lib/school-route-news"
+import { toNewsFeedItem } from "@/lib/school-route-news-feed"
 import { CATEGORIES, getAllArticles, type CategoryKey } from "@/lib/safe-magazine"
 
 vi.mock("next/image", () => ({
@@ -24,7 +26,8 @@ describe("editorial copy alignment", () => {
   it("renders the newest curated school route story in the landing news section", () => {
     render(<SchoolRouteNewsSection />)
 
-    expect(screen.getByText(getLandingNewsPreview(1)[0].title)).toBeInTheDocument()
+    // 見出しの全角の空白を、半角にまとめずにそのまま比べる
+    expect(screen.getByText(getLandingNewsPreview(1)[0].title, { normalizer: (text) => text })).toBeInTheDocument()
   })
 
   it("renders the landing school route news badge as editorially curated", () => {
@@ -65,10 +68,14 @@ describe("editorial copy alignment", () => {
   })
 
   it("relabels breaking badges as curated highlights instead of速報", () => {
-    render(<SchoolRouteNewsPage />)
+    const { unmount } = render(<SchoolRouteNewsPage />)
+    expect(screen.queryByText("速報")).not.toBeInTheDocument()
+    unmount()
 
-    // 速報扱いの記事が複数あるため 注目 バッジも複数描画される。
-    expect(screen.getAllByText("注目").length).toBeGreaterThan(0)
+    // 新しい記事に印があるかは日によって変わるので、印を付けた記事で確かめる
+    const [item] = getAllNewsItems().map(toNewsFeedItem)
+    render(<NewsFeedClient items={[{ ...item, isBreaking: true }]} />)
+    expect(screen.getByText("注目")).toBeInTheDocument()
     expect(screen.queryByText("速報")).not.toBeInTheDocument()
   })
 
