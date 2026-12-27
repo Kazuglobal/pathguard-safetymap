@@ -127,6 +127,16 @@ describe("RouteHazardPanel", () => {
     expect(screen.queryByText("横断歩道の前で冠水しやすい地点")).not.toBeInTheDocument()
   })
 
+  it("部分集計の説明が長くても判定ラベルを1行で表示する", () => {
+    const summary = {
+      ...defaultProps.summary, label: "判定できません", score: null,
+      detail: "浸水想定の対象が多く、一部しか確認できていません。",
+    }
+    render(<RouteHazardPanel {...defaultProps} variant="inline" summary={summary} hazardsPartial />)
+    expect(screen.getByText("判定できません")).toHaveClass("shrink-0", "whitespace-nowrap")
+    expect(screen.getByText(summary.detail)).toBeVisible()
+  })
+
   it("判定できた場合だけ0件を出す", () => {
     const line = { ...mockRoute, route_geometry: { type: "LineString" as const, coordinates: [[139, 35], [139.1, 35.1]] } }
     const props = { ...defaultProps, routes: [line], selectedHazardsCount: 0, hazards: [], summary: undefined }
