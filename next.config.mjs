@@ -3,6 +3,7 @@ import { initOpenNextCloudflareForDev } from '@opennextjs/cloudflare'
 import fs from 'fs'
 import path from 'path'
 import { buildContentSecurityPolicy } from './lib/content-security-policy.mjs'
+import { ignoreDevArtifacts, versionDevLayout } from './scripts/next-dev-webpack.mjs'
 
 const defaultsPath = path.join(process.cwd(), 'env.defaults.json')
 let envDefaults = {}
@@ -39,6 +40,10 @@ const nextConfig = {
 
   // Keep the build output configurable for local development and OpenNext.
   distDir,
+
+  // Fast Refresh can replace the initial RSC tree before hydration and leave
+  // the streaming metadata placeholder ahead of the navigation in the HTML.
+  ...(process.env.NODE_ENV === 'development' ? { htmlLimitedBots: /.*/ } : {}),
 
   // Enforce TypeScript type-checking during build
   typescript: {
@@ -125,6 +130,11 @@ const nextConfig = {
   
   // Custom webpack configuration
   webpack: (config, { isServer, dev }) => {
+    if (dev) {
+      config.watchOptions = ignoreDevArtifacts(config.watchOptions)
+      if (!isServer) versionDevLayout(config)
+    }
+
     // Production bundles run in ephemeral CI/Cloudflare build environments.
     // Avoid multi-gigabyte filesystem caches that provide no reuse there.
     if (!dev) {
