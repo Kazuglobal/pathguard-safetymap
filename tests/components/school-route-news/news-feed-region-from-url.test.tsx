@@ -62,7 +62,7 @@ describe("安全ニュース: 通知から開いたときの地域", () => {
     expect(articleLinks()).toHaveLength(items.length)
     expect(articleLinks()[12].querySelector("img")).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: /要約付きで表示/ }))
-    expect(articleLinks()[12].querySelector("h3")).toHaveTextContent(items[12].title)
+    expect(articleLinks()[12].querySelector("h3")?.textContent).toBe(items[12].title)
     fireEvent.click(screen.getByRole("button", { name: "交通事故" }))
     expect(articleLinks().map(link => link.getAttribute("href"))).toEqual(
       items.filter(item => item.category === "accident").map(item => `/school-route-news/${item.slug}`),

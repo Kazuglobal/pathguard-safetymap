@@ -21,7 +21,8 @@ describe("横断歩道記事の統計指標", () => {
   it("表示本文と原稿、LPカードの精度を揃える", () => {
     const markdown = fs.readFileSync(path.join(process.cwd(), "content/safe-magazine/articles/2026-12-26-crosswalk-pedestrian-priority-5years.md"), "utf8")
     expect(markdown).toContain("# " + article.title)
-    expect(markdown.slice(markdown.indexOf("### リード")).trim()).toBe(article.content.trim())
+    // Windows のチェックアウトでは原稿の改行が CRLF になる。本文は改行形式だけを揃えて照合する。
+    expect(markdown.slice(markdown.indexOf("### リード")).trim().replace(/\r\n/g, "\n")).toBe(article.content.trim())
     const card = getLandingSafeMagazinePreview().find((item) => item.slug === slug)
     expect(card?.title).toBe(article.title)
     expect(card?.excerpt).toBe(article.excerpt)
