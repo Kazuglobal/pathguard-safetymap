@@ -43,8 +43,8 @@ const currentState = (): ExplorerState => readExplorerState(new URLSearchParams(
 const goTo = (state: ExplorerState, how: 'push' | 'replace') => window.history[how === 'push' ? 'pushState' : 'replaceState'](null, '', explorerPath(state))
 
 /** カードを、地図のすぐ下(パソコンでは画面の上)に出す。scrollIntoView は、紹介ページの枠の中で開いたときに外のページまで動かすので使わない */
-function revealCard(placeId: string) {
-  const card = document.getElementById(cardId(placeId))
+function revealCard(number: number) {
+  const card = document.getElementById(cardId(number))
   if (!card) return
   const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   const margin = Number.parseFloat(getComputedStyle(card).scrollMarginTop) || 0
@@ -159,11 +159,12 @@ export default function AccidentExplorer() {
 
   // 選んだ場所のカードを見せる。条件を変えて描き直しただけのときは動かさない
   const chosenId = chosen?.place.id ?? ''
+  const chosenNumber = chosen?.number ?? 0
   useEffect(() => {
     if (!chosenId || reveal.current !== chosenId) return
     reveal.current = ''
-    revealCard(chosenId)
-  }, [chosenId])
+    revealCard(chosenNumber)
+  }, [chosenId, chosenNumber])
 
   const chooseArea = (next: AreaSelection) => {
     trackEvent('accidents_area') // どこを選んだかは、計測の項目には入れない

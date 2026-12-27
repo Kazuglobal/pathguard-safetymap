@@ -31,6 +31,12 @@ const PLACE_IN_PATH = /(\/v\d+\/(?:mapbox\.places(?:-permanent)?|mapbox\/(?:walk
 const COORDINATE_PAIR = /-?\d{1,3}\.\d{2,}(?:,|%2C)-?\d{1,3}\.\d{2,}/gi
 
 /**
+ * 押した部品の記録(ui.click など)には、部品の aria-label・title・alt の中身が、録画で文字を隠す設定を通らずに入る。
+ * 地図のピンのように場所の名前が入るものがあるので、中身を落とす(どの部品かは、ほかの部分で分かる)
+ */
+const LABEL_IN_DOM_PATH = /\[(aria-label|title|alt)="[\s\S]*?"\]/g
+
+/**
  * 文字を1回だけ読む。語(空白・引用符で区切ったもの)の中で「/」のあとに ? # %3F が来たら、
  * そこから語の終わりまでを落とす(かっこ・別の URL が続いても、まとめて落とす)
  */
@@ -61,7 +67,7 @@ function stripQueriesAfterPaths(text: string): string {
 export function stripQueriesInText(text: string): string {
   const limited = text.length > MAX_SCRUB_LENGTH ? `${text.slice(0, MAX_SCRUB_LENGTH)}…` : text
   // パスの無い「query=…」なども、位置・住所などの名前なら語ごと落とす
-  return stripQueriesAfterPaths(limited).replace(PLACE_IN_PATH, '$1[filtered]').replace(COORDINATE_PAIR, '[filtered]').split(/(\s+)/)
+  return stripQueriesAfterPaths(limited.replace(LABEL_IN_DOM_PATH, '[$1]')).replace(PLACE_IN_PATH, '$1[filtered]').replace(COORDINATE_PAIR, '[filtered]').split(/(\s+)/)
     .map((part) => (SENSITIVE_PARAMETER.test(part) ? '[filtered]' : part)).join('')
 }
 

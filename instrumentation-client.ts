@@ -28,8 +28,6 @@ if (dsn) {
       Sentry.replayIntegration({
         maskAllText: true,
         blockAllMedia: true,
-        // はじめの3つは既定。事故マップの一覧のカードは、id に場所の番号(座標)が入る
-        maskAttributes: ['title', 'placeholder', 'aria-label', 'id'],
         // 地図は録画に入れない(出典のリンクに、見ている場所の座標が入る)
         block: ['.mapboxgl-map'],
         beforeAddRecordingEvent: scrubReplayFrameUrls,

@@ -180,6 +180,16 @@ describe('町の交通事故が多い場所', () => {
     await waitFor(() => expect(window.scrollTo).toHaveBeenCalledTimes(1))
   })
 
+  it('画面の部品の属性に、場所の番号(座標)を書かない(エラーの記録に、現在地のまわりの場所が残らないように)', async () => {
+    await open('/accidents?prefecture=08&municipality=08201')
+    fireEvent.click(cards()[1])
+    const values = [...document.body.querySelectorAll('*')].flatMap(({ attributes }) => [...attributes].map(({ value }) => value))
+    expect(values.filter((value) => /\d{7}-\d{8}/.test(value))).toEqual([])
+    // カードとその中身は、これまでどおり aria-controls でつながっている
+    const detail = document.getElementById(cards()[1].getAttribute('aria-controls')!)!
+    expect(within(detail).getByRole('button', { name: /まわりの写真を見る/ })).toBeInTheDocument()
+  })
+
   it('一覧にまだ出していない場所を地図で選ぶと、一覧の上に出す', async () => {
     files['/data/accidents/towns/08201.json'] = many
     await open('/accidents?prefecture=08&municipality=08201')
@@ -187,6 +197,8 @@ describe('町の交通事故が多い場所', () => {
     act(() => map.props?.onChoose('3631300-14040000'))
     const apart = screen.getByText('地図で選んだ場所').parentElement!
     expect(within(apart).getByRole('button', { name: /14番目/ })).toHaveAttribute('aria-expanded', 'true')
+    const ids = [...document.querySelectorAll('[id]')].map(({ id }) => id)
+    expect(new Set(ids).size).toBe(ids.length)
     fireEvent.click(screen.getByRole('button', { name: /もっと見る/ }))
     expect(screen.queryByText('地図で選んだ場所')).not.toBeInTheDocument()
     expect(cards()).toHaveLength(14)

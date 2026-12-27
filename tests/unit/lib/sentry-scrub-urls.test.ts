@@ -106,12 +106,24 @@ describe('Sentry に送る URL からクエリを落とす(UIUX改装 項目60)'
     expect(scrubBreadcrumbUrls({ message: 'oauth code=abc state=xyz proximity=139.7,35.6' }).message).toBe('oauth [filtered] [filtered] [filtered]')
   })
 
+  it('押した部品の記録から、aria-label・title・alt の中身(場所の名前など)を落とす。どの部品かは残す', () => {
+    const pin = 'div.mapboxgl-canvas-container > button.pg-accident-pin[aria-label="1番目 水戸駅北口[西]交差点 12件"][type="button"]'
+    const scrubbed = 'div.mapboxgl-canvas-container > button.pg-accident-pin[aria-label][type="button"]'
+    expect(scrubBreadcrumbUrls({ category: 'ui.click', message: pin }).message).toBe(scrubbed)
+    expect(scrubBreadcrumbUrls({ category: 'ui.click', message: 'a > img[title="自宅"][alt="水戸市城南2丁目"]' }).message).toBe('a > img[title][alt]')
+    const frame = scrubReplayFrameUrls({ type: 5, timestamp: 0, data: { tag: 'breadcrumb', payload: { category: 'ui.click', message: pin, data: { nodeId: 8 } } } })
+    expect(frame.data.payload).toEqual({ category: 'ui.click', message: scrubbed, data: { nodeId: 8 } })
+  })
+
   it('とても長い文字列でも時間をかけずに処理する(先頭だけを残す)', () => {
     const huge = '/'.repeat(500_000)
     const started = Date.now()
     const result = scrubBreadcrumbUrls({ message: huge }).message!
     expect(Date.now() - started).toBeLessThan(500)
     expect(result.length).toBeLessThanOrEqual(8_193)
+    const labels = Date.now()
+    scrubBreadcrumbUrls({ message: '[alt="'.repeat(100_000) })
+    expect(Date.now() - labels).toBeLessThan(500)
   })
 
   it('エラー時の録画の、通信の記録', () => {

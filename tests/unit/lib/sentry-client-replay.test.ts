@@ -15,7 +15,7 @@ const start = async (hash: string) => {
   window.history.replaceState(null, '', `/accidents/replay${hash}`)
   vi.resetModules()
   await import('@/instrumentation-client')
-  return sentry.init.mock.lastCall![0].integrations as { name: string; options: { block: string[]; maskAttributes: string[] } }[]
+  return sentry.init.mock.lastCall![0].integrations as { name: string; options: { block: string[] } }[]
 }
 const changeHash = (hash: string, event: Event = new HashChangeEvent('hashchange')) => {
   window.history.replaceState(null, '', `/accidents/replay${hash}`)
@@ -42,11 +42,6 @@ describe('エラー時の録画に、場所を残さない', () => {
     const [replay, ...others] = await start('')
     expect(others).toEqual([])
     expect(replay.options.block).toContain('.mapboxgl-map')
-  })
-
-  it('場所の番号(座標)が入る id も、文字と同じように隠す', async () => {
-    const [replay] = await start('')
-    expect(replay.options.maskAttributes).toEqual(['title', 'placeholder', 'aria-label', 'id'])
   })
 
   it('共有リンク(# のうしろに場所)で開いたときは、録画を始めない', async () => {
