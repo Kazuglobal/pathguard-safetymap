@@ -221,6 +221,8 @@ export interface HunterAnalyzeResult {
   readonly scene?: HunterScene
   /** 2 回目の見直しまで通ったか。false は 1 回目の結果だけ(見直しが時間切れなど)。 */
   readonly reviewed?: boolean
+  /** 1 回目「さがす」で答えが得られなかった担当(あるときだけ)。写真の半分の観点は調べられていない。運用の記録用。 */
+  readonly missedSurveys?: readonly ("hidden" | "path")[]
   /** 解析に使ったモデル(Claude で解析したときだけ入る。無ければ Gemini)。保存する検出の記録用。 */
   readonly model?: string
 }

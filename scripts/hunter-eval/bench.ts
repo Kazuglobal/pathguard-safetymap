@@ -126,7 +126,7 @@ function withThinking(init: RequestInit | undefined): RequestInit | undefined {
   if (!level) return init
   const changed = isClaude
     ? { ...body, output_config: { ...body.output_config, effort: level } }
-    : { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: { thinkingLevel: level } } }
+    : { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: { thinkingLevel: level.toUpperCase() } } }
   const next = JSON.stringify(changed)
   // Claude の SDK は本文の長さを見出しに書く。直さないと、途中で切れた本文として 400 になる
   const headers = new Headers(init.headers)

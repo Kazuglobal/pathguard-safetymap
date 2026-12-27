@@ -1,3 +1,4 @@
+import type { HunterDangerKind } from "../kid-copy"
 import { stages, type Stage } from "./stages"
 
 export const symbols = ["ほし", "つき", "はな", "そら", "にじ", "うみ"] as const
@@ -145,20 +146,30 @@ export function nextStage(book: Book, current?: Stage, themes: readonly number[]
   return pool.sort((a, b) => priority(a) - priority(b))[0] ?? stages[0]
 }
 
-const themesByKind = new Map<string, number>([
-  ["blind_corner", 0],
-  ["parked_car_shadow", 0],
-  ["popout_spot", 0],
-  ["turning_car", 1],
-  ["crossing_no_signal", 1],
-  ["narrow_sidewalk", 2],
-])
+/** 危険の種類ごとの、似た道の練習のテーマ(skills の番号)。似た練習が無ければ null。種類を足したら、ここも決める。 */
+const themeByKind: Readonly<Record<HunterDangerKind, number | null>> = {
+  blind_corner: 0,
+  parked_car_shadow: 0,
+  popout_spot: 0,
+  turning_car: 1,
+  crossing_no_signal: 1,
+  driveway: 1,
+  railway_crossing: 1, // 止まって、右と左を見てからわたる練習
+  narrow_sidewalk: 2,
+  no_sidewalk: 2,
+  open_ditch: 2,
+  construction: 2,
+  flood_dip: null,
+  falling_object: null,
+  other: null,
+}
+const themes = new Map<string, number | null>(Object.entries(themeByKind))
 export function photoThemes(hazards: readonly { kind?: string }[]) {
   return [
     ...new Set(
       hazards.flatMap((h) => {
-        const skill = themesByKind.get(h.kind ?? "")
-        return skill === undefined ? [] : [skill]
+        const skill = themes.get(h.kind ?? "") ?? null
+        return skill === null ? [] : [skill]
       }),
     ),
   ].sort()

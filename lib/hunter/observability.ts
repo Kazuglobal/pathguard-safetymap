@@ -36,6 +36,15 @@ export function logReviewMissing(sessionId: string): void {
   void reportToSentry("hunter_review_missing", {}, sessionId)
 }
 
+/**
+ * 1 回目「さがす」の担当が片方だけ答えられず、写真の半分の観点だけで危険を出した事実を記録する。
+ * 子どもにはふつうの結果に見えるので、ここに残さないと、横断や歩道を調べられていなくても気づけない。
+ */
+export function logSurveyMissing(surveys: readonly string[], sessionId: string): void {
+  console.warn(JSON.stringify({ event: "hunter_survey_missing", surveys, sessionId }))
+  void reportToSentry("hunter_survey_missing", { hunter_missing_survey: surveys.join(",") }, sessionId)
+}
+
 async function reportToSentry(
   message: string,
   tags: Readonly<Record<string, string>>,

@@ -78,9 +78,10 @@ export interface GeminiVisionGenerationConfig {
   readonly extraImages?: readonly LabeledImage[]
   /**
    * 考える深さ。Gemini 3 以降だけに送る(それより前のモデルは受け付けず 400 になる)。
+   * 値は公式の列挙(ThinkingLevel)と同じ大文字。本番の窓口(Vertex)が小文字を受け付けるとは書かれていない。
    * 未指定ならモデルの既定。
    */
-  readonly thinkingLevel?: "low" | "medium" | "high"
+  readonly thinkingLevel?: "LOW" | "MEDIUM" | "HIGH"
 }
 
 /** thinkingLevel を受け付けるモデルか(Gemini 3 以降)。 */

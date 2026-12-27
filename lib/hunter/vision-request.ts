@@ -54,7 +54,8 @@ export interface VisionAsk<T> {
   readonly prompt: (coords: HunterPromptCoords) => string
   /** Gemini の responseSchema。 */
   readonly geminiSchema: Record<string, unknown>
-  readonly parse: (json: unknown, options: ValidateHunterOptions) => T
+  /** 読んだ JSON を使える形にする。必要な一覧が無いなど使えない答えは null(読めない答えと同じに扱う)。 */
+  readonly parse: (json: unknown, options: ValidateHunterOptions) => T | null
   readonly claude: ClaudeAskSettings
   /** Gemini の考える深さ。省略時はモデルの既定。 */
   readonly geminiThinking?: GeminiVisionGenerationConfig["thinkingLevel"]
@@ -114,6 +115,11 @@ export function isRetryableGeminiError(err: unknown): boolean {
   return false // 不明・入力起因は保守的に再試行しない
 }
 
+/** 依頼の形(指定の値やスキーマ)を断られたか。同じ形で頼み直しても通らない。 */
+function isRejectedRequest(err: unknown): boolean {
+  return err instanceof Error && /failed:\s*400\b/.test(err.message)
+}
+
 /** Gemini を 1 回呼び、成否にかかわらず使用量を 1 件渡す(届かなかった呼び出しはトークン 0)。 */
 async function callGeminiOnce(
   image: string,
@@ -138,17 +144,23 @@ async function callGeminiOnce(
 
 /**
  * Gemini に依頼する。一時的失敗は 1 回だけ再試行し、読めない JSON は 1 回だけ出し直させる。
+ * 依頼の形を断られたら(400)、無くても答えられる指定(スキーマ・考える深さ)を外して 1 回だけやり直す。
+ * ふだんは Claude が答えるので、窓口の仕様とずれても、Claude が止まるまで気づけないため。
  * どの呼び出しも残り時間の中に収め、足りなければ始めない。
  */
 async function askGemini<T>(image: string, ask: VisionAsk<T>, options: VisionOptions): Promise<VisionAnswer<T>> {
   const { deadline, onUsage, allowRetry } = options
   const prompt = ask.prompt(HUNTER_COORD_FORMAT)
+  // 答えの形は依頼文にも書いてあるので、スキーマが無くても読める JSON が返る
+  let withOptions = true
   const configFor = (wantMs: number): GeminiVisionGenerationConfig | null => {
     const timeoutMs = deadline.allow(wantMs, MIN_CALL_MS)
     if (timeoutMs === null) return null
+    const { responseSchema, ...base } = buildHunterGenerationConfig(ask.geminiSchema, timeoutMs)
     return {
-      ...buildHunterGenerationConfig(ask.geminiSchema, timeoutMs),
-      ...(ask.geminiThinking ? { thinkingLevel: ask.geminiThinking } : {}),
+      ...base,
+      ...(withOptions ? { responseSchema } : {}),
+      ...(withOptions && ask.geminiThinking ? { thinkingLevel: ask.geminiThinking } : {}),
       ...(ask.extraImages?.length ? { extraImages: ask.extraImages } : {}),
     }
   }
@@ -159,9 +171,12 @@ async function askGemini<T>(image: string, ask: VisionAsk<T>, options: VisionOpt
     if (!first) return { failure: "ai_error" }
     text = await callGeminiOnce(image, prompt, first, onUsage)
   } catch (err) {
-    if (!allowRetry || !isRetryableGeminiError(err)) return { failure: "ai_error" }
-    await sleep(RETRY_BACKOFF_MS)
-    const again = configFor(HUNTER_VISION_RETRY_TIMEOUT_MS)
+    withOptions = !isRejectedRequest(err)
+    if (!allowRetry || (withOptions && !isRetryableGeminiError(err))) return { failure: "ai_error" }
+    if (withOptions) await sleep(RETRY_BACKOFF_MS)
+    else console.warn("[hunter] Gemini rejected the request (400); retrying without schema and thinking level")
+    // 断りはすぐ返るので、形を変えたやり直しには初回と同じ時間を使う
+    const again = configFor(withOptions ? HUNTER_VISION_RETRY_TIMEOUT_MS : HUNTER_VISION_TIMEOUT_MS)
     if (!again) return { failure: "ai_error" }
     try {
       text = await callGeminiOnce(image, prompt, again, onUsage)
@@ -181,8 +196,8 @@ async function askGemini<T>(image: string, ask: VisionAsk<T>, options: VisionOpt
       }
     }
   }
-  if (!extracted.ok) return { failure: "parse_error" }
-  return { value: ask.parse(extracted.value, {}) }
+  const value = extracted.ok ? ask.parse(extracted.value, {}) : null
+  return value === null ? { failure: "parse_error" } : { value }
 }
 
 /** Claude を先に試し、使えなければ Gemini に切り替えて 1 回ぶんの答えを返す。 */
@@ -199,7 +214,11 @@ export async function askVision<T>(image: string, ask: VisionAsk<T>, options: Vi
         ask.extraImages ?? [],
         onUsage ? (u) => onUsage({ provider: "anthropic", model: claudeImage.model, ...u }) : undefined,
       )
-      if (json !== null) return { value: ask.parse(json, { pixelSize: claudeImage.pixelSize }), model: claudeImage.model }
+      if (json !== null) {
+        const value = ask.parse(json, { pixelSize: claudeImage.pixelSize })
+        if (value !== null) return { value, model: claudeImage.model }
+        console.warn("[hunter] Claude answered without the expected list; falling back to Gemini")
+      }
     }
   }
   return askGemini(image, ask, options)

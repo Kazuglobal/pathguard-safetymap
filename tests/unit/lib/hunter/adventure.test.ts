@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
 import { existsSync } from "node:fs"
-import { stages, movie } from "@/lib/hunter/adventure/stages"
+import { skills, stages, movie } from "@/lib/hunter/adventure/stages"
 import {
   contains,
   correct,
@@ -126,5 +126,14 @@ describe("9つの冒険", () => {
     expect(nextStage(book, undefined, photoThemes(hazards)).id).toBe(4)
     expect(photoThemes([{ kind: "other" }, {}])).toEqual([])
     expect(photoThemes([{ kind: "narrow_sidewalk" }])).toEqual([2])
+  })
+
+  it("車の出入口や歩道のない道だけの写真でも、似た道の練習につながる", () => {
+    const themeOf = (kind: string) => photoThemes([{ kind }]).map((theme) => skills[theme])
+    expect(themeOf("driveway")).toEqual(["くるまの うごき"])
+    expect(themeOf("railway_crossing")).toEqual(["くるまの うごき"])
+    for (const kind of ["no_sidewalk", "open_ditch", "construction"]) expect(themeOf(kind)).toEqual(["あるく みち"])
+    // 似た練習の無い種類は、テーマを付けない
+    for (const kind of ["flood_dip", "falling_object", "other", "まだ無い種類", "toString"]) expect(themeOf(kind)).toEqual([])
   })
 })

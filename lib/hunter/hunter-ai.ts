@@ -19,6 +19,7 @@ import {
   type RawReviewPoint,
   type RawSafePoint,
   type ValidatedHunterResponse,
+  type ValidateHunterOptions,
 } from "@/lib/hunter/ai-schema"
 import { createDeadline } from "@/lib/hunter/deadline"
 import { buildGuideMode } from "@/lib/hunter/fallback-hazards"
@@ -36,7 +37,7 @@ import {
   sanitizeScene,
   selectCandidates,
 } from "@/lib/hunter/sanitize"
-import { buildSurveyPrompt, MAX_SURVEY_POINTS, SURVEY_THEMES } from "@/lib/hunter/survey-prompt"
+import { buildSurveyPrompt, MAX_SURVEY_POINTS, SURVEY_THEMES, type SurveyTheme } from "@/lib/hunter/survey-prompt"
 import type {
   HunterAccidentSummary,
   HunterAnalyzeResult,
@@ -142,10 +143,22 @@ interface SurveyOutcome {
    * 「見つからなかった」ではなくそちらを伝える(半分しか調べていないため)。
    */
   readonly emptyReason: HunterFallbackReason
+  /** 答えが得られなかった担当(両方なら SurveyOutcome にならない)。 */
+  readonly missed: readonly SurveyTheme[]
   /** Claude で答えた担当がいれば、そのモデル名。 */
   readonly model?: string
   /** 横断と信号を見る担当(path)に、Claude が答えたか。 */
   readonly pathByClaude: boolean
+}
+
+/**
+ * 「さがす」の答えを読む。使える写真なのに危険の一覧が無い答え(途中で切れたなど)は、
+ * 「調べて 0 件だった」ではなく、読めない答え(null)として扱う。
+ */
+function parseSurvey(json: unknown, options: ValidateHunterOptions): ValidatedHunterResponse | null {
+  const answer = validateHunterResponse(json, options)
+  const hasList = Array.isArray((json as { dangerPoints?: unknown } | null)?.dangerPoints)
+  return hasList || !answer.imageUsable ? answer : null
 }
 
 /**
@@ -157,24 +170,25 @@ async function requestSurvey(
   accident: HunterAccidentSummary,
   options: VisionOptions,
 ): Promise<SurveyOutcome | VisionFailure> {
-  const [hidden, path] = await Promise.all(
+  const results = await Promise.all(
     SURVEY_THEMES.map((theme) =>
       askVision<ValidatedHunterResponse>(
         image,
         {
           prompt: (coords) => buildSurveyPrompt(theme, accident, coords),
           geminiSchema: buildSurveyResponseSchema(theme),
-          parse: validateHunterResponse,
+          parse: parseSurvey,
           claude: CLAUDE_SURVEY_SETTINGS,
           // 先に見えたことを書かせる作りなので、浅く考えても見つける力は落ちない。
           // 見直しは既定の深さのまま(浅くすると的外れが増える)。どちらも正解つきの写真で計測した。
-          geminiThinking: "low",
+          geminiThinking: "LOW",
         },
         options,
       ),
     ),
   )
-  const answers = [hidden, path].flatMap((a) => (a.value ? [a.value] : []))
+  const [hidden, path] = results
+  const answers = results.flatMap((a) => (a.value ? [a.value] : []))
   const failure = hidden.failure ?? path.failure
   if (answers.length === 0) return failure ?? "ai_error"
   return {
@@ -184,6 +198,7 @@ async function requestSurvey(
     safePoints: path.value?.safePoints ?? [],
     scene: sanitizeScene(path.value?.scene ?? null),
     emptyReason: failure ?? (answers.some((a) => !a.imageUsable) ? "unusable" : "empty"),
+    missed: SURVEY_THEMES.filter((_, i) => !results[i].value),
     model: hidden.model ?? path.model,
     pathByClaude: Boolean(path.model),
   }
@@ -252,6 +267,7 @@ export async function analyzeHunterImage(imageBase64: string, options: AnalyzeHu
     parentNotes: notes.map((note, i) => ({ ...note, onSite: safeParentText(merged[sources[i]].onSite, MAX_ON_SITE_LENGTH) })),
     ...(scene ? { scene } : {}),
     reviewed: review !== null,
+    ...(survey.missed.length > 0 ? { missedSurveys: survey.missed } : {}),
     ...(survey.model ? { model: survey.model } : {}),
   }
 }

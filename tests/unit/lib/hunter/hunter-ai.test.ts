@@ -41,9 +41,10 @@ const opts = { sessionId: "sess", accidentSummary: accident, cropper: noCrops }
 
 type Ask = "hidden" | "path" | "review"
 type Reply = string | Error
-/** 応答のスキーマから、どの依頼かを見分ける。 */
-function geminiAsk(config: any): Ask {
-  const props = config.responseSchema.properties
+/** 応答のスキーマから、どの依頼かを見分ける(スキーマを外したやり直しでは、依頼文から)。 */
+function geminiAsk(prompt: string, config: any): Ask {
+  const props = config.responseSchema?.properties
+  if (!props) return claudeAsk(prompt)
   return props.points ? "review" : props.safePoints ? "path" : "hidden"
 }
 function claudeAsk(prompt: string): Ask {
@@ -76,14 +77,14 @@ function answerWith(overrides: Partial<Record<Ask, Reply | Reply[]>>) {
 }
 function mockGemini(overrides: Partial<Record<Ask, Reply | Reply[]>> = {}) {
   const answer = answerWith(overrides)
-  vi.mocked(callGeminiVision).mockImplementation(async (_image, _prompt, config) => answer(geminiAsk(config)))
+  vi.mocked(callGeminiVision).mockImplementation(async (_image, prompt, config) => answer(geminiAsk(prompt, config)))
 }
 function mockClaude(overrides: Partial<Record<Ask, Reply | Reply[]>> = {}) {
   const answer = answerWith(overrides)
   vi.mocked(hasClaudeApiKey).mockReturnValue(true)
   vi.mocked(callClaudeVision).mockImplementation(async ({ prompt }) => answer(claudeAsk(prompt)))
 }
-const geminiCalls = (ask: Ask) => vi.mocked(callGeminiVision).mock.calls.filter(([, , config]) => geminiAsk(config) === ask)
+const geminiCalls = (ask: Ask) => vi.mocked(callGeminiVision).mock.calls.filter(([, prompt, config]) => geminiAsk(prompt, config) === ask)
 const claudeCalls = (ask: Ask) => vi.mocked(callClaudeVision).mock.calls.map(([p]) => p).filter((p) => claudeAsk(p.prompt) === ask)
 const kinds = (r: Awaited<ReturnType<typeof analyzeHunterImage>>) => r.hazards.map((h) => h.kind)
 
@@ -206,9 +207,34 @@ describe("analyzeHunterImage — うまくいかないとき(遊びを止めな�
     expect(r.hazards[0].kidExplanation).toBe("左がわの かべや たてもので、むこうが 見えないよ。車や 人が 出てくるかも。")
   })
 
-  it("1 回目の担当の片方が失敗しても、もう片方で続ける", async () => {
-    mockGemini({ hidden: new Error("Gemini request failed: 400 Bad Request"), review: review([keep(1)]) })
-    expect(kinds(await analyzeHunterImage(PNG, opts))).toEqual(["crossing_no_signal"])
+  it("1 回目の担当の片方が失敗しても、もう片方で続け、調べられなかった担当を結果に残す", async () => {
+    const down = new Error("Gemini request failed: 503 Service Unavailable")
+    mockGemini({ hidden: down, review: review([keep(1)]) })
+    const withoutHidden = await analyzeHunterImage(PNG, opts)
+    expect(kinds(withoutHidden)).toEqual(["crossing_no_signal"])
+    expect(withoutHidden.missedSurveys).toEqual(["hidden"])
+    // 読めない答えも、調べられなかったのと同じ
+    mockGemini({ path: "ごめんなさい、わかりません", review: review([keep(1)]) })
+    const withoutPath = await analyzeHunterImage(PNG, opts)
+    expect(kinds(withoutPath)).toEqual(["blind_corner"])
+    expect(withoutPath.missedSurveys).toEqual(["path"])
+    // 両方が答えたときは付けない(「見つからなかった」担当は、調べてはいる)
+    mockGemini({ hidden: survey([]), review: review([keep(1)]) })
+    expect(await analyzeHunterImage(PNG, opts)).not.toHaveProperty("missedSurveys")
+  })
+
+  it("途中で切れて危険の一覧が無い答えは、「調べて 0 件」ではなく、調べられなかったものとして扱う", async () => {
+    const cut = '{"imageUsable":true,"scene":{"sidewalk":"none","signal":false,"carPaths":["左の道から'
+    mockGemini({ path: cut, review: review([keep(1)]) })
+    const half = await analyzeHunterImage(PNG, opts)
+    expect(kinds(half)).toEqual(["blind_corner"])
+    expect(half.missedSurveys).toEqual(["path"])
+    // 両方が切れたら「見つからなかった」とは言わない
+    mockGemini({ hidden: cut, path: cut })
+    expect((await analyzeHunterImage(PNG, opts)).fallbackReason).toBe("parse_error")
+    // 「判別できない」写真では、一覧が無くてもよい
+    mockGemini({ hidden: '{"imageUsable":false}', path: '{"imageUsable":false}' })
+    expect((await analyzeHunterImage(PNG, opts)).fallbackReason).toBe("unusable")
   })
 
   it("両方の担当が失敗したら guide(ai_error)、読めない答えなら guide(parse_error)", async () => {
@@ -320,9 +346,49 @@ describe("analyzeHunterImage — うまくいかないとき(遊びを止めな�
     expect(geminiCalls("path")).toHaveLength(2)
   })
 
-  it("直らない失敗(400)と、allowRetry=false のときはやり直さない", async () => {
-    mockGemini({ hidden: new Error("Gemini request failed: 400 Bad Request"), path: new Error("Gemini request failed: 400 Bad Request") })
+  it("依頼の形を断られたら(400)、無くても答えられる指定を外して 1 回だけやり直す(Claude が止まったときの代わりを、形のせいで失わない)", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    const rejected = new Error("Gemini request failed: 400 Bad Request - Invalid value at 'generation_config.thinking_config.thinking_level'")
+    mockGemini({
+      hidden: [rejected, survey([corner])],
+      // 外したあとに読めない答えが来たら、外したまま出し直させる
+      path: [rejected, "おっと、JSONを忘れました", survey([crossing])],
+      review: [rejected, review([keep(1), keep(2)])],
+    })
+    const r = await analyzeHunterImage(PNG, { ...opts, cropper: quarterCrops })
+    expect(kinds(r)).toEqual(["blind_corner", "crossing_no_signal"])
+    expect(r.reviewed).toBe(true)
+    for (const [ask, times] of [["hidden", 2], ["path", 3], ["review", 2]] as const) {
+      const [first, ...again] = geminiCalls(ask).map(([, , config]) => config!)
+      expect(again).toHaveLength(times - 1)
+      expect(first.responseSchema).toBeDefined()
+      expect(first.thinkingLevel).toBe(ask === "review" ? undefined : "LOW")
+      for (const config of again) {
+        expect(config).not.toHaveProperty("responseSchema")
+        expect(config).not.toHaveProperty("thinkingLevel")
+        // JSON で答えさせることと、拡大した画像は残す
+        expect(config.responseMimeType).toBe("application/json")
+        expect(config.extraImages?.length ?? 0).toBe(ask === "review" ? 2 : 0)
+      }
+    }
+    // 断られ続けていることに気づけるように残す(断りの文面は残さない)
+    expect(warn.mock.calls.flat().filter((line) => String(line).includes("rejected the request"))).toHaveLength(3)
+    expect(warn.mock.calls.flat().join()).not.toContain("generation_config")
+    warn.mockRestore()
+  })
+
+  it("形を外しても断られたらあきらめる。直らない失敗(403)と、allowRetry=false のときはやり直さない", async () => {
+    const fail = (message: string) => mockGemini({ hidden: new Error(message), path: new Error(message) })
+    fail("Gemini request failed: 400 Bad Request")
+    expect((await analyzeHunterImage(PNG, opts)).fallbackReason).toBe("ai_error")
+    expect(callGeminiVision).toHaveBeenCalledTimes(4)
+    vi.mocked(callGeminiVision).mockClear()
+    fail("Gemini request failed: 403 Forbidden")
     await analyzeHunterImage(PNG, opts)
+    expect(callGeminiVision).toHaveBeenCalledTimes(2)
+    vi.mocked(callGeminiVision).mockClear()
+    fail("Gemini request failed: 400 Bad Request")
+    await analyzeHunterImage(PNG, { ...opts, allowRetry: false })
     expect(callGeminiVision).toHaveBeenCalledTimes(2)
     vi.mocked(callGeminiVision).mockClear()
     mockGemini({ hidden: new Error("Gemini request failed: 503 x"), path: new Error("Gemini request failed: 503 x") })
@@ -334,10 +400,10 @@ describe("analyzeHunterImage — うまくいかないとき(遊びを止めな�
     vi.useFakeTimers({ toFake: ["Date"] })
     try {
       const answer = answerWith({})
-      vi.mocked(callGeminiVision).mockImplementation(async (_i, _p, config) => {
+      vi.mocked(callGeminiVision).mockImplementation(async (_i, prompt, config) => {
         // 残り 16 秒。計測では見直しの半分がこの時間で終わらないので、始めずに 1 回目の結果を出す
         vi.setSystemTime(Date.now() + ANALYZE_BUDGET_MS / 2 - 8_000)
-        return answer(geminiAsk(config))
+        return answer(geminiAsk(prompt, config))
       })
       const r = await analyzeHunterImage(PNG, opts)
       expect(geminiCalls("review")).toHaveLength(0)
@@ -468,6 +534,16 @@ describe("analyzeHunterImage — Claude(Haiku 5.5)を先に使う", () => {
     expect(r.hazards).toHaveLength(2)
   })
 
+  it("Claude の答えに一覧が無いときも、読めない答えと同じく、その依頼だけ Gemini に頼む", async () => {
+    mockClaude({ ...PX, path: '{"imageUsable":true,"scene":{"sidewalk":"none"}}', review: '{"signalMap":[]}' })
+    mockGemini()
+    const r = await analyzeHunterImage(PNG, opts)
+    expect(["hidden", "path", "review"].map((ask) => geminiCalls(ask as Ask).length)).toEqual([0, 1, 1])
+    expect(kinds(r)).toEqual(["blind_corner", "crossing_no_signal"])
+    expect(r.reviewed).toBe(true)
+    expect(r).not.toHaveProperty("missedSurveys")
+  })
+
   it("見直しだけ Claude が失敗したら、見直しを Gemini に頼む", async () => {
     mockClaude({ ...PX, review: "ごめんなさい、わかりません" })
     mockGemini()
@@ -493,9 +569,9 @@ describe("analyzeHunterImage — Claude(Haiku 5.5)を先に使う", () => {
       params.onUsage?.({ inputTokens: 3000, outputTokens: 400 })
       return answerWith({ ...PX, review: review([keep(1), keep(2)]) })(claudeAsk(params.prompt))
     })
-    vi.mocked(callGeminiVision).mockImplementation(async (_i, _p, config, _m, report) => {
+    vi.mocked(callGeminiVision).mockImplementation(async (_i, prompt, config, _m, report) => {
       report?.({ inputTokens: 2000, outputTokens: 900 })
-      return answerWith({})(geminiAsk(config))
+      return answerWith({})(geminiAsk(prompt, config))
     })
     const onUsage = vi.fn()
     await analyzeHunterImage(PNG, { ...opts, onUsage })

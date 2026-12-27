@@ -26,6 +26,7 @@ vi.mock("@/lib/api-usage-logger", () => ({ logApiUsage: vi.fn() }))
 vi.mock("@/lib/hunter/observability", () => ({
   logAnalyzeFallback: vi.fn(),
   logReviewMissing: vi.fn(),
+  logSurveyMissing: vi.fn(),
 }))
 
 vi.mock("@/lib/hunter/answer-cache", () => ({
@@ -64,7 +65,7 @@ import { getActor } from "@/lib/auth/actor"
 import { getHunterPhoto } from "@/lib/db/repos/hunter.repo"
 import { applyMissionProgress, recordSafetyQuestAttemptAndAward } from "@/lib/db/repos/gamification.repo"
 import { analyzeHunterImage } from "@/lib/hunter/hunter-ai"
-import { logAnalyzeFallback, logReviewMissing } from "@/lib/hunter/observability"
+import { logAnalyzeFallback, logReviewMissing, logSurveyMissing } from "@/lib/hunter/observability"
 import { claimSessionScore, getAnswerKey, isAnswerCacheConfigured, putAnswerKey } from "@/lib/hunter/answer-cache"
 import { checkApiRateLimit, checkGeminiRateLimit } from "@/lib/upstash-rate-limiter"
 import { uploadMaskedPhoto, createPhotoSignedUrl } from "@/lib/hunter/storage"
@@ -184,6 +185,22 @@ describe("/api/hunter/analyze", () => {
       expect(logReviewMissing).toHaveBeenCalledTimes(calls)
     }
     expect(logReviewMissing).toHaveBeenCalledWith(expect.any(String))
+  })
+
+  it("records which half of the photo check gave no answer, because the child still sees a normal result", async () => {
+    const { POST } = await import("@/app/api/hunter/analyze/route")
+    const analyzeWith = async (extra: Record<string, unknown>) => {
+      vi.mocked(logSurveyMissing).mockClear()
+      vi.mocked(analyzeHunterImage).mockResolvedValue({ ...exploreResult([detectedHazard]), reviewed: true, ...extra } as any)
+      return (await POST(makeJsonRequest("http://localhost/api/hunter/analyze", validBody))).json()
+    }
+    const body = await analyzeWith({ missedSurveys: ["path"] })
+    expect(body.mode).toBe("explore")
+    expect(logSurveyMissing).toHaveBeenCalledExactlyOnceWith(["path"], body.sessionId)
+    // 運用のための記録なので、画面へは送らない
+    expect(body).not.toHaveProperty("missedSurveys")
+    await analyzeWith({})
+    expect(logSurveyMissing).not.toHaveBeenCalled()
   })
 
   it("rejects a photo too large to send twice within the Worker's memory", async () => {

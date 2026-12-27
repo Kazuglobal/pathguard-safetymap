@@ -96,12 +96,13 @@ describe("callGeminiVision generationConfig", () => {
     const levelFor = async (model: string) => {
       vi.stubEnv("GEMINI_VISION_MODEL", model)
       const fetchSpy = mockFetchOnce()
-      await callGeminiVision(IMAGE_DATA_URL, "prompt text", { thinkingLevel: "low" })
+      await callGeminiVision(IMAGE_DATA_URL, "prompt text", { thinkingLevel: "LOW" })
       const body = JSON.parse(String((fetchSpy.mock.calls.at(-1)![1] as RequestInit).body))
       return body.generationConfig.thinkingConfig
     }
     try {
-      expect(await levelFor("gemini-3.5-flash")).toEqual({ thinkingLevel: "low" })
+      // 本番の窓口(Vertex)の公式の値は大文字。小文字を受け付けるとは書かれていない
+      expect(await levelFor("gemini-3.5-flash")).toEqual({ thinkingLevel: "LOW" })
       expect(await levelFor("gemini-2.5-flash")).toBeUndefined()
     } finally {
       vi.unstubAllEnvs()
