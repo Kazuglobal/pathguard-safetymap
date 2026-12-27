@@ -1,4 +1,5 @@
 import { and, count, desc, eq, inArray } from 'drizzle-orm'
+import { FIELD_CHECKS, type FieldCheck } from '@/lib/report-field-check'
 
 import { assertCan, type Actor } from '../authz'
 import { getDb, type AppDb } from '../client'
@@ -67,19 +68,32 @@ export function createSocialRepo(db: AppDb) {
       assertCan(actor, 'select', 'report_comments', {
         reportPublic: isOwner || ['approved', 'published', 'resolved'].includes(report.status),
       })
-      return db.select({
+      const query = () => db.select({
         id: reportComments.id, content: reportComments.content, createdAt: reportComments.createdAt,
         updatedAt: reportComments.updatedAt, userId: reportComments.userId, reportId: reportComments.reportId,
         isEdited: reportComments.isEdited, parentCommentId: reportComments.parentCommentId,
+        fieldCheck: reportComments.fieldCheck,
         displayName: profiles.displayName,
       }).from(reportComments).leftJoin(profiles, eq(profiles.id, reportComments.userId))
-        .where(eq(reportComments.reportId, reportId)).orderBy(desc(reportComments.createdAt)).limit(500)
+      const sameReport = eq(reportComments.reportId, reportId)
+      const newest = desc(reportComments.createdAt)
+      const rows = await query().where(sameReport).orderBy(newest).limit(500)
+      // 雑談が多い地点でも直近の確認と依頼が一覧の上限で消えないようにする。
+      if (rows.length === 500) {
+        for (const kinds of [['ongoing', 'cleared'], ['request']] as FieldCheck[][]) {
+          if (rows.some((row) => row.fieldCheck && kinds.includes(row.fieldCheck))) continue
+          const [latest] = await query().where(and(sameReport, inArray(reportComments.fieldCheck, kinds)))
+            .orderBy(newest).limit(1)
+          if (latest) rows.push(latest)
+        }
+      }
+      return rows
     },
 
-    async addComment(actor: Actor, reportId: string, content: string, parentCommentId?: string | null) {
+    async addComment(actor: Actor, reportId: string, content: string, parentCommentId?: string | null, fieldCheck?: FieldCheck) {
       validateReportId(reportId)
       if (actor.kind !== 'user') throw new Error('A user actor is required')
-      const trimmed = content.trim()
+      const trimmed = fieldCheck ? FIELD_CHECKS[fieldCheck].content : content.trim()
       if (!trimmed || trimmed.length > 1_000) throw new RangeError('Invalid comment')
       const [report] = await db.select({ status: dangerReports.status, userId: dangerReports.userId })
         .from(dangerReports).where(eq(dangerReports.id, reportId)).limit(1)
@@ -87,10 +101,12 @@ export function createSocialRepo(db: AppDb) {
       const canComment = report && (report.userId === actor.id
         || ['approved', 'published', 'resolved'].includes(report.status))
       if (!canComment) throw new RangeError('Report not found')
+      if (fieldCheck && !['approved', 'published', 'resolved'].includes(report.status)) throw new RangeError('Report not public')
       assertCan(actor, 'insert', 'report_comments', { ownerId: actor.id })
       const [created] = await db.insert(reportComments).values({
         id: crypto.randomUUID(), reportId, userId: actor.id, content: trimmed,
-        parentCommentId: parentCommentId ?? null,
+        parentCommentId: fieldCheck ? null : parentCommentId ?? null,
+        fieldCheck: fieldCheck ?? null,
       }).returning()
       return created
     },
@@ -207,8 +223,8 @@ export function toggleReaction(actor: Actor, reportId: string, reactionType: str
   return createSocialRepo(getDb()).toggleReaction(actor, reportId, reactionType)
 }
 export function listComments(actor: Actor, reportId: string) { return createSocialRepo(getDb()).listComments(actor, reportId) }
-export function addComment(actor: Actor, reportId: string, content: string, parentCommentId?: string | null) {
-  return createSocialRepo(getDb()).addComment(actor, reportId, content, parentCommentId)
+export function addComment(actor: Actor, reportId: string, content: string, parentCommentId?: string | null, fieldCheck?: FieldCheck) {
+  return createSocialRepo(getDb()).addComment(actor, reportId, content, parentCommentId, fieldCheck)
 }
 export function flagDangerReport(actor: Actor, reportId: string, reason?: string | null) {
   return createSocialRepo(getDb()).flagReport(actor, reportId, reason)

@@ -1,10 +1,12 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import type { FieldCheck } from "@/lib/report-field-check"
 
 export interface ReportComment {
   id: string
   content: string
+  field_check?: FieldCheck | null
   created_at: string
   updated_at: string
   user_id: string | null
@@ -53,7 +55,7 @@ export function useReportComments(reportId: string) {
   }, [reportId])
 
   const addComment = useCallback(
-    async (content: string) => {
+    async (content: string, fieldCheck?: FieldCheck) => {
       if (!content.trim()) {
         setError("コメントを入力してください")
         return false
@@ -72,7 +74,7 @@ export function useReportComments(reportId: string) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "same-origin",
-          body: JSON.stringify({ content: content.trim() }),
+          body: JSON.stringify(fieldCheck ? { field_check: fieldCheck } : { content: content.trim() }),
         })
         if (!response.ok) {
           setError(response.status === 401 ? "ログインが必要です" : "コメントの投稿に失敗しました")

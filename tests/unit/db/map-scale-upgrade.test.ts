@@ -5,7 +5,7 @@ import Database from 'better-sqlite3'
 import { expect, it } from 'vitest'
 
 const directory = join(process.cwd(), 'lib/db/migrations')
-const upgrades = ['20261219090000_map_search.sql', '20261219090100_notification_bounds.sql']
+const upgrades = ['20261219090000_map_search.sql', '20261219090100_notification_bounds.sql', '20261227090000_report_field_checks.sql']
 const large = process.env.RUN_MAP_UPGRADE_100K === '1'
 
 it('upgrades existing data and maintains route bounds without changing source rows', () => {
@@ -31,6 +31,7 @@ it('upgrades existing data and maintains route bounds without changing source ro
         insertReport.run('p'+i, 'u'+i)
       }
     })()
+    db.exec("INSERT INTO report_comments(id,user_id,report_id,content) VALUES ('c1','u','p0','existing comment')")
     const start = performance.now()
     for (const file of upgrades) db.transaction(() => migrate(file))()
     console.info('Map upgrade', { routes: size, reports: size, migrationMs: performance.now() - start })
@@ -38,6 +39,11 @@ it('upgrades existing data and maintains route bounds without changing source ro
     expect(count('user_routes')).toBe(size)
     expect(count('danger_reports')).toBe(size)
     expect(count('report_create_history')).toBe(size)
+    expect(db.prepare("SELECT content,field_check FROM report_comments WHERE id='c1'").get())
+      .toEqual({ content: 'existing comment', field_check: null })
+    expect(() => db.exec("UPDATE report_comments SET field_check='unsupported'")).toThrow()
+    db.exec("UPDATE report_comments SET field_check='ongoing'")
+    expect(count('report_comments')).toBe(1)
     expect(count('notification_bounds')).toBe(size * 0.8)
     expect(db.prepare('SELECT count(*) FROM user_routes WHERE route_geometry=?').pluck().get(line)).toBe(size * 0.8)
     expect(db.prepare("SELECT * FROM notification_bounds WHERE route_id='r1'").get())
