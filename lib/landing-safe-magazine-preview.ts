@@ -14,8 +14,8 @@ const LANDING_SAFE_MAGAZINE_PREVIEW_ITEMS: LandingSafeMagazinePreviewItem[] = [
   {
     id: "2026-12-26-crosswalk-pedestrian-priority-5years",
     slug: "crosswalk-pedestrian-priority-5years",
-    title: "【5年で2,843件】歩行者の死亡事故の7割は横断中——遠回りの価値",
-    excerpt: "警察庁によると、令和3年から令和7年までの5年間で自動車と歩行者が衝突した交通死亡事故は4,158件。うち約7割の2,843件は歩行者が横断中で、さらに約6割の1,784件は横断歩道以外の場所での横断でした。冬休みは子どもが通学路の外を歩きます。遠回りして横断歩道まで歩くことの意味を、数字で説明できるようにまとめます。",
+    title: "【5年で2,843件】車と歩行者の死亡事故、横断中が約7割——3つの数字の読み方",
+    excerpt: "2021〜2025年の自動車と歩行者の死亡事故4,158件のうち、横断中は2,843件（68.4%）。2025年の歩行者妨害の取締りは301,152件、JAFの2026年調査の停止率は61.1%。事故の構成比・取締り件数・実際に観測された停止率は別の指標です。数字の意味と、親子で確認したい横断のルールを整理します。",
     categoryLabel: "危険度情報",
     categoryColor: "#F97316",
     categoryIcon: "BarChart2",

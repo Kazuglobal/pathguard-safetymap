@@ -179,7 +179,7 @@ SNSに起因する事犯の被害児童数は、令和7年中**1,566人**。前�
 
 ### 関連記事・次回予告
 
-- 同時公開（横断歩道と横断中の死亡事故）: [【5年で2,843件】歩行者の死亡事故の7割は横断中——遠回りの価値](/safe-magazine/crosswalk-pedestrian-priority-5years)
+- 同時公開（横断歩道と横断中の死亡事故）: [【5年で2,843件】車と歩行者の死亡事故、横断中が約7割——3つの数字の読み方](/safe-magazine/crosswalk-pedestrian-priority-5years)
 - 関連（「声かけ」事案は15時台が最多）: [「声かけ」は15時台が最多——公開統計から見る下校時間帯の不審者対策](/safe-magazine/suspicious-person-statistics)
 - 関連（下校中の声かけ被害と3つの備え）: [【7月・仙台】下校中の女児に声かけ被害——他人事ではない3つの備え](/safe-magazine/sendai-suspicious-person-incident)
 - 関連（見守りの担い手を増やす「ながら見守り」）: [見守り活動の新しいカタチ「ながら見守り」のすすめ](/safe-magazine/nagara-mimamori-guide)
