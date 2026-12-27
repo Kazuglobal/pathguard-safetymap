@@ -16,10 +16,10 @@ export const SITE_FOOTER_LINKS = [
 ] as const
 
 /** 運営者の表記(lib/brand.ts の operator。UIUX改装 項目4) */
-export const OPERATOR_LABEL = `運営: ${BRAND.operator.name}`
+export const OPERATOR_LABEL = `運営団体 ${BRAND.operator.name}`
 
 /**
- * 運営者の表記。サービス名だけを出し、押すとプライバシーポリシーの運営者の節(代表者の名前)へ進む。
+ * 団体紹介へのリンク。代表者の名前はフッターには出さない。
  * アプリの共通フッターと紹介HPのフッターで同じものを使う。
  */
 export function OperatorLink({ className = "", style }: { className?: string; style?: CSSProperties }) {

@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { publicPageMetadata } from "@/lib/seo"
 import { LegalPageShell, LegalSection } from "@/components/legal/legal-page-shell"
 import { BRAND } from "@/lib/brand"
@@ -26,7 +27,7 @@ const RETENTION_ROWS: ReadonlyArray<[string, string]> = [
 
 export default function PrivacyPage() {
   return (
-    <LegalPageShell title="プライバシーポリシー" updatedAt="2026年11月18日">
+    <LegalPageShell title="プライバシーポリシー" updatedAt="2026年12月28日">
       <LegalSection title="1. 基本の考え方">
         <p>
           PathGuardian(通学路みまもりアプリ)は、通学路の安全を見守るために必要な情報だけを預かり、
@@ -190,7 +191,8 @@ export default function PrivacyPage() {
       <LegalSection title="12. 運営者・お問い合わせ" id="operator">
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            運営者: {BRAND.operator.name}(代表 {BRAND.operator.representative})
+            運営者: <Link className="underline" href={BRAND.operator.detailsHref}>{BRAND.operator.name}</Link>
+            (代表 {BRAND.operator.representative})
           </li>
           {/* 個人情報保護法32条1項の「本人の求めに応じて遅滞なく回答する」形で知らせる */}
           <li>住所: お問い合わせいただければ、遅滞なくお知らせします</li>
@@ -202,6 +204,7 @@ export default function PrivacyPage() {
 
       <LegalSection title="13. 改定の履歴" id="revisions">
         <ul className="list-disc space-y-1 pl-5">
+          <li>2026年12月28日: 運営団体の名称と団体紹介へのリンクを明記しました。</li>
           <li>2026年11月18日: 外部のサービスと AI の書き方を、役割で示す形に改めました(名前を書いていない事業者は、お問い合わせいただければお答えします)。</li>
           <li>2026年11月17日: 運営者、安全管理のためにしていること、開示などのご請求の方法を追記しました。</li>
           {GA_MEASUREMENT_ID && <li>2026年11月17日: Cookie の説明を、Google アナリティクスを使っている実際の動きに合わせました。</li>}

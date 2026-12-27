@@ -23,9 +23,8 @@ describe("共通のフッター", () => {
     const instagram = screen.getByRole("link", { name: /公式Instagram @kiken_hunter_jp/ })
     expect(instagram).toHaveAttribute("href", "https://www.instagram.com/kiken_hunter_jp/")
     expect(instagram).toHaveAttribute("target", "_blank")
-    // 運営はサービス名で出し、押すと運営者の詳細(代表者)へ進む。代表者の名前はフッターに直接書かない
-    const operator = screen.getByRole("link", { name: "運営: PathGuardian" })
-    expect(operator).toHaveAttribute("href", "/privacy#operator")
+    const operator = screen.getByRole("link", { name: "運営団体 Globalbunny" })
+    expect(operator).toHaveAttribute("href", "/globalbunny")
     expect(screen.queryByText(/大舘和史/)).not.toBeInTheDocument()
     expect(screen.getByTestId("brand-logo")).toHaveTextContent("PathGuardian")
   })
@@ -78,6 +77,7 @@ describe("見つからないページ・エラーの画面は日本語で、戻�
 describe("お問い合わせ・サービス改善要望(項目4・40)", () => {
   it("公開の場(GitHub)に誘導せず、送信フォームを出し、削除は設定から自分でできると案内する", async () => {
     const { container } = render(await ContactPage({}))
+    expect(screen.getByRole("link", { name: "Globalbunny" })).toHaveAttribute("href", "/globalbunny")
 
     expect(container.innerHTML).not.toContain("github.com")
     expect(container.textContent).not.toContain("GitHub")

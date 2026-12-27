@@ -1,5 +1,5 @@
 import { BRAND } from "@/lib/brand"
-import { absoluteUrl, breadcrumbList, jsonLdString } from "@/lib/seo"
+import { absoluteUrl, breadcrumbList, jsonLdString, OPERATOR_SCHEMA } from "@/lib/seo"
 
 export function ArticleCollectionSchema({ path, description }: {
   path: "/safe-magazine" | "/school-route-news"
@@ -15,7 +15,7 @@ export function ArticleCollectionSchema({ path, description }: {
     description,
     inLanguage: "ja-JP",
     isPartOf: { "@id": absoluteUrl("/#website") },
-    publisher: { "@id": absoluteUrl("/#organization"), "@type": "Organization", name: BRAND.name },
+    publisher: OPERATOR_SCHEMA,
     breadcrumb: breadcrumbList([{ name, path }]),
   }
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(schema) }} />

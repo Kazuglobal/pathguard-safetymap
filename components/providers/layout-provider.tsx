@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { NavigationWrapper } from "@/components/ui/navigation-wrapper"
+import { BRAND } from "@/lib/brand"
 import { AuthContextProvider, type AuthStatus } from "@/components/providers/auth-context"
 import { isProtectedPath } from "@/lib/auth/protected-paths"
 import { LOGGED_OUT_PATH, loginPathFor } from "@/lib/auth/login-path"
@@ -202,6 +203,8 @@ function LayoutProviderInner({ children }: LayoutProviderInnerProps) {
 
 export function LayoutProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
+  // 団体紹介は独自のヘッダーを使い、ログイン状態やアプリ内の通知に依存しない。
+  if (pathname === BRAND.operator.detailsHref) return <>{children}</>
   if (pathname === '/accidents' || pathname.startsWith('/accidents/')) return <>{children}</>
   return (
     <SupabaseProvider>

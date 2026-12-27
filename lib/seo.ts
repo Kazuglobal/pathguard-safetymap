@@ -15,6 +15,14 @@ export function absoluteUrl(path: string): string {
   return new URL(path, `${SITE_URL}/`).href
 }
 
+/** 団体紹介、サービス、記事で同じ運営団体を参照する。 */
+export const OPERATOR_SCHEMA = {
+  "@type": "Organization",
+  "@id": absoluteUrl("/#organization"),
+  name: BRAND.operator.name,
+  url: absoluteUrl(BRAND.operator.detailsHref),
+} as const
+
 export function breadcrumbList(pages: readonly { name: string; path: string }[]) {
   return {
     "@type": "BreadcrumbList",
@@ -108,6 +116,7 @@ export const STATIC_SITEMAP_PAGES: readonly StaticSitemapPage[] = [
   { path: "/accidents/replay", changeFrequency: "monthly", priority: 0.7 },
   { path: "/safety-quest", changeFrequency: "monthly", priority: 0.6 },
   { path: "/safety-quest/adventure", changeFrequency: "monthly", priority: 0.6 },
+  { path: BRAND.operator.detailsHref, changeFrequency: "monthly", priority: 0.5 },
   { path: "/contact", changeFrequency: "yearly", priority: 0.3 },
   { path: "/privacy", changeFrequency: "yearly", priority: 0.2 },
   { path: "/terms", changeFrequency: "yearly", priority: 0.2 },
@@ -132,25 +141,18 @@ export function buildLpJsonLd(input: {
   const site = {
     "@type": "WebSite", "@id": absoluteUrl("/#website"), url: absoluteUrl("/lp"),
     name: BRAND.name, alternateName: BRAND.reading, inLanguage: "ja-JP",
-    publisher: { "@id": absoluteUrl("/#organization") },
+    publisher: { "@id": OPERATOR_SCHEMA["@id"] },
     about: { "@id": absoluteUrl("/lp#app") },
   }
-  const organization = {
-    "@type": "Organization",
-    "@id": `${SITE_URL}/#organization`,
-    name: BRAND.name,
-    alternateName: BRAND.reading,
-    url: absoluteUrl("/lp"),
-    logo: absoluteUrl("/icon-512.png"),
-    sameAs: [BRAND.instagram.url],
-    ...award,
-  }
+  const organization = { ...OPERATOR_SCHEMA, ...award }
   const application = {
     "@type": "WebApplication",
     "@id": absoluteUrl("/lp#app"),
     name: BRAND.name,
     alternateName: BRAND.reading,
     url: absoluteUrl("/lp"),
+    image: absoluteUrl("/icon-512.png"),
+    sameAs: [BRAND.instagram.url],
     description: input.description,
     applicationCategory: "LifestyleApplication",
     operatingSystem: "Web(スマートフォン・タブレット・パソコンのブラウザ)",
@@ -159,7 +161,7 @@ export function buildLpJsonLd(input: {
     offers: { "@type": "Offer", price: "0", priceCurrency: "JPY" },
     featureList: input.features,
     ...award,
-    publisher: { "@id": `${SITE_URL}/#organization` },
+    publisher: { "@id": OPERATOR_SCHEMA["@id"] },
   }
   const faq = {
     "@type": "FAQPage",
