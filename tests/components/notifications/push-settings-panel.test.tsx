@@ -21,6 +21,18 @@ describe('PushSettingsPanel', () => {
     vi.mocked(shouldShowIosInstallGuide).mockReturnValue(false)
   })
 
+  it('設定の読み込みに失敗したときは切り替えずに再取得できる', () => {
+    const retryPreferences = vi.fn()
+    vi.mocked(usePushSubscription).mockReturnValue({
+      state: 'subscribed', preferences: defaultPrefs, retryPreferences,
+      subscribe: vi.fn(), unsubscribe: vi.fn(), updatePreferences: vi.fn(),
+    })
+    render(<PushSettingsPanel />)
+    expect(screen.queryAllByRole('switch')).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: '通知設定を再読み込み' }))
+    expect(retryPreferences).toHaveBeenCalledOnce()
+  })
+
   it('loading状態でスケルトンを表示する', () => {
     vi.mocked(usePushSubscription).mockReturnValue({
       state: 'loading',

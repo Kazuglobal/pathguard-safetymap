@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardIcon } from "@/components/ui/card"
 import type { UsePushSubscriptionReturn } from "@/hooks/use-push-subscription"
 import { IosInstallSteps } from "@/components/pwa/ios-install-steps"
+import { PushPreferencesUnavailable } from "@/components/notifications/push-preferences-unavailable"
 import { BRAND } from "@/lib/brand"
 import { getPushUnavailableReason, type PushUnavailableReason } from "@/lib/pwa-install"
 import { mypageCardStyle } from "./mypage-shared"
@@ -118,6 +119,15 @@ export function MypageNotificationCard({ push, routes = [] }: { push: UsePushSub
           </div>
         </CardHeader>
       </Card>
+    )
+  }
+
+  if (push.retryPreferences) {
+    return (
+      <PushPreferencesUnavailable
+        retry={push.retryPreferences}
+        unsubscribe={state === "subscribed" ? unsubscribe : undefined}
+      />
     )
   }
 

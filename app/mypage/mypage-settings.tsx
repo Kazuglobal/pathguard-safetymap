@@ -37,7 +37,7 @@ export interface MypageSettingsProps {
 export function MypageSettings({ push, routes, onEditProfile, onSignOut, isSigningOut }: MypageSettingsProps) {
   return (
     <MypageGroup id="settings" title="設定">
-      {push.state === "subscribed" && (
+      {(push.state === "subscribed" || push.state === "unavailable") && (
         <div id={MYPAGE_NOTIFICATIONS_ID} className="scroll-mt-20">
           <MypageNotificationCard push={push} routes={routes} />
         </div>

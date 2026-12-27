@@ -16,6 +16,7 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 
 export type PushSubscriptionState =
   | 'loading'
+  | 'unavailable'
   | 'unsupported'
   | 'denied'
   | 'subscribed'
@@ -29,6 +30,8 @@ export interface UsePushSubscriptionReturn {
   updatePreferences: (prefs: Partial<NotificationPreferences>) => Promise<boolean | void>
   isSavingPreferences?: boolean
   preferenceError?: string | null
+  /** 既存の条件を取得できなかったときだけ、編集に代えて再取得を提供する。 */
+  retryPreferences?: () => void
 }
 
 const DEFAULT_PREFERENCES: NotificationPreferences = {
@@ -40,7 +43,7 @@ const DEFAULT_PREFERENCES: NotificationPreferences = {
 }
 
 type SavedSubscription =
-  | { kind: 'saved'; preferences: NotificationPreferences | null }
+  | { kind: 'saved'; preferences: Partial<NotificationPreferences> }
   /** サーバーに購読が無い(180日、更新も配信もなく消えた・別のアカウントでログインしている など) */
   | { kind: 'missing' }
   /** 通信の失敗などで分からない */
@@ -53,12 +56,19 @@ async function fetchSavedSubscription(endpoint: string): Promise<SavedSubscripti
 
     const data = (await res.json()) as {
       subscribed?: boolean
-      preferences?: NotificationPreferences | null
+      preferences?: Partial<NotificationPreferences> | null
     }
 
     if (data.subscribed === false) return { kind: 'missing' }
-    if (data.subscribed !== true) return { kind: 'unknown' }
-    return { kind: 'saved', preferences: data.preferences ?? null }
+    if (
+      data.subscribed !== true ||
+      !data.preferences ||
+      typeof data.preferences !== 'object' ||
+      Array.isArray(data.preferences)
+    ) {
+      return { kind: 'unknown' }
+    }
+    return { kind: 'saved', preferences: data.preferences }
   } catch {
     return { kind: 'unknown' }
   }
@@ -102,9 +112,16 @@ export function usePushSubscription(): UsePushSubscriptionReturn {
   const [preferences, setPreferences] = useState<NotificationPreferences>(DEFAULT_PREFERENCES)
   const [preferenceError, setPreferenceError] = useState<string | null>(null)
   const [isSavingPreferences, setSavingPreferences] = useState(false)
+  const [preferencesUnavailable, setPreferencesUnavailable] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const saving = useRef(false)
 
-  // 初期状態チェック
+  const retryPreferences = useCallback(() => {
+    setState('loading')
+    setLoadAttempt(attempt => attempt + 1)
+  }, [])
+
+  // 初回表示と再試行のどちらでも、端末とサーバーの両方で購読を確認する。
   useEffect(() => {
     if (typeof window === 'undefined') return
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
@@ -112,13 +129,14 @@ export function usePushSubscription(): UsePushSubscriptionReturn {
       return
     }
 
+    let cancelled = false
     const checkState = async () => {
       try {
         // ready は SW 未登録だと永久に解決しないため使わない。
         // getRegistration() は未登録なら undefined を返すので、
         // 未購読ユーザーでも 'unsubscribed' へ確実に遷移できる
-        const reg = await navigator.serviceWorker.getRegistration()
-        const sub = (await reg?.pushManager.getSubscription()) ?? null
+        const sub = await getExistingPushSubscription()
+        if (cancelled) return
         const permission = Notification.permission
 
         if (permission === 'denied') {
@@ -128,34 +146,41 @@ export function usePushSubscription(): UsePushSubscriptionReturn {
 
         if (sub) {
           const saved = await fetchSavedSubscription(sub.endpoint)
+          if (cancelled) return
           if (saved.kind === 'missing') {
             // ブラウザには購読が残っていても、サーバーに無ければ通知は届かない。
             // 「通知をオンにする」からもう一度登録できるよう、未購読として見せる
+            setSubscription(null)
             setState('unsubscribed')
             return
           }
-          if (saved.kind === 'unknown') {
-            setPreferenceError('通知設定を読み込めませんでした。再読み込みしてください。')
-          }
-          if (saved.kind === 'saved' && saved.preferences) {
+          // 端末の購読が有効でも、保存済みのルートや時間帯が不明なら編集は許可しない。
+          setPreferencesUnavailable(saved.kind === 'unknown')
+          if (saved.kind === 'saved') {
             // 後から追加されたキー（daily_digest等）を持たない既存行はデフォルトで補完する
             setPreferences({ ...DEFAULT_PREFERENCES, ...saved.preferences })
           }
           setSubscription(sub)
           setState('subscribed')
         } else {
+          setSubscription(null)
           setState('unsubscribed')
         }
       } catch {
-        setState('unsubscribed')
+        if (cancelled) return
+        setSubscription(null)
+        // 端末の照会失敗を「未購読」とすると、再登録で以前の条件が消えてしまう。
+        setState('unavailable')
       }
     }
 
-    checkState()
-  }, [])
+    void checkState()
+    return () => { cancelled = true }
+  }, [loadAttempt])
 
   const subscribe = useCallback(async () => {
-    if (!('serviceWorker' in navigator)) return
+    // 再登録も条件を上書きするため、未購読と確認できたときだけ許可する。
+    if (state !== 'unsubscribed' || !('serviceWorker' in navigator)) return
 
     const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
     if (!vapidPublicKey) {
@@ -211,11 +236,12 @@ export function usePushSubscription(): UsePushSubscriptionReturn {
       }
 
       setSubscription(sub)
+      setPreferencesUnavailable(false)
       setState('subscribed')
     } catch (err) {
       console.error('[push] subscribe error', err)
     }
-  }, [preferences])
+  }, [preferences, state])
 
   const unsubscribe = useCallback(async () => {
     if (!subscription) return
@@ -244,7 +270,7 @@ export function usePushSubscription(): UsePushSubscriptionReturn {
 
   const updatePreferences = useCallback(
     async (prefs: Partial<NotificationPreferences>) => {
-      if (saving.current || !subscription) return false
+      if (saving.current || state !== 'subscribed' || !subscription || preferencesUnavailable) return false
       saving.current = true
       setSavingPreferences(true)
       setPreferenceError(null)
@@ -278,8 +304,13 @@ export function usePushSubscription(): UsePushSubscriptionReturn {
         setSavingPreferences(false)
       }
     },
-    [preferences, subscription]
+    [preferences, subscription, preferencesUnavailable, state]
   )
 
-  return { state, preferences, subscribe, unsubscribe, updatePreferences, isSavingPreferences, preferenceError }
+  return {
+    state, preferences, subscribe, unsubscribe, updatePreferences, isSavingPreferences, preferenceError,
+    retryPreferences: state === 'unavailable' || (state === 'subscribed' && preferencesUnavailable)
+      ? retryPreferences
+      : undefined,
+  }
 }

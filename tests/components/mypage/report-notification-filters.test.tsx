@@ -14,6 +14,26 @@ function subscription(): UsePushSubscriptionReturn {
 }
 
 describe("マイページの通知条件", () => {
+  it("端末の購読が不明なら再登録・解除の操作を出さない", () => {
+    const push = { ...subscription(), state: "unavailable" as const, retryPreferences: vi.fn() }
+    render(<MypageNotificationCard push={push} routes={mockRoutes} />)
+    expect(screen.getByRole("button", { name: "通知設定を再読み込み" })).toBeEnabled()
+    expect(screen.queryByRole("button", { name: /通知を(解除|オンに)する/ })).not.toBeInTheDocument()
+  })
+
+  it("既存条件を取得できない間は再読み込みと解除だけを表示する", async () => {
+    const user = userEvent.setup()
+    const push = { ...subscription(), retryPreferences: vi.fn() }
+    render(<MypageNotificationCard push={push} routes={mockRoutes} />)
+    expect(screen.getByRole("alert")).toHaveTextContent("読み込めませんでした")
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument()
+    expect(screen.queryByText("近くの危険報告の通知条件")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "通知を解除する" })).toBeEnabled()
+    await user.click(screen.getByRole("button", { name: "通知設定を再読み込み" }))
+    expect(push.retryPreferences).toHaveBeenCalledOnce()
+    expect(push.updatePreferences).not.toHaveBeenCalled()
+  })
+
   it("週次初期値はオフ。近傍通知と別々に変更できる", async () => {
     const user = userEvent.setup()
     const push = subscription()
