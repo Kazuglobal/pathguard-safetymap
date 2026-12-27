@@ -183,11 +183,13 @@ export async function sendAbuseReportNotification(
   const subject = `【PathGuardian 通報】投稿が通報されました (${input.targetReportId.slice(0, 8)})`
   const text = [
     `対象レポートID: ${input.targetReportId}`,
+    `投稿を開く: https://path-guardian.com/map?reportId=${input.targetReportId}`,
     `通報者ユーザーID: ${input.reporterUserId}`,
     `受付時刻(UTC): ${reportedAt}`,
-    `理由: ${input.reason?.trim() || '(理由の記入なし)'}`,
+    // 改行を残すと、理由の中に「投稿を開く: (にせのリンク)」のような行を作れてしまう
+    `理由: ${input.reason?.replace(/\s+/g, ' ').trim() || '(理由の記入なし)'}`,
     '',
-    '管理画面: https://path-guardian.com/admin',
+    '通報をすぐ知らせるメールには、1日の上限があります。超えた分は、毎朝の運営レポートに載ります。',
   ].join('\n')
 
   return sendOperatorEmail({ subject, text }, options)
