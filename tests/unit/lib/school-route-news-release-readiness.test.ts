@@ -15,7 +15,29 @@ describe("school route news release readiness regressions", () => {
 
     const latestSlugs = latestNews.map((item) => item.slug)
     expect(latestSlugs).toHaveLength(5)
-    expect(latestSlugs).toEqual(expect.arrayContaining([
+    expect(latestSlugs).toEqual([
+      "nagano-schoolway-safety-progress-r7-20261113",
+      "mlit-winter-schoolway-snow-removal-16districts-20261125",
+      "kumamoto-kita-tatsudajinnai-shoulder-touched-girl-20261221",
+      "usa-sada-last-santa-30years-watch-20261221",
+      "sendai-schoolway-joint-inspection-r8-20261218",
+    ])
+    expect(allNewsItems.map((item) => item.slug)).toEqual(expect.arrayContaining([
+      "nagano-schoolway-safety-progress-r7-20261113",
+      "mlit-winter-schoolway-snow-removal-16districts-20261125",
+      "kumamoto-kita-tatsudajinnai-shoulder-touched-girl-20261221",
+      "usa-sada-last-santa-30years-watch-20261221",
+      "sendai-schoolway-joint-inspection-r8-20261218",
+      "iwate-crosswalk-stop-crackdown-20261223",
+      "higashine-kanisawa-carry-your-bag-followed-20261222",
+      "koshigaya-gamoakanecho-neck-pushed-girl-20261222",
+      "kagoshima-ono-narrow-road-highschool-bicycle-20261222",
+      "mifune-ozaka-push-button-signal-20261221",
+      "minokamo-nakatomi-crosswalk-hitandrun-girl-20261218",
+      "kyoto-kinkaku-heian-mounted-police-watch-20261217",
+      "shimizu-mikage-new-crosswalk-20261207",
+      "matsumoto-satoyamabe-hitandrun-highschool-girl-20261215",
+      "inawashiro-misato-schoolbus-roadside-departure-20261218",
       "nagai-narita-juice-voice-calls-20261218",
       "katsushika-nishimizumoto-followed-girl-20261218",
       "tokoname-centrair-winter-watch-call-20261218",
@@ -157,10 +179,26 @@ describe("school route news release readiness regressions", () => {
       "kumamoto-higashi-nagamineminami-following-20261006",
       "setagaya-kinuta-elementary-girl-touched-20260929",
       "joetsu-saijomachi-schoolway-following-20260928",
-      "kurume-agetsu-bicycle-commute-collision-20260925",
-      "kumamoto-late-september-girl-approach-cluster-20260924",
-      "saitama-iwatsuki-kakura-stalking-20260924",
     ]))
+  })
+
+  it("revalidates the catch-up articles instead of presenting old reports as current alerts", () => {
+    const items = getAllNewsItems().filter((item) => item.publishedDate === "2026-12-27T13:00:00+09:00")
+    expect(items).toHaveLength(15)
+    for (const item of items) {
+      expect(item.content).toContain("AI生成の参考イメージ")
+      expect(item.content).toContain("## 情報の範囲")
+      expect(item.sources.some((source) => source.startsWith("https://"))).toBe(true)
+      expect(item.isBreaking).toBe(false)
+    }
+    expect(items.some(item => item.slug === "kumamoto-higashi-hanatate-car-voice-call-20261221")).toBe(false)
+    const followup = items.find(item => item.slug === "matsumoto-satoyamabe-hitandrun-highschool-girl-20261215")!
+    expect(followup.content).toContain("12月23日")
+    expect(followup.content).toContain("車が特定され")
+    const nagano = items.find(item => item.slug === "nagano-schoolway-safety-progress-r7-20261113")!
+    expect(nagano.content).toContain("2026年11月16日")
+    expect(nagano.content).toContain("134件中70件（52.2%）")
+    expect(nagano.content).toContain("事故率や事故減少の実測値ではありません")
   })
 
   it("keeps NEWS_ITEMS within the 90-day retention window", () => {

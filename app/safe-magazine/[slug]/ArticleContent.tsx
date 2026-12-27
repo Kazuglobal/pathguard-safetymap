@@ -1,5 +1,6 @@
-"use client"
-
+import { ArticleSources } from "@/components/article-sources"
+import { EditorialCover } from "@/components/editorial-cover"
+import { BRAND } from "@/lib/brand"
 import { SchoolRouteGuideLink } from "@/components/school-route-guide-link"
 import Link from "next/link"
 import Image from "next/image"
@@ -32,11 +33,14 @@ export function ArticleContent({ article }: ArticleContentProps) {
           <div className="flex items-center gap-3">
             <Link
               href="/safe-magazine"
+              aria-label="SAFE MAGAZINEの一覧に戻る"
               className="flex items-center justify-center w-10 h-10 rounded-full hover:bg-gray-100 transition-colors"
             >
               <ArrowLeft className="w-5 h-5 text-gray-600" />
             </Link>
-            <span className="text-sm font-medium text-gray-500">SAFE MAGAZINE</span>
+            <nav aria-label="パンくず" className="text-sm font-medium text-gray-600">
+              <Link href="/lp">{BRAND.name}</Link> › <Link href="/safe-magazine">{BRAND.magazine}</Link>
+            </nav>
           </div>
         </div>
       </header>
@@ -44,13 +48,7 @@ export function ArticleContent({ article }: ArticleContentProps) {
       {/* サムネイル画像 */}
       {article.thumbnailUrl && (
         <div className="relative w-full aspect-[16/9] bg-gray-100">
-          <Image
-            src={article.thumbnailUrl}
-            alt={article.title}
-            fill
-            className="object-contain"
-            priority
-          />
+          <EditorialCover src={article.thumbnailUrl} alt={article.title} hero />
         </div>
       )}
 
@@ -71,6 +69,7 @@ export function ArticleContent({ article }: ArticleContentProps) {
           </div>
         </div>
 
+        <p className="mb-2 text-sm text-gray-600">{BRAND.magazine}編集部</p>
         {/* タイトル */}
         <h1 className="text-2xl md:text-3xl font-bold text-gray-900 leading-tight mb-4">
           {article.title}
@@ -209,13 +208,7 @@ export function ArticleContent({ article }: ArticleContentProps) {
             <ExternalLink className="w-5 h-5" />
             出典・参考資料
           </h2>
-          <ul className="space-y-2">
-            {article.sources.map((source, index) => (
-              <li key={index} className="text-sm text-gray-600 leading-relaxed">
-                • {source}
-              </li>
-            ))}
-          </ul>
+          <ArticleSources sources={article.sources} />
         </div>
       </div>
 

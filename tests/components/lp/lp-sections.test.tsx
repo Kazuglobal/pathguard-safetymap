@@ -183,14 +183,12 @@ describe("LPセクションのレンダリング", () => {
 
   it("LpFaq が全設問を表示し、最初の2問(料金・インストール)は開いておく(項目13)", () => {
     render(<LpFaq />)
-    for (const item of LP_FAQ) {
-      expect(screen.getByText(item.q)).toBeInTheDocument()
-    }
-    const triggers = screen.getAllByRole("button")
-    expect(triggers[0]).toHaveTextContent("利用料金はかかりますか？")
-    expect(triggers[0]).toHaveAttribute("aria-expanded", "true")
-    expect(triggers[1]).toHaveAttribute("aria-expanded", "true")
-    expect(triggers[2]).toHaveAttribute("aria-expanded", "false")
+    LP_FAQ.forEach((item, index) => {
+      const details = screen.getByText(item.q, { selector: "summary" }).closest("details")
+      expect(details?.open).toBe(index < 2)
+      expect(details).toHaveTextContent(item.a)
+    })
+    expect(LP_FAQ[0].q).toBe("利用料金はかかりますか？")
     expect(screen.getByText(LP_FAQ[0].a)).toBeVisible()
   })
 

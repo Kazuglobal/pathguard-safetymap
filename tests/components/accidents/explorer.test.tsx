@@ -161,7 +161,7 @@ describe('町の交通事故が多い場所', () => {
   it('共有されたリンクで開くと、その場所のカードまで動く', async () => {
     await open('/accidents?prefecture=08&municipality=08201&place=3634082-14048151')
     expect(cards()[1]).toHaveAttribute('aria-expanded', 'true')
-    expect(window.scrollTo).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(window.scrollTo).toHaveBeenCalledTimes(1))
   })
 
   it('一覧にまだ出していない場所を地図で選ぶと、一覧の上に出す', async () => {

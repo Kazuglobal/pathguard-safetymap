@@ -42,7 +42,4 @@ export function getLandingNewsPreview(count = 5): LandingNewsPreviewItem[] {
     }))
 }
 
-export function formatLandingNewsDate(dateString: string): string {
-  const date = new Date(dateString)
-  return `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")}`
-}
+export { formatNewsDate as formatLandingNewsDate } from "./school-route-news-feed"

@@ -6,6 +6,7 @@
  */
 export const BRAND = {
   name: 'PathGuardian',
+  reading: 'パスガーディアン',
   descriptor: '通学路みまもりアプリ',
   kidsUmbrella: 'きけんハンター',
   /** ホームなど、ページ名のない画面のタイトル */

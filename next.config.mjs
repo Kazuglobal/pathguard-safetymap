@@ -194,6 +194,12 @@ const nextConfig = {
   // セキュリティヘッダー
   async headers() {
     return [
+      // プレビューの正規 URL は各 PR 自身を指す。公開サイトと重複して検索に出ないようにする。
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'pathguardian-pr-[0-9]+\\.[a-z0-9-]+\\.workers\\.dev' }],
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
+      },
       {
         source: '/(.*)',
         headers: [

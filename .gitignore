@@ -113,6 +113,7 @@ env.defaults.json
 !.github/workflows/
 .github/workflows/*
 !.github/workflows/cloudflare-preview.yml
+!.github/workflows/full-tests.yml
 !.github/workflows/school-route-news-images.yml
 !.github/workflows/safe-magazine-images.yml
 .goose/
@@ -152,6 +153,9 @@ header.txt
 # 生成された静的ファイル（copy-cesiumスクリプトで生成）
 # -----------------------------------------
 /public/cesium/
+
+# ニュース・特集の表紙はビルド時に元の JPEG から生成
+/public/images/editorial-covers/
 
 # MediaPipe WASM（copy-mediapipeスクリプトで node_modules から再生成）
 # モデル(.tflite)は再生成されないため public/mediapipe/models は追跡する

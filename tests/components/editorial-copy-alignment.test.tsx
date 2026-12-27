@@ -1,18 +1,21 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import SchoolRouteNewsPage from "@/app/school-route-news/page"
 import NewsDetailPage from "@/app/school-route-news/[slug]/page"
 import SafeMagazinePage from "@/app/safe-magazine/page"
 import { SchoolRouteNewsSection } from "@/components/landing/SchoolRouteNewsSection"
+import { NewsFeedClient } from "@/components/school-route-news/news-feed-client"
 import { getLandingNewsPreview } from "@/lib/landing-news-preview"
 import { getAllNewsItems } from "@/lib/school-route-news"
+import { toNewsFeedItem } from "@/lib/school-route-news-feed"
+import { CATEGORIES, getAllArticles, type CategoryKey } from "@/lib/safe-magazine"
 
 vi.mock("next/image", () => ({
   default: ({ fill: _fill, priority: _priority, ...props }: any) => <img {...props} />,
 }))
 
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...props }: any) => (
+  default: ({ href, prefetch: _prefetch, children, ...props }: any) => (
     <a href={typeof href === "string" ? href : "#"} {...props}>
       {children}
     </a>
@@ -23,7 +26,8 @@ describe("editorial copy alignment", () => {
   it("renders the newest curated school route story in the landing news section", () => {
     render(<SchoolRouteNewsSection />)
 
-    expect(screen.getByText(getLandingNewsPreview(1)[0].title)).toBeInTheDocument()
+    // 見出しの全角の空白を、半角にまとめずにそのまま比べる
+    expect(screen.getByText(getLandingNewsPreview(1)[0].title, { normalizer: (text) => text })).toBeInTheDocument()
   })
 
   it("renders the landing school route news badge as editorially curated", () => {
@@ -64,10 +68,13 @@ describe("editorial copy alignment", () => {
   })
 
   it("relabels breaking badges as curated highlights instead of速報", () => {
-    render(<SchoolRouteNewsPage />)
+    const { unmount } = render(<SchoolRouteNewsPage />)
+    expect(screen.queryByText("速報")).not.toBeInTheDocument()
+    unmount()
 
-    // 速報扱いの記事が複数あるため 注目 バッジも複数描画される。
-    expect(screen.getAllByText("注目").length).toBeGreaterThan(0)
+    // 新しい記事に印があるかは日によって変わるので、印を付けた記事で確かめる
+    render(<NewsFeedClient items={[toNewsFeedItem({ ...getAllNewsItems()[0], isBreaking: true })]} />)
+    expect(screen.getByText("注目")).toBeInTheDocument()
     expect(screen.queryByText("速報")).not.toBeInTheDocument()
   })
 
@@ -89,5 +96,21 @@ describe("editorial copy alignment", () => {
 
     expect(screen.getByText("通学路の安全に関する特集記事")).toBeInTheDocument()
     expect(screen.queryByText("通学路の安全に関する最新情報")).not.toBeInTheDocument()
+  })
+
+  it("特集一覧の全記事へ直接移動でき、テーマを選んだ後も全件に戻れる", () => {
+    const { container } = render(<SafeMagazinePage />)
+    const articles = getAllArticles()
+    const urls = () => [...container.querySelectorAll('a[href^="/safe-magazine/"]')].map(link => link.getAttribute("href"))
+    const allUrls = articles.map(item => `/safe-magazine/${item.slug}`)
+    expect(urls()).toEqual(allUrls)
+    const filter = within(screen.getByRole("group", { name: "特集のテーマ" }))
+    const category = articles[0].category as CategoryKey
+    const choice = filter.getByRole("button", { name: CATEGORIES[category].label })
+    fireEvent.click(choice)
+    expect(choice).toHaveAttribute("aria-pressed", "true")
+    expect(urls()).toEqual(allUrls.filter((_, i) => articles[i].category === category))
+    fireEvent.click(filter.getByRole("button", { name: "すべて" }))
+    expect(urls()).toEqual(allUrls)
   })
 })

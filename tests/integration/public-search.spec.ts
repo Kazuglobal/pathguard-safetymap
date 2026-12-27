@@ -1,0 +1,184 @@
+import { expect, test, type Page } from '@playwright/test'
+
+// JSの転送だけを止め、検索から開いた直後のHTMLと、操作可能になった画面を比較する。
+async function beforeHydration(page: Page, path: string, check: () => Promise<void>) {
+  let resume!: () => void
+  const ready = new Promise<void>(resolve => { resume = resolve })
+  await page.route(/\/_next\/static\/.*\.js(?:\?|$)/, async route => {
+    await ready
+    await route.continue()
+  })
+  try {
+    await page.goto(path, { waitUntil: 'commit' })
+    await expect(page.locator('h1')).toBeVisible()
+    await check()
+  } finally {
+    resume()
+  }
+}
+
+async function expectFirstCover(page: Page, section: 'school-route-news' | 'safe-magazine') {
+  const selector = `a[href^="/${section}/"] picture img`
+  const covers = page.locator(selector)
+  await expect(covers.first()).toHaveAttribute('loading', 'eager')
+  await expect(covers.first()).toHaveAttribute('fetchpriority', 'high')
+  await expect(page.locator(`${selector}[fetchpriority="high"]`)).toHaveCount(1)
+  await expect(covers.nth(1)).toHaveAttribute('loading', 'lazy')
+}
+
+test.describe('公開ページの検索導線', () => {
+  test('地図の読み込みで都道府県のリンクが画面外へ飛ばない', async ({ page }) => {
+    const regions = page.locator('#prefectures')
+    await beforeHydration(page, '/accidents', async () => {
+      await expect(page.getByText('地図と事故の一覧を読み込んでいます…')).toBeVisible()
+      await expect(regions.locator('a')).toHaveCount(47)
+      await expect(regions).not.toBeInViewport()
+    })
+    await expect(page.getByRole('searchbox', { name: '町の名前・学校の名前でさがす' })).toBeVisible()
+    await expect(page.getByRole('region', { name: '地図', exact: true })).toBeVisible()
+    await expect(regions).not.toBeInViewport()
+  })
+
+  test('紹介ページはJSの起動を待たずに道と生け垣を同じ位置に描く', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const stage = page.getByRole('region', { name: '6歳の目の高さで通学路を見る体験' })
+    const photos = stage.locator('img[src*="/road."], img[src*="/hedge."]')
+    const bounds = () => photos.evaluateAll(images => images.flatMap(image => {
+      const { x, y, width, height } = image.getBoundingClientRect()
+      return [x, y, width, height]
+    }))
+    let initial: number[] = []
+    await beforeHydration(page, '/lp', async () => {
+      await expect(stage).not.toHaveAttribute('data-ready', 'true')
+      await expect(photos).toHaveCount(2)
+      // 画面を回転するときに前のサイズを1フレーム残さない。
+      await expect(stage).toHaveCSS('transition-property', 'none')
+      await expect(photos.last()).toHaveCSS('transition-property', 'none')
+      await expect.poll(() => photos.evaluateAll(images => images.every(image =>
+        image instanceof HTMLImageElement && image.naturalWidth > 0))).toBe(true)
+      await expect(photos.last()).toBeVisible()
+      initial = await bounds()
+    })
+    await expect(stage).toHaveAttribute('data-ready', 'true')
+    const loaded = await bounds()
+    expect(loaded).toHaveLength(8)
+    loaded.forEach((value, i) => expect(Math.abs(value - initial[i])).toBeLessThan(1))
+  })
+
+  test('初回HTMLから都道府県別統計をたどり、市区町村の地図を選べる', async ({ browser, baseURL }) => {
+    const page = await browser.newPage({ baseURL, javaScriptEnabled: false })
+    try {
+      await page.goto('/accidents')
+      const prefectures = page.locator('#prefectures a')
+      await expect(prefectures).toHaveCount(47)
+      await expect(page.locator('#prefectures')).toBeInViewport()
+      const tokyo = page.getByRole('link', { name: '東京都', exact: true })
+      await expect(tokyo).toHaveAttribute('href', '/accidents/prefectures/13')
+      const [tokyoPage] = await Promise.all([
+        page.waitForResponse(response => response.request().isNavigationRequest()
+          && new URL(response.url()).pathname === '/accidents/prefectures/13'),
+        tokyo.click(),
+      ])
+      expect(tokyoPage.status()).toBe(200)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('東京都の交通事故統計')
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/accidents\/prefectures\/13$/)
+      await expect(page.locator('#hourly tbody tr')).toHaveCount(24)
+      await expect(page.getByRole('link', { name: '千代田区', exact: true }))
+        .toHaveAttribute('href', '/accidents?prefecture=13&municipality=13101')
+      const okinawa = await page.goto('/accidents/prefectures/47')
+      expect(okinawa?.status()).toBe(200)
+      await expect(page.locator('#municipalities')).toContainText('市区町村不明')
+      const missing = await page.goto('/accidents/prefectures/99')
+      expect(missing?.status()).toBe(404)
+    } finally {
+      await page.close()
+    }
+  })
+
+  test('前の町があれば選択欄を閉じ、直接開いた地域の指定を優先する', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('pathguardian:accidents-area:v1', JSON.stringify({ prefecture: '08', town: '08201' }))
+    })
+    await page.goto('/accidents')
+    await expect(page.getByRole('heading', { name: '水戸市で事故が多い場所' })).toBeVisible()
+    await expect(page.getByRole('searchbox')).toHaveCount(0)
+    await page.goto('/accidents?prefecture=13&municipality=13101')
+    await expect(page.getByRole('heading', { name: '千代田区で事故が多い場所' })).toBeVisible()
+    await expect(page.getByRole('searchbox')).toHaveCount(0)
+  })
+
+  test('保存した町があっても都道府県一覧のリンク先に戻れる', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('pathguardian:accidents-area:v1', JSON.stringify({ prefecture: '08', town: '08201' }))
+    })
+    await page.goto('/accidents/prefectures/13')
+    await page.getByRole('link', { name: 'ほかの都道府県' }).click()
+    await expect(page).toHaveURL(/\/accidents\/prefectures$/)
+    await expect(page.getByRole('heading', { name: '全国の交通事故統計' })).toBeInViewport()
+    await expect(page.locator('#regions a')).toHaveCount(47)
+    await expect(page.getByRole('link', { name: '北海道', exact: true })).toBeInViewport()
+  })
+
+  test('通学路の点検シートはJSなしでも地図と3件の記入欄を印刷できる', async ({ browser, baseURL }) => {
+    const page = await browser.newPage({ baseURL, javaScriptEnabled: false })
+    try {
+      const response = await page.goto('/lp/school-route-safety')
+      expect(response?.status()).toBe(200)
+      const guide = page.locator('main article')
+      await expect(guide.getByRole('img', { name: /架空の通学路/ })).toBeVisible()
+      await expect(guide.getByRole('button', { name: /点検シートを印刷/ })).toHaveCount(0)
+      await expect(guide.getByRole('checkbox')).toHaveCount(5)
+      await expect(guide.locator('table')).not.toBeVisible()
+      await page.emulateMedia({ media: 'print' })
+      await expect(guide.locator('figure')).not.toBeVisible()
+      await expect(guide.locator('svg:visible')).toHaveCount(1)
+      await expect(guide.getByRole('checkbox')).toHaveCount(5)
+      await expect(guide.getByRole('table', { name: /そこで気づいたこと/ })).toBeVisible()
+      await expect(guide.locator('tbody tr')).toHaveCount(3)
+    } finally {
+      await page.close()
+    }
+  })
+
+  test('ニュースの要約を増やしても古い記事へのリンクを失わない', async ({ page }) => {
+    const sitemap = await page.request.get('/sitemap.xml')
+    expect(sitemap.status()).toBe(200)
+    const expected = [...(await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g)]
+      .map(match => new URL(match[1]).pathname)
+      .filter(path => path.startsWith('/school-route-news/'))
+      .sort()
+    expect(expected.length).toBeGreaterThan(0)
+    await page.goto('/school-route-news')
+    await expectFirstCover(page, 'school-route-news')
+    const stories = page.locator('a[href^="/school-route-news/"]')
+    const linked = () => stories.evaluateAll(links => links.map(a => a.getAttribute('href')).sort())
+    expect(await linked()).toEqual(expected)
+    // 「今週の傾向」の固定記事も全件照合には含め、追加表示の件数からは外す。
+    const national = page.locator('section').filter({ has: page.getByRole('heading', { name: '全国のトピック' }) })
+    await expect(national).toHaveCount(1)
+    const inList = national.locator('a[href^="/school-route-news/"]')
+    const count = await inList.count()
+    const cards = inList.locator('h3')
+    await expect(cards).toHaveCount(Math.min(12, count))
+    if (count <= 12) return
+    await page.getByRole('button', { name: /件も要約付きで表示/ }).click()
+    await expect(cards).toHaveCount(Math.min(24, count))
+    expect(await linked()).toEqual(expected)
+  })
+
+  test('特集一覧をテーマで絞り込んでから全件に戻せる', async ({ page }) => {
+    await page.goto('/safe-magazine')
+    await expectFirstCover(page, 'safe-magazine')
+    const topics = page.getByRole('group', { name: '特集のテーマ' })
+    const articles = page.locator('a[href^="/safe-magazine/"]')
+    const count = await articles.count()
+    expect(count).toBeGreaterThan(0)
+    const topic = topics.getByRole('button').nth(1)
+    await topic.click()
+    await expect(topic).toHaveAttribute('aria-pressed', 'true')
+    await expect(articles.first()).toBeVisible()
+    expect(await articles.count()).toBeLessThan(count)
+    await topics.getByRole('button', { name: 'すべて' }).click()
+    await expect(articles).toHaveCount(count)
+  })
+})
