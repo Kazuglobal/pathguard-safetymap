@@ -173,6 +173,19 @@
   background: #edf5ee;
 }
 
+.representative {
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+
+.representative p {
+  font-size: 0.9375rem;
+}
+
+.textLink svg {
+  flex-shrink: 0;
+}
+
 .icon {
   display: grid;
   place-items: center;
@@ -219,6 +232,18 @@
   font-size: 0.9375rem;
 }
 
+@media (min-width: 768px), print {
+  .history {
+    grid-template-rows: auto 1fr;
+    row-gap: 32px;
+  }
+
+  .timeline {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}
+
 @media (min-width: 768px) {
   .heroInner {
     grid-template-columns: 46% 51%;
@@ -231,7 +256,7 @@
 
   .split {
     grid-template-columns: 39% 52%;
-    gap: 9%;
+    column-gap: 9%;
   }
 }
 
@@ -279,7 +304,7 @@
   .heroInner,
   .split {
     grid-template-columns: 39% 56%;
-    gap: 5%;
+    column-gap: 5%;
     padding-block: 20pt;
     break-inside: avoid;
   }
@@ -297,8 +322,42 @@
     line-height: 1.7;
   }
 
-  .split:has(.timeline) {
+  .history {
     break-before: page;
+    grid-template-columns: 36% 59%;
+    row-gap: 16pt;
+    padding-block: 8pt;
+  }
+
+  .history p,
+  .history .textLink,
+  .timeline time {
+    font-size: 10pt;
+  }
+
+  .history h3 {
+    font-size: 12pt;
+    line-height: 1.4;
+  }
+
+  .history .textLink {
+    min-height: 18pt;
+  }
+
+  .timeline li:not(:last-child) {
+    padding-bottom: 14pt;
+  }
+
+  .timeline time {
+    margin-right: 8pt;
+  }
+
+  .timeline h3 {
+    display: inline;
+  }
+
+  .timeline p {
+    margin-top: 3pt;
   }
 
   .profile > div {

@@ -11,8 +11,9 @@ import { absoluteUrl, breadcrumbList, jsonLdString, OPERATOR_SCHEMA, publicPageM
 import styles from "./page.module.css"
 
 const { operator } = BRAND
+const portfolioUrl = "https://globalbunny.info/"
 const title = `${operator.name}の団体紹介`
-const description = `${operator.name}は${operator.location}を拠点に活動する${operator.type}です。子どもたちの体験学習と、無料の通学路みまもりアプリ${BRAND.name}の運営に取り組んでいます。`
+const description = `${operator.location}の${operator.type}${operator.name}は、留学生との科学教室やAIを使った絵本づくり、防災教育に取り組み、無料の${BRAND.descriptor}${BRAND.name}を運営しています。`
 
 export const metadata = publicPageMetadata(operator.detailsHref, title, description)
 
@@ -42,12 +43,29 @@ const activities = [
     source: "主催者の受賞者一覧",
   },
   {
-    date: "2024-12",
+    date: "2025-09",
+    label: "2025年9月",
+    title: "子どもたちがつくる通学路の安全マップ",
+    text: "白鷗小学校の児童がAIを使って通学路の危険な場所を地図に示し、安全に歩くための工夫を話し合いました。9月20日のデーリー東北と22日の東奥日報が授業の様子を伝えました。",
+    url: `${portfolioUrl}news/bousai-workshop-media.html`,
+    source: "授業の様子と新聞掲載の記録",
+  },
+  {
+    date: "2025-08-07",
+    label: "2025年8月",
+    title: "デジタル水族館で海のごみを考える",
+    text: "柏の葉アーバンデザインセンターで開かれた「スマートシティと夏休み」で、子どもたちは自分で描いた魚を画面の中で泳がせました。海のごみが増えたときと、取り除いた後で、魚の様子を見比べました。",
+    url: `${portfolioUrl}projects/digital-aquarium.html`,
+    source: "デジタル水族館の開催レポート",
+  },
+  {
+    date: "2024-12-21",
     label: "2024年12月",
-    title: "スマートシティと冬休み",
-    text: "地域の団体や企業が子どもたちに向けて体験プログラムを開く、冬休みのイベントに参加しました。",
-    url: "https://www.udck.jp/reports/wZ1LUzhl",
-    source: "主催者の開催レポート",
+    title: "AIでつくる動く絵本",
+    text: "柏の葉で開かれた「スマートシティと冬休み」で、小中学生が自分の物語を考えました。場面ごとに色や背景を言葉でAIに伝え、できた絵をつないで動く絵本に仕上げました。",
+    url: `${portfolioUrl}creative-ai.html`,
+    source: "絵本づくりのプログラム",
+    organizerUrl: "https://www.udck.jp/reports/wZ1LUzhl",
   },
   {
     date: "2023-07-28",
@@ -58,8 +76,16 @@ const activities = [
     source: "科学教室の開催案内",
   },
   {
-    date: "2022",
-    label: "2022年",
+    date: "2022-11-19",
+    label: "2022年11月",
+    title: "英語でボードゲーム",
+    text: "柏の葉T-SITEで、東京大学大学院の留学生を講師に迎えた交流会を企画しました。小学生から大人まで、ゲームをしながら英語で会話を楽しむプログラムです。",
+    url: "https://store.tsite.jp/kashiwanoha/event/t-site/29279-0959511005.html",
+    source: "柏の葉T-SITEの開催案内",
+  },
+  {
+    date: "2022-10",
+    label: "2022年10月",
     title: "ハツメイノハ",
     text: `ビジネスアイデアコンテスト「ハツメイノハ」で、${operator.name}がファイナリストに選ばれました。`,
     url: "https://www.kashiwanoha-smartcity.com/info/movie/16/",
@@ -73,9 +99,15 @@ function Profile() {
       <div>
         <h2 id="profile-title" className={styles.heading}>団体概要</h2>
         <p className="mt-5 max-w-sm">
-          「どうしたら卵を落としても割れない？」「この角から車は見えるかな？」
-          私たちは、子どもたちが身近な疑問を自分で確かめ、暮らしに生かす力を育みます。
+          東京大学大学院の留学生や研究者と地域の子どもたちが、科学実験や英語のボードゲームを通して交流する場をつくっています。
+          AIを使った創作や防災教育にも取り組んでいます。
         </p>
+        <div className="mt-4">
+          <a className={styles.textLink} href={portfolioUrl}>
+            {operator.name}の実績と活動内容の詳細 <ArrowUpRight size={16} aria-hidden />
+          </a>
+          <p className="text-sm">代表・{operator.representative}の活動紹介サイト</p>
+        </div>
       </div>
       <dl className={styles.profile}>
         <div><dt>団体名</dt><dd>{operator.name}</dd></div>
@@ -138,7 +170,7 @@ function Project() {
 function History() {
   const photo = LP_AWARD.photos[0]
   return (
-    <section id="history" aria-labelledby="history-title" className={`${styles.wrap} ${styles.split}`}>
+    <section id="history" aria-labelledby="history-title" className={`${styles.wrap} ${styles.split} ${styles.history}`}>
       <div>
         <h2 id="history-title" className={styles.heading}>活動実績</h2>
         <figure className="mt-7 max-w-md">
@@ -159,12 +191,34 @@ function History() {
             <time dateTime={activity.date}>{activity.label}</time>
             <h3 className="mt-1 text-lg font-bold sm:text-xl">{activity.title}</h3>
             <p className="mt-2">{activity.text}</p>
-            <a className={styles.textLink} href={activity.url}>
-              {activity.source} <ArrowUpRight size={16} aria-hidden />
-            </a>
+            <div className="flex flex-wrap gap-x-5">
+              <a className={styles.textLink} href={activity.url}>
+                {activity.source} <ArrowUpRight size={16} aria-hidden />
+              </a>
+              {activity.organizerUrl && (
+                <a className={styles.textLink} href={activity.organizerUrl}>
+                  主催者の開催レポート <ArrowUpRight size={16} aria-hidden />
+                </a>
+              )}
+            </div>
           </li>
         ))}
       </ol>
+      <aside aria-labelledby="representative-title" className={styles.representative}>
+        <h3 id="representative-title" className="text-xl font-bold">代表・{operator.representative}の活動</h3>
+        <p className="mt-4">
+          2025年3月に教育現場でのAI活用事例をポスター形式で発表し、8月には衆議院第一議員会館で開かれた「教育AIサミット2025」に登壇しました。
+        </p>
+        <a className={styles.textLink} href={`${portfolioUrl}#news`}>
+          登壇・発表の記録 <ArrowUpRight size={16} aria-hidden />
+        </a>
+        <p className="mt-4">
+          2024年8月には、青森県立八戸西高校の硬式野球部で、選手たちと練習にAIをどう活用できるかを考えるワークショップを開きました。
+        </p>
+        <a className={styles.textLink} href="https://www.daily-tohoku.news/archives/252104">
+          野球部での取り組みを伝える新聞記事 <ArrowUpRight size={16} aria-hidden />
+        </a>
+      </aside>
     </section>
   )
 }
