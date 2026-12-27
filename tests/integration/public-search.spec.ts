@@ -119,6 +119,27 @@ test.describe('公開ページの検索導線', () => {
     await expect(page.getByRole('link', { name: '北海道', exact: true })).toBeInViewport()
   })
 
+  test('通学路の点検シートはJSなしでも地図と3件の記入欄を印刷できる', async ({ browser, baseURL }) => {
+    const page = await browser.newPage({ baseURL, javaScriptEnabled: false })
+    try {
+      const response = await page.goto('/lp/school-route-safety')
+      expect(response?.status()).toBe(200)
+      const guide = page.locator('main article')
+      await expect(guide.getByRole('img', { name: /架空の通学路/ })).toBeVisible()
+      await expect(guide.getByRole('button', { name: /点検シートを印刷/ })).toHaveCount(0)
+      await expect(guide.getByRole('checkbox')).toHaveCount(5)
+      await expect(guide.locator('table')).not.toBeVisible()
+      await page.emulateMedia({ media: 'print' })
+      await expect(guide.locator('figure')).not.toBeVisible()
+      await expect(guide.locator('svg:visible')).toHaveCount(1)
+      await expect(guide.getByRole('checkbox')).toHaveCount(5)
+      await expect(guide.getByRole('table', { name: /そこで気づいたこと/ })).toBeVisible()
+      await expect(guide.locator('tbody tr')).toHaveCount(3)
+    } finally {
+      await page.close()
+    }
+  })
+
   test('ニュースの要約を増やしても古い記事へのリンクを失わない', async ({ page }) => {
     const sitemap = await page.request.get('/sitemap.xml')
     expect(sitemap.status()).toBe(200)

@@ -88,14 +88,18 @@ export const ROBOTS_DISALLOW = [
 
 export interface StaticSitemapPage {
   path: string
+  lastModified?: string
   changeFrequency: "daily" | "weekly" | "monthly" | "yearly"
   priority: number
 }
 
+// 内容を改訂した日だけ変更する。ビルド日を更新日として送信しない。
+export const SCHOOL_ROUTE_GUIDE_UPDATED = "2026-12-27"
+
 /** ログインなしで見られる、検索に出したいページ */
 export const STATIC_SITEMAP_PAGES: readonly StaticSitemapPage[] = [
   { path: "/lp", changeFrequency: "weekly", priority: 1 },
-  { path: "/lp/school-route-safety", changeFrequency: "monthly", priority: 0.9 },
+  { path: "/lp/school-route-safety", lastModified: SCHOOL_ROUTE_GUIDE_UPDATED, changeFrequency: "monthly", priority: 0.9 },
   { path: "/school-route-news", changeFrequency: "daily", priority: 0.9 },
   { path: "/safe-magazine", changeFrequency: "weekly", priority: 0.8 },
   { path: "/landing", changeFrequency: "daily", priority: 0.7 },
