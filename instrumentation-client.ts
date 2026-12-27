@@ -6,6 +6,13 @@ import { scrubBreadcrumbUrls, scrubEventUrls, scrubReplayFrameUrls, scrubSpanUrl
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN
 
 if (dsn) {
+  // 事故の再生の共有リンクは、# のうしろに場所が入る。録画には URL がそのまま残る記録があり(始めと、1分ごと)、消す処理も通らない。
+  // # があるときは録画を始めず、あとから付いたときは、ためた分を送らずに止める
+  const hasHash = () => window.location.hash !== ''
+  const stopIfShared = () => { if (hasHash()) void Sentry.getReplay()?.stop({ flush: false }) }
+  window.addEventListener('hashchange', stopIfShared)
+  // 別のページから「戻る」で共有リンクの URL に入ったときは、hashchange は起きず、こちらだけが起きる
+  window.addEventListener('popstate', stopIfShared)
   Sentry.init({
     dsn,
     tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.1 : 1.0,
@@ -17,10 +24,12 @@ if (dsn) {
     beforeSendTransaction: (event) => scrubEventUrls(event),
     beforeSendSpan: scrubSpanUrls,
     beforeBreadcrumb: scrubBreadcrumbUrls,
-    integrations: [
+    integrations: hasHash() ? [] : [
       Sentry.replayIntegration({
         maskAllText: true,
         blockAllMedia: true,
+        // 地図は録画に入れない(出典のリンクに、見ている場所の座標が入る)
+        block: ['.mapboxgl-map'],
         beforeAddRecordingEvent: scrubReplayFrameUrls,
       }),
     ],

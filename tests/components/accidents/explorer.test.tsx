@@ -124,7 +124,11 @@ describe('町の交通事故が多い場所', () => {
     fireEvent.click(cards()[0])
     expect(screen.getByText(/いまの条件\(歩行者・平日の朝7〜8時台\)に合う/)).toHaveTextContent('に合う1件の内訳です。この場所の事故は、ぜんぶで3件あります。')
     expect(screen.queryByText('登下校(平日)')).not.toBeInTheDocument()
+    // 平日だけの件数に「土日祝もふくむ」と書かない
+    expect(screen.getByText('平日だけ')).toBeInTheDocument()
+    expect(screen.queryByText('土日祝もふくむ')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '1日(すべての時間)' }))
+    expect(screen.getByText('土日祝もふくむ')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'すべて' }))
     expect(screen.queryByText(/いまの条件/)).not.toBeInTheDocument()
     expect(screen.getByText('登下校(平日)')).toBeInTheDocument()
@@ -150,7 +154,11 @@ describe('町の交通事故が多い場所', () => {
     expect(cards()[0]).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('table', { name: '時間ごとの事故の件数' })).toBeInTheDocument()
     expect(screen.getByText('歩くときのヒント')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /まわりの写真を見る/ })).toHaveAttribute('href', expect.stringContaining('viewpoint=36.38076,140.45809'))
+    // リンクにすると、GA4 の自動の計測がこの場所の座標を送る
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+    expect(screen.queryByRole('link', { name: /まわりの写真を見る/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /まわりの写真を見る/ }))
+    expect(opened).toHaveBeenCalledWith(expect.stringContaining('viewpoint=36.38076,140.45809'), '_blank', 'noopener,noreferrer')
     expect(map.props?.chosen?.place.id).toBe('3638076-14045809')
     expect(window.location.search).toContain('place=3638076-14045809')
     fireEvent.click(cards()[0])
@@ -158,10 +166,28 @@ describe('町の交通事故が多い場所', () => {
     expect(window.location.search).not.toContain('place=')
   })
 
+  it('家族に送れなかったら、この場所のリンクそのものを出す(現在地のまわりでは、画面の URL に場所が入っていない)', async () => {
+    vi.stubGlobal('navigator', Object.assign(Object.create(window.navigator), { share: undefined, clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } }))
+    await open('/accidents?prefecture=08&municipality=08201')
+    fireEvent.click(cards()[0])
+    fireEvent.click(screen.getByRole('button', { name: '家族に送る' }))
+    expect(await screen.findByRole('textbox', { name: 'この場所のリンク' })).toHaveValue(`${window.location.origin}/accidents?prefecture=08&municipality=08201&place=3638076-14045809`)
+  })
+
   it('共有されたリンクで開くと、その場所のカードまで動く', async () => {
     await open('/accidents?prefecture=08&municipality=08201&place=3634082-14048151')
     expect(cards()[1]).toHaveAttribute('aria-expanded', 'true')
     await waitFor(() => expect(window.scrollTo).toHaveBeenCalledTimes(1))
+  })
+
+  it('画面の部品の属性に、場所の番号(座標)を書かない(エラーの記録に、現在地のまわりの場所が残らないように)', async () => {
+    await open('/accidents?prefecture=08&municipality=08201')
+    fireEvent.click(cards()[1])
+    const values = [...document.body.querySelectorAll('*')].flatMap(({ attributes }) => [...attributes].map(({ value }) => value))
+    expect(values.filter((value) => /\d{7}-\d{8}/.test(value))).toEqual([])
+    // カードとその中身は、これまでどおり aria-controls でつながっている
+    const detail = document.getElementById(cards()[1].getAttribute('aria-controls')!)!
+    expect(within(detail).getByRole('button', { name: /まわりの写真を見る/ })).toBeInTheDocument()
   })
 
   it('一覧にまだ出していない場所を地図で選ぶと、一覧の上に出す', async () => {
@@ -171,6 +197,8 @@ describe('町の交通事故が多い場所', () => {
     act(() => map.props?.onChoose('3631300-14040000'))
     const apart = screen.getByText('地図で選んだ場所').parentElement!
     expect(within(apart).getByRole('button', { name: /14番目/ })).toHaveAttribute('aria-expanded', 'true')
+    const ids = [...document.querySelectorAll('[id]')].map(({ id }) => id)
+    expect(new Set(ids).size).toBe(ids.length)
     fireEvent.click(screen.getByRole('button', { name: /もっと見る/ }))
     expect(screen.queryByText('地図で選んだ場所')).not.toBeInTheDocument()
     expect(cards()).toHaveLength(14)

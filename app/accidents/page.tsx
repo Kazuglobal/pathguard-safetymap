@@ -43,7 +43,12 @@ export default function Page() {
       </Suspense>
       <PrefectureLinks />
       <AboutData />
-      <p className="mx-auto max-w-6xl px-4 pb-10"><Link className="font-bold text-forest-strong underline underline-offset-4" href="/lp/school-route-safety">通学路の危険箇所を、親子で点検する方法</Link></p>
+      <nav aria-label="あわせて見る" className="mx-auto max-w-6xl px-4 pb-10">
+        <ul className="flex flex-col gap-x-8 sm:flex-row">
+          <li><Link className="inline-flex min-h-11 items-center font-bold text-forest-strong underline underline-offset-4" href="/accidents/replay">学校や住所のまわりの事故を、時間ごとに再生する</Link></li>
+          <li><Link className="inline-flex min-h-11 items-center font-bold text-forest-strong underline underline-offset-4" href="/lp/school-route-safety">通学路の危険箇所を、親子で点検する方法</Link></li>
+        </ul>
+      </nav>
     </main>
   )
 }

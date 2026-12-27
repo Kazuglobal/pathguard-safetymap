@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import mapboxgl from "mapbox-gl"
 
@@ -8,12 +8,89 @@ const mockFlyTo = vi.fn()
 const mockGetCenter = vi.fn(() => ({ lng: 139.75, lat: 35.68 }))
 const SEARCH_PLACEHOLDER = "学校・施設・住所を検索..."
 
+vi.mock("@/lib/mapbox-config", () => ({ getMapboxToken: () => "pk.test" }))
+
 afterEach(() => {
   vi.restoreAllMocks()
   mockFlyTo.mockReset()
 })
 
 describe("MapSearch", () => {
+  it("prefers an address over unrelated POIs when searching by block", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ features: [
+        { geometry: { coordinates: [139, 35] }, properties: { name: "別の町一丁目店", feature_type: "poi" } },
+        { geometry: { coordinates: [139.9, 35.8] }, properties: { name: "柏市柏1丁目3番", feature_type: "block" } },
+      ] }),
+    } as Response)
+    const pick = vi.fn()
+    render(<MapSearch map={null} onPickPlace={pick} />)
+    const input = screen.getByPlaceholderText("住所や学校名を入力")
+    fireEvent.change(input, { target: { value: "柏市柏一丁目" } })
+    fireEvent.submit(input.closest("form")!)
+    expect(await screen.findByDisplayValue("柏市柏1丁目3番")).toBeInTheDocument()
+    expect(pick).toHaveBeenCalledWith([139.9, 35.8], "柏市柏1丁目3番")
+  })
+
+  it("returns a named school to the replay map when the address omits its name", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ features: [{
+        geometry: { coordinates: [139.9, 35.8] },
+        properties: { name: "第一小学校", full_address: "千葉県柏市", feature_type: "poi" },
+      }] }),
+    } as Response)
+    const pick = vi.fn()
+    render(<MapSearch map={null} onPickPlace={pick} />)
+    const input = screen.getByPlaceholderText("住所や学校名を入力")
+    fireEvent.change(input, { target: { value: "第一小学校" } })
+    fireEvent.submit(input.closest("form")!)
+    expect(await screen.findByDisplayValue(/第一小学校\s+千葉県柏市/)).toBeInTheDocument()
+    expect(pick).toHaveBeenCalledWith([139.9, 35.8], "第一小学校　千葉県柏市")
+  })
+
+  it("drops a late answer once the search box is gone", async () => {
+    let answer: (response: Response) => void = () => {}
+    const fetchMock = vi.spyOn(global, "fetch").mockImplementation(() => new Promise((resolve) => { answer = resolve }))
+    const pick = vi.fn()
+    const { unmount } = render(<MapSearch map={null} onPickPlace={pick} />)
+    const input = screen.getByPlaceholderText("住所や学校名を入力")
+    fireEvent.change(input, { target: { value: "第一小学校" } })
+    fireEvent.submit(input.closest("form")!)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    unmount()
+    answer({
+      ok: true,
+      json: async () => ({ features: [{ geometry: { coordinates: [139.9, 35.8] }, properties: { name: "第一小学校", full_address: "千葉県柏市", feature_type: "poi" } }] }),
+    } as Response)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(pick).not.toHaveBeenCalled()
+  })
+
+  it("closes only the list, not the surrounding dialog, when Escape is pressed on a candidate", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        features: ["第一小学校", "第二小学校"].map((name, at) => ({
+          id: name, geometry: { coordinates: [139.9 + at, 35.8] }, properties: { name, full_address: "千葉県柏市", feature_type: "poi" },
+        })),
+      }),
+    } as Response)
+    const outside = vi.fn()
+    render(<div onKeyDown={outside}><MapSearch map={null} onPickPlace={vi.fn()} /></div>)
+    const input = screen.getByPlaceholderText("住所や学校名を入力")
+    fireEvent.change(input, { target: { value: "小学校" } })
+    const second = await screen.findByRole("button", { name: /第二小学校/ })
+    second.focus()
+    // 既定の動き(dialog を閉じる)を止めたときは false が返る
+    expect(fireEvent.keyDown(second, { key: "Escape" })).toBe(false)
+    expect(outside).not.toHaveBeenCalled()
+    expect(screen.queryByRole("button", { name: /第二小学校/ })).toBeNull()
+    expect(input).toHaveValue("小学校")
+    expect(input).toHaveFocus()
+  })
+
   it("accepts custom shell classes so it can render inside the top overlay", () => {
     render(
       <MapSearch
@@ -123,6 +200,51 @@ describe("MapSearch", () => {
     const message = await screen.findByTestId("map-search-empty")
     expect(message).toHaveTextContent("検索できませんでした")
     expect(message).not.toHaveTextContent("のように入れてみてください")
+  })
+
+  it("2つめの候補を選んだあとに検索ボタンや Enter を押しても、先頭の候補に変えない", async () => {
+    const feature = (id: number) => ({ id: `poi.${id}`, geometry: { coordinates: [139 + id, 35] }, properties: { name: `第${id}小学校`, full_address: `東京都${id}区`, feature_type: "poi", poi_category: ["school"] } })
+    vi.spyOn(global, "fetch").mockResolvedValue({ ok: true, json: async () => ({ features: [1, 2, 3].map(feature) }) } as Response)
+    const pick = vi.fn()
+    render(<MapSearch map={null} onPickPlace={pick} />)
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "小学校" } })
+    fireEvent.click(await screen.findByRole("button", { name: /第2小学校/ }))
+    fireEvent.submit(screen.getByRole("button", { name: "検索する" }).closest("form")!)
+    expect(pick.mock.calls.map(([center]) => center[0])).toEqual([141, 141])
+    // 文字を書きかえたら、新しくさがす
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "小学校 " } })
+    fireEvent.click(await screen.findByRole("button", { name: /第1小学校/ }))
+    expect(pick.mock.calls.at(-1)![0][0]).toBe(140)
+  })
+
+  it("候補が出ているときの Esc は、候補だけを閉じ、入れものの小窓には伝えない", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue({ ok: true, json: async () => ({ features: [{ id: "a", geometry: { coordinates: [140, 35] }, properties: { name: "柏駅", full_address: "千葉県柏市", feature_type: "poi" } }] }) } as Response)
+    const outside = vi.fn()
+    render(<div onKeyDown={outside}><MapSearch map={null} onPickPlace={vi.fn()} /></div>)
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "柏駅" } })
+    await screen.findByRole("button", { name: /千葉県柏市/ })
+    // false = 既定の動き(小窓を閉じる)を止めた
+    expect(fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" })).toBe(false)
+    expect(outside).not.toHaveBeenCalled()
+    expect(screen.queryByRole("button", { name: /千葉県柏市/ })).toBeNull()
+    expect(screen.getByRole("textbox")).toHaveValue("柏駅")
+  })
+
+  it("公開の画面(onPickPlace)では、見つからなくても、打った住所を自分のサーバーに送らない", async () => {
+    const request = vi.spyOn(global, "fetch").mockResolvedValue({ ok: true, json: async () => ({ features: [] }) } as Response)
+    const search = async (value: string) => {
+      fireEvent.change(screen.getByRole("textbox"), { target: { value } })
+      fireEvent.submit(screen.getByRole("button", { name: "検索する" }).closest("form")!)
+      return screen.findByTestId("map-search-empty")
+    }
+    render(<MapSearch map={null} onPickPlace={vi.fn()} />)
+
+    expect(await search("ないばしょ1-2-3")).toHaveTextContent("当てはまる場所が見つかりませんでした")
+    expect(request.mock.calls.length).toBeGreaterThan(0)
+    expect(request.mock.calls.every(([url]) => String(url).startsWith("https://api.mapbox.com/"))).toBe(true)
+    // 地図サービスの2つがどちらも失敗したら、言葉のせいにしない
+    request.mockRejectedValue(new TypeError("Failed to fetch"))
+    await waitFor(async () => expect(await search("ないばしょ4-5-6")).toHaveTextContent("検索できませんでした"))
   })
 
   it("renders a school icon for school POI results", async () => {
