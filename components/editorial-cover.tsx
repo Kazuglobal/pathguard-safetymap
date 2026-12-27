@@ -12,7 +12,9 @@ export function EditorialCover({ src, alt, hero = false, priority = false, sizes
   const eager = hero || priority
   // 生成工程を通したビルドだけで WebP を案内し、開発時も元画像で表示できるようにする。
   const variants = process.env.NEXT_PUBLIC_EDITORIAL_WEBP === "1" ? editorialCoverVariants(src) : []
+  const generatedNews = src.startsWith("/images/school-route-news/")
   return (
+    <>
     <picture className="absolute inset-0">
       {variants.length > 0 && (
         <source
@@ -30,5 +32,11 @@ export function EditorialCover({ src, alt, hero = false, priority = false, sizes
         className={hero ? "size-full object-contain" : "size-full object-cover"}
       />
     </picture>
+    {generatedNews && (
+      <span className="absolute bottom-2 right-2 rounded bg-black/70 px-2 py-0.5 text-[10px] font-medium text-white">
+        AI生成イメージ
+      </span>
+    )}
+    </>
   )
 }
