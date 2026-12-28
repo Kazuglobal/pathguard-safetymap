@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation"
-import { ACCIDENT_PREFECTURES } from "@/lib/accidents/prefectures"
+import { NewsAccidentMap } from "./news-accident-map"
 import { ArticleSources } from "@/components/article-sources"
 import { EditorialCover } from "@/components/editorial-cover"
 import { SchoolRouteGuideLink } from "@/components/school-route-guide-link"
@@ -62,8 +62,6 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
   }
 
   const articleJsonLd = generateArticleSchema(item, "school-route-news")
-  const region = (item.category === "accident" || item.category === "infrastructure")
-    ? ACCIDENT_PREFECTURES.find(({ name }) => name === item.location.prefecture) : undefined
 
   const category = NEWS_CATEGORIES[item.category as NewsCategory]
   const IconComponent = category ? CATEGORY_ICONS[category.icon as keyof typeof CATEGORY_ICONS] : AlertTriangle
@@ -282,11 +280,7 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
 
       {/* フッターナビゲーション */}
       <div className="max-w-3xl mx-auto px-4 pb-12">
-        {region && (
-          <Link className="mb-5 block font-bold text-emerald-800 underline underline-offset-4" href={region.path}>
-            {region.name}の交通事故統計を時間帯・市区町村別に見る
-          </Link>
-        )}
+        <NewsAccidentMap category={item.category} location={item.location} />
         <SchoolRouteGuideLink />
         <Link
           href="/school-route-news"

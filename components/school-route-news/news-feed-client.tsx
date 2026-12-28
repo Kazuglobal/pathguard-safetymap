@@ -203,7 +203,8 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
 
         <SchoolRouteGuideLink />
         <nav aria-label="関連する安全情報" className="mb-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold text-emerald-800 underline underline-offset-4">
-          <Link href="/accidents/prefectures" prefetch={false}>都道府県別の交通事故統計</Link>
+          <a href="/accidents">全国の交通事故マップ</a>
+          <a href="/accidents/prefectures">都道府県別の交通事故統計</a>
           <Link href="/safe-magazine" prefetch={false}>交通安全・防犯の特集記事</Link>
         </nav>
         {/* 地域フィルター */}

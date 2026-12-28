@@ -286,6 +286,36 @@ test.describe('公開ページの検索導線', () => {
     }
   })
 
+  test('ニュースの地域名と地図の市町村が一致し、同名の他県の町に飛ばない', async ({ page }) => {
+    const path = '/school-route-news/shimizu-mikage-new-crosswalk-20261207'
+    const link = page.getByRole('link', { name: '北海道清水町の交通事故マップを開く' })
+    await beforeHydration(page, path, async () => {
+      await expect(link).toHaveAttribute('href', '/accidents?prefecture=01&municipality=01636')
+      await expect(page.getByRole('complementary', { name: '地域の交通事故統計' })).toContainText('96件')
+    })
+    await link.click()
+    await expect(page).toHaveURL(/\/accidents\?prefecture=01&municipality=01636$/)
+    await expect(page.locator('#place-list-title')).toContainText('清水町')
+    await expect(page.getByText(/清水町の7年ぶんの事故/)).toContainText('96件')
+    await expect(page.locator('link[rel="canonical"]')).toHaveCount(1)
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/accidents$/)
+    await page.goBack()
+    await expect(link).toBeVisible()
+    await expect(page.locator('link[rel="canonical"]')).toHaveCount(1)
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new RegExp(path + '$'))
+  })
+
+  test('交通安全の特集から地図を開くと記事に合った条件が選ばれている', async ({ page }) => {
+    await page.goto('/safe-magazine/bicycle-commute-accident-ranking-2025')
+    const link = page.getByRole('link', { name: '自転車が関わった事故を交通事故マップで調べる' })
+    await expect(link).toHaveAttribute('href', '/accidents?participant=bicycle')
+    await link.click()
+    await expect(page.getByRole('button', { name: '自転車', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('#place-list-title')).toContainText('自転車')
+    await expect(page.locator('link[rel="canonical"]')).toHaveCount(1)
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/accidents$/)
+  })
+
   test('ニュースの要約を増やしても古い記事へのリンクを失わない', async ({ page }) => {
     const sitemap = await page.request.get('/sitemap.xml')
     expect(sitemap.status()).toBe(200)
