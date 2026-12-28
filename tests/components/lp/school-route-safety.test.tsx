@@ -47,6 +47,13 @@ it("20政令市とその区で市の資料を開き、区名が同じ別の市�
   expect(sourceForArea("14", { code: "14201", name: "横須賀市" })).toBeUndefined()
 })
 
+it("同名の清水町と県資料に収録された市をそれぞれの資料に案内する", () => {
+  expect(sourceForArea("01", { code: "01636", name: "清水町" })?.url).toContain("town.shimizu.hokkaido.jp/")
+  expect(sourceForArea("22", { code: "22341", name: "清水町" })?.url).toContain("town.shimizu.shizuoka.jp/")
+  expect(sourceForArea("11", { code: "11210", name: "加須市" })?.url).toMatch(/gyouda.*\.pdf#page=3$/)
+  expect(sourceForArea("11", { code: "11237", name: "三郷市" })?.url).toMatch(/koshigaya.*\.pdf#page=9$/)
+})
+
 it("ログインやJSなしで読める通学路点検ガイドを正規URLで公開する", () => {
   const path = "/lp/school-route-safety"
   expect(metadata.alternates?.canonical).toBe(path)
