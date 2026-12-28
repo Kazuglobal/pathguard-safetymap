@@ -1,10 +1,13 @@
 import { SchoolTimeLinks } from '@/components/accidents/school-time-links'
+import { parseAreaIndex } from '@/lib/accidents/areas'
 import { ACCIDENT_SOURCE } from '@/lib/accidents/prefectures'
+import { weekdayAreaId } from '@/lib/accidents/weekday-area'
 import { WEEKDAY_CSV, weekdayHours } from '@/lib/accidents/weekday-hours'
 import { WEEKDAY_TOWNS_CSV, hasWeekdayCounts, weekdayCounts } from '@/lib/accidents/weekday-towns'
 import { BRAND } from '@/lib/brand'
 import { TOWN_YEARS, countText, sum } from '@/lib/lp-town'
 import { ACCIDENT_REPORT_UPDATED, OPERATOR_SCHEMA, absoluteUrl } from '@/lib/seo'
+import areas from '@/public/data/accidents/areas.json'
 import { statisticsTable } from './hourly-table'
 
 const { first, last } = TOWN_YEARS
@@ -32,6 +35,8 @@ export const weekdayDatasets = [
 
 const download = 'inline-flex min-h-11 items-center font-bold text-forest-strong underline underline-offset-4'
 const times = [{ key: 'morning', label: '朝' }, { key: 'afternoon', label: '午後' }] as const
+const period = `${first}〜${last}年の平日`
+const slots = '朝7〜8時台・午後14〜16時台'
 
 function CountCells({ counts, time }: { counts: ReturnType<typeof weekdayCounts>; time: 'morning' | 'afternoon' }) {
   return (
@@ -47,7 +52,7 @@ function TownDownload() {
   return (
     <div className="mt-2 text-sm leading-6">
       <a className={download} href={WEEKDAY_TOWNS_CSV} download>全国の市区町村別CSVをダウンロード</a>
-      <p className="text-ink-soft">政令指定都市は区ごとに集計し、区の再編があった浜松市は市全体で集計しました。沖縄県の一部は「市区町村不明」としています。</p>
+      <p className="text-ink-soft">全国版のCSVには政令指定都市を区ごとに収録し、区の再編があった浜松市は市全体で載せています。沖縄県の一部は「市区町村不明」としています。</p>
     </div>
   )
 }
@@ -111,6 +116,43 @@ export function WeekdayReport({ code, name }: { code?: string; name: string }) {
 
 type TownProps = { code: string; name: string; towns: { code: string; name: string }[] }
 
+const { cities } = parseAreaIndex(areas)
+const target = 'scroll-mt-24 sm:scroll-mt-20 target:bg-forest-soft target:outline target:outline-2 target:outline-forest-strong'
+const permalink = 'inline-flex min-h-11 items-center text-forest-strong underline underline-offset-4'
+
+// 表とCSVは各区を1回ずつ数える。市の計は別に示し、すでに表にある浜松市は重ねない。
+function CitySubtotals({ code, towns }: Pick<TownProps, 'code' | 'towns'>) {
+  const subtotals = cities.filter(city => city.code.startsWith(code) && !towns.some(town => town.code === city.code))
+  if (!subtotals.length) return null
+  return (
+    <div className="mt-4 text-sm leading-6">
+      <h3 className="font-bold">政令指定都市の合計</h3>
+      <p>下の表の各区を合計した件数です。市全体の合計は区別のCSVに含めていません。</p>
+      <dl className="mt-2 grid gap-2">
+        {subtotals.map(city => {
+          const counts = weekdayCounts(city.code)
+          const id = weekdayAreaId(city.code)
+          return (
+            <div key={id} id={id} className={`${target} rounded-lg bg-white px-3 pb-3`}>
+              <dt className="flex flex-wrap items-center justify-between gap-x-2 font-bold">
+                <a href={'#' + id} className={permalink}>{city.name}全体</a>
+                <a href="#weekday-towns" className={`${permalink} text-xs`}>集計条件・CSV</a>
+                <span className="mb-1 w-full text-xs font-normal text-ink-soft">{period}　<span className="inline-block">{slots}</span></span>
+              </dt>
+              {times.map(({ key, label }) => (
+                <dd key={key} className="mt-1 tabular-nums">
+                  <strong>{label}{countText(counts.all[key])}</strong>
+                  <span className="block sm:inline">（歩行者{countText(counts.pedestrian[key])}、自転車{countText(counts.bicycle[key])}）</span>
+                </dd>
+              ))}
+            </div>
+          )
+        })}
+      </dl>
+    </div>
+  )
+}
+
 export function WeekdayTownTable({ code, name, towns }: TownProps) {
   const unknown = code + '-unknown'
   const rows = hasWeekdayCounts(unknown) ? [...towns, { code: unknown, name: '市区町村不明' }] : towns
@@ -124,8 +166,18 @@ export function WeekdayTownTable({ code, name, towns }: TownProps) {
         警察庁「<a className="underline underline-offset-4" href={ACCIDENT_SOURCE}>交通事故統計情報のオープンデータ</a>」を{BRAND.name}が加工。全年齢の人身事故から、土日祝、高速道路・自動車専用道、位置が分からない事故を除いています。歩行者と自転車の両方が関わる事故は両方に含みます。
       </p>
       <TownDownload />
+      <p className="mt-3 text-sm leading-6">地域名を選んでブラウザのURLをコピーすると、その地域の件数を直接開くリンクを共有できます。</p>
+      <CitySubtotals code={code} towns={towns} />
       <table className="mt-4 w-full text-right text-sm tabular-nums [&_th]:py-2 [&_td]:py-2 [&_tr]:border-b [&_tr]:border-ink/10" aria-label={`${name}の市区町村別・時間帯別の平日の人身事故件数（件）`}>
         <thead className="sticky top-0 bg-paper">
+          <tr>
+            <th colSpan={5} className="text-left text-xs font-normal">
+              <div className="flex flex-wrap justify-between gap-x-2">
+                <a href="#weekday-towns" className="underline underline-offset-4">{name}の平日（{first}〜{last}年・件）</a>
+                <span>{slots}</span>
+              </div>
+            </th>
+          </tr>
           <tr>
             <th scope="col" className="text-left">市区町村</th><th scope="col" className="text-center">時間帯</th>
             <th scope="col">全体</th><th scope="col">歩行者</th><th scope="col">自転車</th>
@@ -133,11 +185,16 @@ export function WeekdayTownTable({ code, name, towns }: TownProps) {
         </thead>
         {rows.map(town => {
           const counts = weekdayCounts(town.code)
+          const id = weekdayAreaId(town.code)
           return (
-            <tbody key={town.code} className="even:bg-white">
+            <tbody key={town.code} id={id} className={`${target} even:bg-white`}>
               {times.map(({ key: time, label }) => (
                 <tr key={time}>
-                  {time === 'morning' && <th scope="rowgroup" rowSpan={2} className="pr-2 text-left">{town.name}</th>}
+                  {time === 'morning' && (
+                    <th scope="rowgroup" rowSpan={2} className="pr-2 text-left">
+                      <a href={'#' + id} aria-label={`${town.name}の朝と午後の件数へのリンク`} className={permalink}>{town.name}</a>
+                    </th>
+                  )}
                   <th scope="row" className="whitespace-nowrap text-center font-normal">{label}</th>
                   <CountCells counts={counts} time={time} />
                 </tr>

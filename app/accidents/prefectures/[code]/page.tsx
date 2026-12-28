@@ -63,27 +63,27 @@ export default async function PrefecturePage({ params }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(schema) }} />
       <div className="mx-auto max-w-5xl px-4 py-7 leading-7 sm:px-8 sm:py-12">
         <nav aria-label="パンくず" className="flex flex-wrap gap-x-2 text-sm">
-          <Link href="/lp" prefetch={false} className={link}>{BRAND.name}</Link> › <Link href="/accidents" className={link}>交通事故マップ</Link> › <Link href="/accidents/prefectures" className={link}>全国の交通事故統計</Link> › {name}
+          <Link href="/lp" prefetch={false} className={link}>{BRAND.name}</Link> › <a href="/accidents" className={link}>交通事故マップ</a> › <Link href="/accidents/prefectures" prefetch={false} className={link}>全国の交通事故統計</Link> › {name}
         </nav>
         <h1 className="mt-7 text-2xl font-bold sm:text-4xl">{name}の交通事故統計</h1>
         <p className="mt-4 max-w-3xl text-lg font-bold leading-8">{description}</p>
         <p className="mt-2 max-w-3xl">警察庁の記録から、土日祝を含む全日・全年齢を集計しました。歩行者と自転車の事故は両方に含むため、件数は合算できません。</p>
         <div className="my-5 flex flex-wrap gap-3">
-          <Link href={accidentMapUrl(code, '', 'walk')} className="rounded-xl bg-forest-strong px-5 py-3 font-bold text-white">歩行者の事故を地図で見る</Link>
-          <Link href={accidentMapUrl(code, '', 'bike')} className="rounded-xl border border-forest-strong px-5 py-3 font-bold text-forest-strong">自転車の事故を地図で見る</Link>
+          <a href={accidentMapUrl(code, '', 'walk')} className="rounded-xl bg-forest-strong px-5 py-3 font-bold text-white">歩行者の事故を地図で見る</a>
+          <a href={accidentMapUrl(code, '', 'bike')} className="rounded-xl border border-forest-strong px-5 py-3 font-bold text-forest-strong">自転車の事故を地図で見る</a>
         </div>
         <nav className="flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label="統計を選ぶ">
           <a className={link} href="#hourly">時間帯別</a>
           <a className={link} href="#municipalities">市区町村別（全日）</a>
           <a className={link} href="#weekday-towns">市区町村別（平日の朝と午後）</a>
           <a className={link} href="#weekday">平日の朝と午後・CSV</a>
-          <Link href="/accidents/prefectures" className={link}>ほかの都道府県</Link>
+          <Link href="/accidents/prefectures" prefetch={false} className={link}>ほかの都道府県</Link>
         </nav>
         <section id="school-route" className="my-7 rounded-2xl bg-white p-5">
           <h2 className="text-lg font-bold">{name}の通学路の危険箇所</h2>
           <SchoolRouteDocuments name={name} code={code} />
           <p className="mt-2">学校名と点検年度を確認しましょう。指定の通学路は学校の最新の案内で確かめてください。事故には通学以外のものも含まれます。</p>
-          <Link href="/lp/school-route-safety#local-maps" prefetch={false} className={link}>通学路マップと点検シートを見る</Link>
+          <a href="/lp/school-route-safety#local-maps" className={link}>通学路マップと点検シートを見る</a>
           <p className="mt-3 text-sm text-ink-soft">全日の集計は警察庁「<a className={link} href={ACCIDENT_SOURCE}>交通事故統計情報のオープンデータ</a>」の本票（{TOWN_YEARS.first}〜{TOWN_YEARS.last}年）を{BRAND.name}が加工。物損のみの事故を除き、当事者AまたはBが歩行者・自転車の事故を数えています。</p>
         </section>
         <div className="grid items-start gap-10 lg:grid-cols-2">
@@ -100,9 +100,9 @@ export default async function PrefecturePage({ params }: Props) {
                 {rows.map(town => (
                   <tr key={town.code}>
                     <th scope="row">
-                      <Link prefetch={false} className={`inline-block py-1 ${link}`} href={explorerPath({ area: { prefecture: code, municipality: town.code }, filters: DEFAULT_FILTERS, placeId: '' })}>
+                      <a className={`inline-block py-1 ${link}`} href={explorerPath({ area: { prefecture: code, municipality: town.code }, filters: DEFAULT_FILTERS, placeId: '' })}>
                         {town.name}
-                      </Link>
+                      </a>
                     </th>
                     <td>{town.walk.toLocaleString('ja-JP')}</td>
                     <td>{town.bike.toLocaleString('ja-JP')}</td>
@@ -116,7 +116,7 @@ export default async function PrefecturePage({ params }: Props) {
           </section>
         </div>
         <WeekdayTownTable code={code} name={name} towns={rows} />
-        <p className="mt-8"><Link href="/accidents/prefectures" className={link}>都道府県別の交通事故統計に戻る</Link></p>
+        <p className="mt-8"><Link href="/accidents/prefectures" prefetch={false} className={link}>都道府県別の交通事故統計に戻る</Link></p>
       </div>
     </main>
   )

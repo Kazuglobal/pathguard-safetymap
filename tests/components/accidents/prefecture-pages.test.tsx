@@ -109,6 +109,25 @@ describe('都道府県別の交通事故統計', () => {
     const townRows = [...doc.querySelectorAll('#weekday-towns tbody')]
     const allDays = [...doc.querySelectorAll('#municipalities tbody tr')]
     expect(townRows.map(row => row.querySelector('th')?.textContent)).toEqual(allDays.map(row => row.querySelector('th')?.textContent))
+    const codes = allDays.map(row => {
+      const href = row.querySelector('th a')?.getAttribute('href')
+      return href ? new URL(href, absoluteUrl('/')).searchParams.get('municipality') : code + '-unknown'
+    })
+    expect(townRows.map(row => row.id)).toEqual(codes.map(id => 'weekday-' + id))
+    expect(townRows.map(row => row.querySelector('th a')?.getAttribute('href'))).toEqual(codes.map(id => '#weekday-' + id))
+    const cities = areas.cities.filter(city => city.code.startsWith(code) && city.code !== '22130')
+    const summaries = [...doc.querySelectorAll('#weekday-towns dl > div')]
+    expect(summaries.map(row => row.id)).toEqual(cities.map(city => 'weekday-' + city.code))
+    cities.forEach((city, i) => {
+      const row = summaries[i]
+      const subtotal = weekdayCounts(city.code)
+      expect(row.querySelector('dt a')?.getAttribute('href')).toEqual('#' + row.id)
+      expect(row.querySelector('dt')?.textContent).toContain(city.name)
+      expect([...row.querySelectorAll('dd')].map(item => item.textContent)).toEqual(
+        (['morning', 'afternoon'] as const).map((time, index) =>
+          `${index === 0 ? '朝' : '午後'}${countText(subtotal.all[time])}（歩行者${countText(subtotal.pedestrian[time])}、自転車${countText(subtotal.bicycle[time])}）`),
+      )
+    })
     const counts = weekdayCounts(code)
     for (const [i, time] of (['morning', 'afternoon'] as const).entries()) {
       const totals = [0, 0, 0]

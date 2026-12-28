@@ -1,4 +1,3 @@
-import Link from "next/link"
 import { SchoolRouteDocuments } from "@/components/accidents/school-route-documents"
 import { ACCIDENT_PREFECTURES } from "@/lib/accidents/prefectures"
 import { SCHOOL_ROUTE_SOURCES } from "@/lib/accidents/school-route-sources"
@@ -23,7 +22,7 @@ export function LocalMaps() {
       <noscript>下の地方名を開くと、都道府県の事故統計と、自治体や学校が公開している資料を選べます。</noscript>
       <AreaPicker />
       <p className="mt-3 text-sm leading-6">
-        <Link href="/accidents">交通事故マップ</Link>と<Link href="/accidents/prefectures#weekday-towns" prefetch={false}>市区町村別の集計とCSV</Link>は警察庁の{TOWN_YEARS.first}〜{TOWN_YEARS.last}年の記録を使っています。平日の集計は土日祝、高速道路・自動車専用道、位置が分からない事故を除きます。通学以外の事故や大人の事故も含まれます。
+        <a href="/accidents">交通事故マップ</a>と<a href="/accidents/prefectures#weekday-towns">市区町村別の集計とCSV</a>は警察庁の{TOWN_YEARS.first}〜{TOWN_YEARS.last}年の記録を使っています。平日の集計は土日祝、高速道路・自動車専用道、位置が分からない事故を除きます。通学以外の事故や大人の事故も含まれます。
       </p>
       <div id="school-sources" className="mt-7">
         <h3 className="text-lg font-bold">通学路マップと点検結果</h3>
@@ -38,7 +37,7 @@ export function LocalMaps() {
               <ul className="divide-y divide-ink-faint bg-paper-card px-3 text-sm leading-6">
                 {ACCIDENT_PREFECTURES.slice(from - 1, to).map(({ code, name, path }) => (
                   <li key={code} className="grid grid-cols-[4.25rem_minmax(0,1fr)] items-start gap-x-2">
-                    <Link className="py-2.5" href={path} prefetch={false}>{name}</Link>
+                    <a className="py-2.5" href={path}>{name}</a>
                     <SchoolRouteDocuments code={code} name={name} />
                   </li>
                 ))}

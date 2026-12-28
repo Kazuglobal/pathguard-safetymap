@@ -1,12 +1,12 @@
 "use client"
 
-import Link from "next/link"
 import { useState, useSyncExternalStore } from "react"
 import { SchoolTimeLinks } from "@/components/accidents/school-time-links"
 import { isWholeCity, loadAreaIndex, type AreaIndex } from "@/lib/accidents/areas"
 import { ACCIDENT_PREFECTURES } from "@/lib/accidents/prefectures"
 import { sourceForArea } from "@/lib/accidents/school-route-sources"
 import type { Participant } from "@/lib/accidents/places"
+import { weekdayAreaCode, weekdayAreaId } from "@/lib/accidents/weekday-area"
 import { TOWN_YEARS, countText } from "@/lib/lp-town"
 
 const field = "block min-h-12 w-full min-w-0 rounded-xl border border-forest/30 bg-white px-3 py-2 text-base text-ink"
@@ -51,8 +51,11 @@ export function AreaPicker() {
     ? [...index.cities, ...index.towns].filter(item => item.code.startsWith(prefecture)).sort((a, b) => a.code.localeCompare(b.code))
     : []
   const town = towns.find(item => item.code === municipality)
-  const cityWithWards = isWholeCity(municipality) && municipality !== "22130"
-  const wholeHamamatsu = report?.usesHamamatsuTotal(municipality)
+  const wholeHamamatsu = weekdayAreaCode(municipality) === "22130"
+  const reportLabel = !town ? null
+    : wholeHamamatsu ? "浜松市全体の件数とCSV"
+    : isWholeCity(municipality) ? town.name + "全体の件数と区別の表・CSV"
+    : town.name + "の件数とCSV"
   const counts = report && region && report.hasWeekdayCounts(municipality || prefecture)
     ? report.weekdayCounts(municipality || prefecture)[participant] : null
   const source = region && sourceForArea(region.code, town)
@@ -110,7 +113,7 @@ export function AreaPicker() {
                   <p className="rounded-lg bg-paper py-2">朝<strong className="ml-1 text-lg">{countText(counts.morning)}</strong><span className="block text-xs">7〜8時台の2時間</span></p>
                   <p className="rounded-lg bg-paper py-2">午後<strong className="ml-1 text-lg">{countText(counts.afternoon)}</strong><span className="block text-xs">14〜16時台の3時間</span></p>
                 </div>
-                {wholeHamamatsu && <p className="mt-2">区の再編があったため、件数は浜松市全体です。地図では選択した区を表示します。</p>}
+                {wholeHamamatsu && <p className="mt-2">区の再編があったため、件数は浜松市全体です。地図では選択した地域を表示します。</p>}
                 <p className="mt-2 text-ink-soft">全年齢が対象です。地図の一覧に出ない1件だけの場所も含みます。時間の長さや交通量が異なるため、件数だけで危険度は比べられません。</p>
               </>
             ) : reportFailed ? (
@@ -118,9 +121,9 @@ export function AreaPicker() {
             ) : report ? "選択した地域の集計はありません。" : "事故件数を読み込み中…"}
           </div>
           <SchoolTimeLinks prefecture={prefecture} municipality={municipality} participant={participant} />
-          <Link href={region.path + (municipality ? "#weekday-towns" : "#weekday")} prefetch={false} className="mt-2 inline-flex min-h-11 items-center text-sm">
-            {region.name}の{!municipality ? "時間帯別" : cityWithWards ? "市区町村別（政令市は区別）" : "市区町村別"}の表とCSV
-          </Link>
+          <a href={region.path + "#" + weekdayAreaId(municipality)} className="mt-2 inline-flex min-h-11 items-center text-sm">
+            {reportLabel ?? region.name + "の時間帯別の表とCSV"}
+          </a>
         </div>
       )}
     </div>
