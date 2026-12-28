@@ -102,7 +102,9 @@ export interface StaticSitemapPage {
 }
 
 // 内容を改訂した日だけ変更する。ビルド日を更新日として送信しない。
-export const SCHOOL_ROUTE_GUIDE_UPDATED = "2026-12-27"
+export const SCHOOL_ROUTE_GUIDE_UPDATED = "2026-12-28"
+export const ACCIDENT_MAP_UPDATED = "2026-12-28"
+export const ACCIDENT_REPORT_UPDATED = "2026-12-28"
 
 /** ログインなしで見られる、検索に出したいページ */
 export const STATIC_SITEMAP_PAGES: readonly StaticSitemapPage[] = [
@@ -111,8 +113,8 @@ export const STATIC_SITEMAP_PAGES: readonly StaticSitemapPage[] = [
   { path: "/school-route-news", changeFrequency: "daily", priority: 0.9 },
   { path: "/safe-magazine", changeFrequency: "weekly", priority: 0.8 },
   { path: "/landing", changeFrequency: "daily", priority: 0.7 },
-  { path: "/accidents", changeFrequency: "monthly", priority: 0.7 },
-  { path: "/accidents/prefectures", changeFrequency: "yearly", priority: 0.7 },
+  { path: "/accidents", lastModified: ACCIDENT_MAP_UPDATED, changeFrequency: "monthly", priority: 0.7 },
+  { path: "/accidents/prefectures", lastModified: ACCIDENT_REPORT_UPDATED, changeFrequency: "yearly", priority: 0.7 },
   { path: "/accidents/replay", changeFrequency: "monthly", priority: 0.7 },
   { path: "/safety-quest", changeFrequency: "monthly", priority: 0.6 },
   { path: "/safety-quest/adventure", changeFrequency: "monthly", priority: 0.6 },

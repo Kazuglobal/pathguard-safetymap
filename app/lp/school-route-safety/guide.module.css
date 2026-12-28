@@ -10,11 +10,11 @@
   @apply decoration-2;
 }
 
-.guide :is(a, button, input):focus-visible {
+.guide :is(a, button, input, select, summary):focus-visible {
   @apply outline outline-2 outline-offset-4 outline-forest-strong;
 }
 
-.guide header > div a {
+.guide header > div a, .guide a:has(> span) {
   text-decoration: none;
 }
 

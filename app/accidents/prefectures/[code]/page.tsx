@@ -5,12 +5,14 @@ import { notFound } from 'next/navigation'
 import { explorerPath } from '@/lib/accidents/explorer-url'
 import { DEFAULT_FILTERS } from '@/lib/accidents/places'
 import { ACCIDENT_PREFECTURES, ACCIDENT_SOURCE } from '@/lib/accidents/prefectures'
+import { schoolRouteSource } from '@/lib/accidents/school-route-sources'
 import { BRAND } from '@/lib/brand'
 import { TOWN_YEARS, accidentMapUrl, countText, sum } from '@/lib/lp-town'
-import { absoluteUrl, breadcrumbList, jsonLdString, publicPageMetadata } from '@/lib/seo'
+import { ACCIDENT_REPORT_UPDATED, absoluteUrl, breadcrumbList, jsonLdString, publicPageMetadata } from '@/lib/seo'
 
 import { HourlyTable, statisticsTable } from '../hourly-table'
 import { loadPrefecture } from '../load-prefecture'
+import { WeekdayReport } from '../weekday-report'
 
 type Props = { params: Promise<{ code: string }> }
 
@@ -31,7 +33,7 @@ const reportFor = cache(async (code: string) => {
   const unknownBike = sum(bike) - rows.reduce((total, town) => total + town.bike, 0)
   if (unknownWalk < 0 || unknownBike < 0) throw new Error('市区町村の合計が都道府県の事故件数を超えています')
   const { name, path } = region
-  const title = `${name}の交通事故統計｜歩行者・自転車の時間帯別、市区町村別の件数`
+  const title = `${name}の交通事故統計｜市区町村別の事故マップと時間帯別件数`
   const description = `${TOWN_YEARS.first}〜${TOWN_YEARS.last}年の${TOWN_YEARS.count}年間に、${name}で歩行者が関わった人身事故は${countText(sum(walk))}、自転車が関わった人身事故は${countText(sum(bike))}です。`
   return { name, path, title, description, walk, bike, rows, unknownWalk, unknownBike }
 })
@@ -46,9 +48,11 @@ const link = 'font-bold text-forest-strong underline underline-offset-4'
 export default async function PrefecturePage({ params }: Props) {
   const { code } = await params
   const { name, path, title, description, walk, bike, rows, unknownWalk, unknownBike } = await reportFor(code)
+  const source = schoolRouteSource(code)
   const schema = {
     '@context': 'https://schema.org', '@type': 'WebPage', name: title, description,
-    url: absoluteUrl(path), inLanguage: 'ja-JP', citation: ACCIDENT_SOURCE,
+    url: absoluteUrl(path), inLanguage: 'ja-JP', citation: [ACCIDENT_SOURCE, source.url],
+    dateModified: ACCIDENT_REPORT_UPDATED,
     isPartOf: { '@id': absoluteUrl('/#website') },
     breadcrumb: breadcrumbList([{ name: '交通事故マップ', path: '/accidents' }, { name: '全国の交通事故統計', path: '/accidents/prefectures' }, { name, path }]),
   }
@@ -70,16 +74,21 @@ export default async function PrefecturePage({ params }: Props) {
         <nav className="flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label="統計を選ぶ">
           <a className={link} href="#hourly">時間帯別</a>
           <a className={link} href="#municipalities">市区町村別</a>
+          <a className={link} href="#weekday">平日の朝と午後・CSV</a>
           <Link href="/accidents/prefectures" className={link}>ほかの都道府県</Link>
         </nav>
-        <section className="my-7 rounded-2xl bg-white p-5">
-          <h2 className="text-lg font-bold">通学路を調べるときの注意点</h2>
-          <p className="mt-2">この統計には通学以外の事故も含まれます。交通量や人口が違うため、件数だけで危険度を比べることはできません。地図の「登校」「下校」は土日祝を除いた時間帯に絞れます。</p>
-          <Link href="/lp/school-route-safety" className={link}>親子で通学路の危険箇所を点検する方法</Link>
-          <p className="mt-3 text-sm text-ink-soft">出典　警察庁「<a className={link} href={ACCIDENT_SOURCE}>交通事故統計情報のオープンデータ</a>」の本票（{TOWN_YEARS.first}〜{TOWN_YEARS.last}年）を{BRAND.name}が集計。物損のみの事故を除き、当事者AまたはBが歩行者・自転車の事故を数えています。</p>
+        <section id="school-route" className="my-7 rounded-2xl bg-white p-5">
+          <h2 className="text-lg font-bold">{name}の通学路の危険箇所</h2>
+          <p className="mt-2">地域の公開例　<a href={source.url} className={link}>{source.name}の{source.label}</a></p>
+          <p className="mt-2">学校名と点検年度を確認しましょう。指定の通学路は学校の最新の案内で確かめてください。事故には通学以外のものも含まれます。</p>
+          <Link href="/lp/school-route-safety#local-maps" className={link}>通学路マップと点検シートを見る</Link>
+          <p className="mt-3 text-sm text-ink-soft">全日の集計は警察庁「<a className={link} href={ACCIDENT_SOURCE}>交通事故統計情報のオープンデータ</a>」の本票（{TOWN_YEARS.first}〜{TOWN_YEARS.last}年）を{BRAND.name}が加工。物損のみの事故を除き、当事者AまたはBが歩行者・自転車の事故を数えています。</p>
         </section>
         <div className="grid items-start gap-10 lg:grid-cols-2">
-          <HourlyTable name={name} walk={walk} bike={bike} />
+          <div className="space-y-8">
+            <HourlyTable name={name} walk={walk} bike={bike} />
+            <WeekdayReport name={name} code={code} />
+          </div>
           <section id="municipalities" className="scroll-mt-16">
             <h2 className="text-xl font-bold">市区町村別の人身事故件数</h2>
             <p className="mt-2 text-sm text-ink-soft">地域名からその町の地図を開けます。地図では高速道路などの事故や、位置がわからない事故を除いています。</p>

@@ -1,0 +1,57 @@
+// 2026-12-28 各都道府県から自治体・公立学校の公開資料を1例ずつ確認。
+// 市区町村コードで関連付ける。学校の指定経路や児童個人の情報は収集しない。
+export const SCHOOL_ROUTE_SOURCES = [
+  { code: '01100', name: '札幌市', label: '区別の小学校の対策箇所一覧', url: 'https://www.city.sapporo.jp/s328/63089.html' },
+  { code: '02201', name: '青森市', label: '要対策箇所と対策の進み具合', url: 'https://www.city.aomori.aomori.jp/anzen_kinkyu/koutsuanzen/1002774/1002775.html' },
+  { code: '03205', name: '花巻市', label: '地区ごとの通学路対策箇所図', url: 'https://www.city.hanamaki.iwate.jp/kurashi/douro_kotsu/douro_kotsu/1001258/1001266.html' },
+  { code: '04100', name: '仙台市', label: '区・総合支所別の合同点検結果', url: 'https://www.city.sendai.jp/shogakuchose/kurashi/manabu/kyoiku/inkai/kanren/tsugakuro/r8tenken/r8tenken.html' },
+  { code: '05214', name: 'にかほ市', label: '年度別の対策箇所一覧', url: 'https://www.city.nikaho.akita.jp/soshikikarasagasu/gakkokyoikuka/gyomuannai/1/2/1516.html' },
+  { code: '06201', name: '山形市', label: '小学校別の安全点検の対策一覧', url: 'https://www.city.yamagata-yamagata.lg.jp/kosodatekyoiku/school/1006628/1002316.html' },
+  { code: '07201', name: '福島市', label: '定期合同点検の対策一覧', url: 'https://www.city.fukushima.fukushima.jp/soshiki/11/1056/1/912.html' },
+  { code: '08201', name: '水戸市', label: '学区別の対策箇所図と一覧', url: 'https://www.city.mito.lg.jp/site/education/4918.html' },
+  { code: '09201', name: '宇都宮市', label: '合同点検に基づく歩道などの整備予定箇所', url: 'https://www.city.utsunomiya.lg.jp/kosodate/gakko/1012029/1016129/1016136.html' },
+  { code: '10201', name: '前橋市', label: '校区別の要対策箇所と対策一覧', url: 'https://www.city.maebashi.gunma.jp/soshiki/kensetsu/dorokanri/gyomu/1/1/1/index.html' },
+  { code: '11100', name: 'さいたま市', label: '年度別の合同点検箇所一覧と対策箇所図', url: 'https://www.city.saitama.lg.jp/003/002/012/p048980.html' },
+  { code: '12202', name: '銚子市', label: '小学校の点検箇所図と対策一覧', url: 'https://www.city.choshi.chiba.jp/edu/education/page200022_00001.html' },
+  { code: '13202', name: '立川市', label: '登下校時の危険箇所を示す通学マップ', url: 'https://www.city.tachikawa.lg.jp/kosodate/gakko/1004254/1023127.html' },
+  { code: '14150', name: '相模原市', label: '区ごとに開ける通学路危険箇所マップ', url: 'https://www.city.sagamihara.kanagawa.jp/kurashi/1026529/1026549/1026551/1026553/1033787.html' },
+  { code: '15100', name: '新潟市', label: '区別の対策一覧と箇所図の閲覧窓口', url: 'https://www.city.niigata.lg.jp/kosodate/gakko/sho_chu_school/kodomo/tuugakuro-program.html' },
+  { code: '16210', name: '南砺市', label: '合同点検箇所の一覧と位置図', url: 'https://www.city.nanto.toyama.jp/soshiki/kyoikusomu/1/1/556.html' },
+  { code: '17201', name: '金沢市', label: '年度別の安全対策実施箇所一覧', url: 'https://www4.city.kanazawa.lg.jp/kosodate_kyoiku/kyoikuiinkai/shugaku_tsugakukuiki/12726.html' },
+  { code: '18205', name: '大野市', label: '対策の要望箇所の一覧と位置図', url: 'https://www.city.ono.fukui.jp/kurashi/douro-kotsu/kansendouro/tuugakuror05.html' },
+  { code: '19201', name: '甲府市', label: '学校別の対策一覧と箇所図', url: 'https://www.city.kofu.lg.jp/k091/p001685.html' },
+  { code: '20201', name: '長野市', label: '交通安全・防犯の合同点検結果一覧', url: 'https://www.city.nagano.nagano.jp/n600500/contents/p001560.html' },
+  { code: '21201', name: '岐阜市', label: '通学路ワークショップの対策箇所一覧', url: 'https://www.city.gifu.lg.jp/kosodate/kyouikuiinkai/1004000/1004004.html' },
+  { code: '22212', name: '焼津市', label: '通学路の合同点検箇所一覧', url: 'https://www.city.yaizu.lg.jp/safety/traffic-safety/tsugakuro/tenken2025.html' },
+  { code: '23211', name: '豊田市', label: '市立竜神中学校の通学路マップと交通安全資料', url: 'https://www2.toyota.ed.jp/c_ryujin/page/MAP' },
+  { code: '24201', name: '津市', label: '年度別の現地調査箇所一覧', url: 'https://www.info.city.tsu.mie.jp/kosodate_kyouiku/kyouikuiinkai/1002745/1009845/1002778.html' },
+  { code: '25211', name: '湖南市', label: '要望年度ごとの対策一覧と箇所図', url: 'https://www.city.shiga-konan.lg.jp/soshiki/kyoiku_iinkai/gakko_kyoiku/2_1/39838.html' },
+  { code: '26206', name: '亀岡市', label: '実施日ごとの合同点検の内容', url: 'https://www.city.kameoka.kyoto.jp/soshiki/44/4112.html' },
+  { code: '27100', name: '大阪市', label: '小学校区の対策必要箇所の位置図', url: 'https://www.city.osaka.lg.jp/kyoiku/page/0000678166.html' },
+  { code: '28204', name: '西宮市', label: '年度別の合同点検対策一覧', url: 'https://www.nishi.or.jp/kosodate/kyoiku/kyoikuiinkai/torikumi/tsugakuro-torikumi.html' },
+  { code: '29361', name: '川西町', label: '合同点検の対策案と箇所図', url: 'https://www.town.nara-kawanishi.lg.jp/0000006922.html' },
+  { code: '30201', name: '和歌山市', label: '小中学校別の対策一覧と箇所図', url: 'https://www.city.wakayama.wakayama.jp/kurashi/gakkou_kyouiku/1008317/1001821.html' },
+  { code: '31201', name: '鳥取市', label: '学校別の安全点検資料', url: 'https://www.city.tottori.lg.jp/page/45321.html' },
+  { code: '32203', name: '出雲市', label: '危険箇所の対策一覧と箇所図', url: 'https://www.city.izumo.shimane.jp/www/contents/1454047437187/index.html' },
+  { code: '33205', name: '笠岡市', label: '通学路の安全対策箇所一覧', url: 'https://www.city.kasaoka.okayama.jp/soshiki/36/59172.html' },
+  { code: '34462', name: '世羅町', label: '合同点検の対策一覧', url: 'https://www.town.sera.hiroshima.jp/soshiki/14/16218.html' },
+  { code: '35203', name: '山口市', label: '通学路の安全対策検討一覧', url: 'https://www.city.yamaguchi.lg.jp/site/shiseijoho/1739.html' },
+  { code: '36203', name: '小松島市', label: '対象小学校の合同点検結果と実施箇所', url: 'https://www.city.komatsushima.lg.jp/docs/5650787.html' },
+  { code: '37205', name: '観音寺市', label: '小中学校区別の点検実施箇所図', url: 'https://www.city.kanonji.kagawa.jp/soshiki/7/7669.html' },
+  { code: '38206', name: '西条市', label: '危険箇所一覧と学校別の対策箇所図', url: 'https://www.city.saijo.ehime.jp/soshiki/gakkokyoiku/puropokouhyou20241209.html' },
+  { code: '39201', name: '高知市', label: '年度別の通学路の危険箇所', url: 'https://www.city.kochi.kochi.jp/soshiki/78/tuugakurokouhyou2.html' },
+  { code: '40130', name: '福岡市', label: '要対策箇所の状況と一覧', url: 'https://www.city.fukuoka.lg.jp/kyoiku-iinkai/anzenanshin/child/tuugakuronoanzenkakuho.html' },
+  { code: '41201', name: '佐賀市', label: '合同点検の対策箇所一覧と進捗状況', url: 'https://www.city.saga.lg.jp/bosai-anzen/seikatsuanzen/1/3/505.html' },
+  { code: '42205', name: '大村市', label: '中学校区ごとの合同点検と対策結果', url: 'https://www.city.omura.nagasaki.jp/kyouikushidou/kyoiku/kyoiku/kaigi/tugakurokotsu.html' },
+  { code: '43206', name: '玉名市', label: '年度別の合同点検結果一覧と箇所図', url: 'https://www.city.tamana.lg.jp/q/aview/270/28505.html' },
+  { code: '44201', name: '大分市', label: '通学路の対策箇所一覧', url: 'https://www.city.oita.oita.jp/o190/kosodate/shochugakko/1512951144021.html' },
+  { code: '45201', name: '宮崎市', label: '箇所一覧と写真付きの箇所図', url: 'https://www.city.miyazaki.miyazaki.jp/life/preventio/traffic_safety/223448.html' },
+  { code: '46201', name: '鹿児島市', label: '小学校別の対策箇所図と一覧', url: 'https://www.city.kagoshima.lg.jp/kensetu/douro/dourokensetu/machizukuri/kotsu/doro/tuugakuro.html' },
+  { code: '47208', name: '浦添市', label: '通学路と防犯上の危険箇所一覧', url: 'https://cms.city.urasoe.lg.jp/doc/2025032700023/' },
+]
+
+export function schoolRouteSource(prefecture: string) {
+  const source = SCHOOL_ROUTE_SOURCES.find(row => row.code.slice(0, 2) === prefecture)
+  if (!source) throw new Error('地域の通学路資料が見つかりません')
+  return source
+}

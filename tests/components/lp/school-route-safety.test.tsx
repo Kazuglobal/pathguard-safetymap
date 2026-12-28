@@ -1,9 +1,30 @@
+import { readFileSync } from "node:fs"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it } from "vitest"
 import Guide, { metadata } from "@/app/lp/school-route-safety/page"
 import sitemap from "@/app/sitemap"
 import { absoluteUrl } from "@/lib/seo"
 import { getArticleBySlug } from "@/lib/safe-magazine"
+import { parseAreaIndex } from "@/lib/accidents/areas"
+import { SCHOOL_ROUTE_SOURCES, schoolRouteSource } from "@/lib/accidents/school-route-sources"
+
+it("全国の各都道府県から実在する市区町村に対応する公的資料を初回HTMLで案内する", () => {
+  const areas = parseAreaIndex(JSON.parse(readFileSync("public/data/accidents/areas.json", "utf8")))
+  const doc = new DOMParser().parseFromString(renderToStaticMarkup(<Guide />), "text/html")
+  expect(doc.querySelector('a[href="#local-maps"]')).toBeTruthy()
+  expect(doc.querySelectorAll('#school-sources details a[href^="https:"]')).toHaveLength(47)
+  expect(new Set(SCHOOL_ROUTE_SOURCES.map(row => row.url)).size).toBe(47)
+  for (const { code, name } of areas.prefectures) {
+    const source = schoolRouteSource(code)
+    expect([...areas.cities, ...areas.towns].find(area => area.code === source.code)?.name).toBe(source.name)
+    expect(source.url).toMatch(/^https:\/\/[a-z0-9.-]+\.jp\//)
+    const row = doc.querySelector(`#school-sources a[href="${source.url}"]`)?.closest("li")
+    expect(row?.textContent).toContain(name)
+    expect(row?.textContent).toContain(source.name)
+    expect(row?.textContent).toContain(source.label)
+    expect(row?.querySelector(`a[href="/accidents/prefectures/${code}"]`)).toBeTruthy()
+  }
+})
 
 it("ログインやJSなしで読める通学路点検ガイドを正規URLで公開する", () => {
   const path = "/lp/school-route-safety"
