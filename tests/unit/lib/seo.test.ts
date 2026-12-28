@@ -107,6 +107,13 @@ describe("公開ページと記事のメタデータ", () => {
         expect(schema.headline).toBe(item.title)
         expect(schema.datePublished).toBe(item.publishedDate)
         expect(schema.citation).toEqual(item.sources)
+        const editor = absoluteUrl(`/${section}#editor`)
+        expect(schema.author).toEqual({
+          "@type": "Organization",
+          "@id": editor,
+          name: section === "school-route-news" ? BRAND.name : `${BRAND.magazine}編集部`,
+          url: editor,
+        })
         expect(schema.publisher["@id"]).toBe(absoluteUrl("/#organization"))
         expect(schema.publisher.name).toBe("Globalbunny")
         expect(schema.mainEntityOfPage["@id"]).toBe(path)

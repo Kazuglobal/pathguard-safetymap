@@ -57,6 +57,7 @@ const ALERT_CATEGORY_LABELS: Record<LocalAlertCategory, string> = {
 
 interface NewsFeedClientProps {
   items: SchoolRouteNewsFeedItem[]
+  children?: React.ReactNode
 }
 
 // 全記事へのリンクを初回 HTML に残しながら、画像付きのカードは新着から順に表示する。
@@ -70,7 +71,7 @@ function formatDigestDate(dateKey: string): string {
   return `${month}月${day}日(${weekday})`
 }
 
-export function NewsFeedClient({ items }: NewsFeedClientProps) {
+export function NewsFeedClient({ items, children }: NewsFeedClientProps) {
   const [mounted, setMounted] = React.useState(false)
   const [selectedPrefecture, setSelectedPrefecture] = React.useState<string>(NATIONWIDE)
   const [activeCategory, setActiveCategory] = React.useState<NewsCategory | "all">("all")
@@ -429,6 +430,7 @@ export function NewsFeedClient({ items }: NewsFeedClientProps) {
             </p>
           </div>
         </section>
+        {children}
       </main>
     </div>
   )
