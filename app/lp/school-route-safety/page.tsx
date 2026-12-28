@@ -47,7 +47,7 @@ export default function SchoolRouteSafetyPage() {
       <article className="mx-auto max-w-2xl leading-8 print:max-w-none">
         <header className="print:hidden">
           <nav aria-label="パンくず" className="flex flex-wrap items-center gap-2 text-sm">
-            <Link href="/lp">{BRAND.name}</Link> <span aria-hidden="true">›</span> 通学路の安全点検
+            <Link href="/lp" prefetch={false}>{BRAND.name}</Link> <span aria-hidden="true">›</span> 通学路の安全点検
           </nav>
           <h1 className="mb-4 mt-7 font-bold leading-snug">
             {titleParts.map(part => <span key={part} className="inline-block">{part}</span>)}
@@ -83,7 +83,7 @@ export default function SchoolRouteSafetyPage() {
             </div>
             <div>
               <dt className="font-bold">過去に事故が起きた場所</dt>
-              <dd>警察庁のデータを使った<Link href="/accidents">交通事故マップ</Link>で市区町村を選び、「歩行者」や「自転車」、「登校」や「下校」で絞り込みます。<Link href="/accidents/prefectures">都道府県別の交通事故統計</Link>では時間帯ごとの件数も確認できます。</dd>
+              <dd>警察庁のデータを使った<a href="/accidents">交通事故マップ</a>で市区町村を選び、「歩行者」や「自転車」、「登校」や「下校」で絞り込みます。<a href="/accidents/prefectures">都道府県別の交通事故統計</a>では時間帯ごとの件数も確認できます。</dd>
             </div>
           </dl>
           <p className="mt-4 border-l-4 border-sun pl-4">事故が記録されていない道にも、見通しの悪い角があります。事故件数だけで通学路の安全性を判断せず、親子で実際に確かめましょう。</p>
@@ -129,9 +129,9 @@ export default function SchoolRouteSafetyPage() {
 
           <h2>地域の対策を調べる</h2>
           <ul className="space-y-2">
-            <li><Link href="/safe-magazine/zone30plus-331-districts">通学路がゾーン30プラスの対象か調べる方法</Link></li>
-            <li><Link href="/school-route-news">通学路の事故・防犯ニュースを地域別に見る</Link></li>
-            <li><Link href="/lp">通学路の危険を地図で共有する無料アプリを見る</Link></li>
+            <li><Link href="/safe-magazine/zone30plus-331-districts" prefetch={false}>通学路がゾーン30プラスの対象か調べる方法</Link></li>
+            <li><Link href="/school-route-news" prefetch={false}>通学路の事故・防犯ニュースを地域別に見る</Link></li>
+            <li><Link href="/lp" prefetch={false}>通学路の危険を地図で共有する無料アプリを見る</Link></li>
           </ul>
         </section>
 

@@ -33,7 +33,7 @@ export default async function NationalReport() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(schema) }} />
       <div className="mx-auto max-w-5xl px-4 py-7 leading-7 sm:px-8 sm:py-12">
         <nav aria-label="パンくず" className="flex flex-wrap gap-x-2 text-sm">
-          <Link href="/lp" prefetch={false} className={link}>{BRAND.name}</Link> › <Link href="/accidents" className={link}>交通事故マップ</Link> › 全国の交通事故統計
+          <Link href="/lp" prefetch={false} className={link}>{BRAND.name}</Link> › <a href="/accidents" className={link}>交通事故マップ</a> › 全国の交通事故統計
         </nav>
         <h1 className="mt-6 text-2xl font-bold sm:text-4xl">全国の交通事故統計</h1>
         <p className="mt-4 max-w-3xl text-lg font-bold leading-8">{description}</p>
@@ -43,7 +43,7 @@ export default async function NationalReport() {
           <a href="#hourly" className={link}>全国の時間帯別</a>
           <a href="#weekday" className={link}>平日の朝と午後・CSV</a>
           <a href="#weekday-towns" className={link}>市区町村別のCSV</a>
-          <Link href="/accidents" className={link}>事故が多い場所を地図で見る</Link>
+          <a href="/accidents" className={link}>事故が多い場所を地図で見る</a>
         </nav>
         <div className="grid items-start gap-10 lg:grid-cols-2">
           <section id="regions" className="scroll-mt-20">
@@ -69,7 +69,7 @@ export default async function NationalReport() {
             <section className="rounded-2xl bg-white p-5">
               <h2 className="text-lg font-bold">全日の集計方法</h2>
               <p className="my-2">警察庁「<a href={ACCIDENT_SOURCE} className={link}>交通事故統計情報のオープンデータ</a>」の本票を{BRAND.name}が集計しました。物損のみの事故を除き、当事者AまたはBが歩行者・自転車の事故が対象です。通学以外の事故も含みます。</p>
-              <Link href="/lp/school-route-safety" className={link}>親子で通学路の危険箇所を点検する方法</Link>
+              <a href="/lp/school-route-safety" className={link}>親子で通学路の危険箇所を点検する方法</a>
             </section>
           </div>
         </div>

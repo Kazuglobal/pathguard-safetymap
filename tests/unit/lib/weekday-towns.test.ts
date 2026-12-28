@@ -4,6 +4,7 @@ import { expect, it } from 'vitest'
 import { parseAreaIndex } from '@/lib/accidents/areas'
 import { ACCIDENT_PREFECTURES, ACCIDENT_SOURCE } from '@/lib/accidents/prefectures'
 import { TIME_SLOTS } from '@/lib/accidents/places'
+import { weekdayAreaId } from '@/lib/accidents/weekday-area'
 import { weekdayHours } from '@/lib/accidents/weekday-hours'
 import { WEEKDAY_TOWNS_CSV, weekdayCounts } from '@/lib/accidents/weekday-towns'
 import { TOWN_YEARS, sum } from '@/lib/lp-town'
@@ -64,6 +65,14 @@ it('47都道府県と全国は地図と同じ時間帯で集計し、全ての�
   expect(areas.towns.every(town => values(town.code).length === 6)).toBe(true)
   expect(() => weekdayCounts('00')).toThrow()
   expect(() => weekdayCounts('constructor')).toThrow()
+})
+
+it('地域を選ぶとその行に移動し、区別の集計がない浜松市だけは同じ市全体に移動する', () => {
+  expect(weekdayAreaId('')).toBe('weekday')
+  const municipalities = [...areas.cities, ...areas.towns]
+  expect(municipalities.map(area => weekdayAreaId(area.code))).toEqual(
+    municipalities.map(({ code }) => 'weekday-' + (['22138', '22139', '22140'].includes(code) ? '22130' : code)),
+  )
 })
 
 it('旧区の再編、旧町名、市区町村不明を原本の記録と照合する', () => {
