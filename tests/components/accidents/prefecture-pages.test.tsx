@@ -9,6 +9,7 @@ import { parseAreaIndex } from '@/lib/accidents/areas'
 import { readExplorerState } from '@/lib/accidents/explorer-url'
 import { ACCIDENT_PLACES_META } from '@/lib/accidents/places'
 import { ACCIDENT_SOURCE } from '@/lib/accidents/prefectures'
+import { schoolRouteSources } from '@/lib/accidents/school-route-sources'
 import { WEEKDAY_CSV, weekdayHours } from '@/lib/accidents/weekday-hours'
 import { WEEKDAY_TOWNS_CSV, weekdayCounts } from '@/lib/accidents/weekday-towns'
 import { NATIONAL_HOURS, TOWN_PREFECTURES, TOWN_YEARS, countText, sum } from '@/lib/lp-town'
@@ -130,9 +131,10 @@ describe('都道府県別の交通事故統計', () => {
     const schema = JSON.parse(doc.querySelector('script[type="application/ld+json"]')!.textContent!)
     expect(schema.url).toBe(absoluteUrl(path))
     expect(schema.breadcrumb.itemListElement.at(-1).item).toBe(schema.url)
-    const example = doc.querySelector<HTMLAnchorElement>('#school-route a[href^="https://"]')
-    expect(example?.href).toMatch(/^https:\/\/.+\.jp\//)
-    expect(schema.citation).toContain(example?.href)
+    const urls = schoolRouteSources(code).map(item => item.url)
+    expect(schema.citation).toEqual([ACCIDENT_SOURCE, ...urls])
+    expect([...doc.querySelectorAll('#school-route a[href^="https://"]')].map(a => a.getAttribute('href')))
+      .toEqual([...urls, ACCIDENT_SOURCE])
     for (const time of ['morning', 'afternoon']) {
       const href = doc.querySelector(`#weekday a[href*="time=${time}"]`)?.getAttribute('href')
       expect(href).toBe(`/accidents?prefecture=${code}&time=${time}`)

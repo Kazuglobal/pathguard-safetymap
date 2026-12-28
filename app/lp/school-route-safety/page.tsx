@@ -11,7 +11,7 @@ import styles from "./guide.module.css"
 const path = "/lp/school-route-safety"
 const titleParts = ["通学路の危険箇所マップの", "探し方と作り方"]
 const title = titleParts.join("")
-const summary = "通学路の危険箇所は、自治体や学校の点検マップと、登下校の時間帯の交通事故マップで調べられます。47都道府県の資料を地域別に探せます。親子で地図を作れるA4の点検シート付きです。"
+const summary = `通学路の危険箇所は、自治体や学校の点検マップと、登下校の時間帯の交通事故マップで調べられます。47都道府県の公開資料${SCHOOL_ROUTE_SOURCES.length}件と市区町村別の事故件数を地域から探せます。親子で地図を作れるA4の点検シート付きです。`
 const sources = {
   inspection: "https://www.mlit.go.jp/road/road/traffic/sesaku/pdf/leaflet_3.pdf",
   police: "https://www.npa.go.jp/bureau/traffic/0-1.pdf",

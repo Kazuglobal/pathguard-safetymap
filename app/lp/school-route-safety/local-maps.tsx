@@ -1,6 +1,7 @@
 import Link from "next/link"
+import { SchoolRouteDocuments } from "@/components/accidents/school-route-documents"
 import { ACCIDENT_PREFECTURES } from "@/lib/accidents/prefectures"
-import { schoolRouteSource } from "@/lib/accidents/school-route-sources"
+import { SCHOOL_ROUTE_SOURCES } from "@/lib/accidents/school-route-sources"
 import { TOWN_YEARS } from "@/lib/lp-town"
 import { AreaPicker } from "./area-picker"
 
@@ -26,21 +27,21 @@ export function LocalMaps() {
       </p>
       <div id="school-sources" className="mt-7">
         <h3 className="text-lg font-bold">通学路マップと点検結果</h3>
-        <p className="my-2 text-sm leading-6">47都道府県から1例ずつ紹介します。都道府県名から地域の事故統計を、資料名から自治体・学校の公式ページを開けます。</p>
+        <p className="my-2 text-sm leading-6">
+          47都道府県の自治体・学校が公開する{SCHOOL_ROUTE_SOURCES.length}件の資料です。都道府県名から事故統計を、資料名から掲載元を開けます。
+          地図のほか、点検結果の一覧や学校からの配布方法を案内するページもあります。対象の学校名と年度を確認してください。
+        </p>
         <div className="divide-y divide-ink-faint border-y border-ink-faint">
           {regions.map(([group, from, to]) => (
             <details key={group}>
               <summary className="cursor-pointer py-3 font-bold text-forest-strong">{group}</summary>
               <ul className="divide-y divide-ink-faint bg-paper-card px-3 text-sm leading-6">
-                {ACCIDENT_PREFECTURES.slice(from - 1, to).map(({ code, name, path }) => {
-                  const source = schoolRouteSource(code)
-                  return (
-                    <li key={code} className="grid grid-cols-[4.25rem_minmax(0,1fr)] items-start gap-2">
-                      <Link className="py-3" href={path} prefetch={false}>{name}</Link>
-                      <a className="py-3" href={source.url}>{source.name}の{source.label}</a>
-                    </li>
-                  )
-                })}
+                {ACCIDENT_PREFECTURES.slice(from - 1, to).map(({ code, name, path }) => (
+                  <li key={code} className="grid grid-cols-[4.25rem_minmax(0,1fr)] items-start gap-x-2">
+                    <Link className="py-2.5" href={path} prefetch={false}>{name}</Link>
+                    <SchoolRouteDocuments code={code} name={name} />
+                  </li>
+                ))}
               </ul>
             </details>
           ))}
