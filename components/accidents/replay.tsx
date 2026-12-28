@@ -317,7 +317,7 @@ export default function AccidentReplay() {
     }
   }}>
     <header className={styles.header}>
-      <Link href="/landing" className={s.brand} aria-label="PathGuardian のホーム"><BrandLogo size="compact" /></Link>
+      <Link href="/landing" prefetch={false} className={s.brand} aria-label="PathGuardian のホーム"><BrandLogo size="compact" /></Link>
       <h1>{kid ? 'じこマップ' : '交通事故マップ'}</h1>
       <Link href="/accidents" className={styles.back}><ChartNoAxesColumn size={18} />事故が多い場所</Link>
       <button aria-label="通学路をくらべる" onClick={() => openModal('walk')}><Route size={19}/>{kid ? 'みち' : '通学路'}</button>

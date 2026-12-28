@@ -22,10 +22,11 @@ export const OPERATOR_LABEL = `運営団体 ${BRAND.operator.name}`
  * 団体紹介へのリンク。代表者の名前はフッターには出さない。
  * アプリの共通フッターと紹介HPのフッターで同じものを使う。
  */
-export function OperatorLink({ className = "", style }: { className?: string; style?: CSSProperties }) {
+export function OperatorLink({ className = "", style, prefetch }: { className?: string; style?: CSSProperties; prefetch?: boolean }) {
   return (
     <Link
       href={BRAND.operator.detailsHref}
+      prefetch={prefetch}
       className={`inline-flex min-h-11 items-center underline underline-offset-4 ${tankenTokens.cls.focus} ${className}`}
       style={style}
     >
@@ -65,7 +66,7 @@ export function InstagramLink({ className = "", style }: { className?: string; s
  * どの画面にも出す共通のフッター(UIUX改装 項目32・41)。規約・プライバシー・お問い合わせ・公式 Instagram・運営者の表記。
  * 画面ごとに出すかは lib/navigation-visibility.ts の shouldShowSiteFooter が決める。
  */
-export function SiteFooter({ reserveBottomNav = false }: { reserveBottomNav?: boolean }) {
+export function SiteFooter({ reserveBottomNav = false, prefetch }: { reserveBottomNav?: boolean; prefetch?: boolean }) {
   const year = new Date().getFullYear()
   return (
     <footer
@@ -75,7 +76,7 @@ export function SiteFooter({ reserveBottomNav = false }: { reserveBottomNav?: bo
       style={{ background: C.paperDeep, borderColor: tankenTokens.border.faint, color: C.inkSoft }}
       data-testid="site-footer"
     >
-      <Link href="/landing" aria-label={`${BRAND.name}のホーム`} className={`inline-flex rounded-lg ${tankenTokens.cls.focus}`}>
+      <Link href="/landing" prefetch={prefetch} aria-label={`${BRAND.name}のホーム`} className={`inline-flex rounded-lg ${tankenTokens.cls.focus}`}>
         <BrandLogo size="sm" showDescriptor />
       </Link>
       <nav aria-label="サイトの情報" className="mt-3 flex flex-wrap items-center justify-center gap-x-5 text-sm font-bold">
@@ -83,6 +84,7 @@ export function SiteFooter({ reserveBottomNav = false }: { reserveBottomNav?: bo
           <Link
             key={link.href}
             href={link.href}
+            prefetch={prefetch}
             className={`inline-flex min-h-11 items-center underline-offset-4 hover:underline ${tankenTokens.cls.focus}`}
             style={{ color: C.inkSoft }}
           >
@@ -92,7 +94,7 @@ export function SiteFooter({ reserveBottomNav = false }: { reserveBottomNav?: bo
         <InstagramLink style={{ color: C.inkSoft }} />
       </nav>
       <p className="mt-1 text-xs">
-        <OperatorLink style={{ color: C.inkSoft }} />
+        <OperatorLink prefetch={prefetch} style={{ color: C.inkSoft }} />
       </p>
       {/* 年はサーバー(UTC・ビルドの時点)とブラウザ(日本時間)で年明けにずれることがあるので、食い違いを警告しない */}
       <p className="mt-1 text-xs" suppressHydrationWarning>

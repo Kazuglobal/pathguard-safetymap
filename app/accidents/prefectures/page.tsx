@@ -33,7 +33,7 @@ export default async function NationalReport() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(schema) }} />
       <div className="mx-auto max-w-5xl px-4 py-7 leading-7 sm:px-8 sm:py-12">
         <nav aria-label="パンくず" className="flex flex-wrap gap-x-2 text-sm">
-          <Link href="/lp" className={link}>{BRAND.name}</Link> › <Link href="/accidents" className={link}>交通事故マップ</Link> › 全国の交通事故統計
+          <Link href="/lp" prefetch={false} className={link}>{BRAND.name}</Link> › <Link href="/accidents" className={link}>交通事故マップ</Link> › 全国の交通事故統計
         </nav>
         <h1 className="mt-6 text-2xl font-bold sm:text-4xl">全国の交通事故統計</h1>
         <p className="mt-4 max-w-3xl text-lg font-bold leading-8">{description}</p>

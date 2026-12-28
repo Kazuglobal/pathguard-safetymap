@@ -76,7 +76,7 @@ export function PlaceDetail({ place, filters, circleOnMap = true }: { place: Acc
         <button type="button" className={action} onClick={() => void share()}>
           {shared === 'copied' ? <Check aria-hidden="true" className="size-4" /> : <Share2 aria-hidden="true" className="size-4" />}{shared === 'copied' ? 'リンクをコピーしました' : '家族に送る'}
         </button>
-        <Link className={`${action} border-forest-strong text-forest-strong`} href="/map" onClick={() => trackEvent('accidents_open_app')}>
+        <Link className={`${action} border-forest-strong text-forest-strong`} href="/map" prefetch={false} onClick={() => trackEvent('accidents_open_app')}>
           <MapPinned aria-hidden="true" className="size-4" />アプリの地図をひらく(要ログイン)
         </Link>
       </div>
