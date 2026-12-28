@@ -360,6 +360,45 @@ test.describe('公開ページの検索導線', () => {
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/accidents$/)
   })
 
+  test('記事の長い出典URLとタブレットのメニューが画面幅に収まる', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 820 })
+    await page.goto('/school-route-news/shimizu-mikage-new-crosswalk-20261207')
+    await expect(page.locator('article a[href^="https://"]').first()).toBeVisible()
+    const overflow = () => page.evaluate(() =>
+      document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    await expect.poll(overflow).toBeLessThanOrEqual(1)
+    await page.setViewportSize({ width: 768, height: 900 })
+    await expect(page.locator('nav a[href="/register"]')).toBeInViewport({ ratio: 0.98 })
+    await expect.poll(overflow).toBeLessThanOrEqual(1)
+  })
+
+  test('ニュースと特集の編集者名から出典の説明と発行元を確認できる', async ({ page }) => {
+    for (const [section, slug, editor] of [
+      ['school-route-news', 'shimizu-mikage-new-crosswalk-20261207', 'PathGuardian'],
+      ['safe-magazine', 'bicycle-commute-accident-ranking-2025', 'SAFE MAGAZINE編集部'],
+    ]) {
+      await page.goto(`/${section}/${slug}`)
+      const target = `/${section}#editor`
+      const byline = page.locator('a[rel="author"]')
+      await expect(byline).toHaveText(editor)
+      await expect(byline).toHaveAttribute('href', target)
+      await expect(page.locator('meta[name="author"]')).toHaveAttribute('content', editor)
+      await expect(page.locator('link[rel="author"]')).toHaveAttribute('href', new RegExp(target + '$'))
+      await byline.click()
+      await expect(page).toHaveURL(target)
+      const profile = page.locator('#editor:target')
+      await expect(profile.getByRole('heading')).toBeInViewport()
+      await expect(profile).toContainText(editor)
+      await expect(profile).toContainText('出典・参考資料')
+      await expect(profile.getByRole('link', { name: 'Globalbunny' })).toHaveAttribute('href', '/globalbunny')
+      await expect(profile.locator('a[href="/contact"]')).toBeVisible()
+      await expect(page.locator('meta[name="author"]')).toHaveAttribute('content', editor)
+      await expect(page.locator('meta[name="creator"]')).toHaveAttribute('content', editor)
+      await expect(page.locator('link[rel="author"]')).toHaveAttribute('href', new RegExp(target + '$'))
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new RegExp('/' + section + '$'))
+    }
+  })
+
   test('ニュースの要約を増やしても古い記事へのリンクを失わない', async ({ page }) => {
     const sitemap = await page.request.get('/sitemap.xml')
     expect(sitemap.status()).toBe(200)

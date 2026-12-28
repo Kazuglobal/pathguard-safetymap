@@ -1,12 +1,17 @@
 import { BRAND } from "@/lib/brand"
 import { publicPageMetadata } from "@/lib/seo"
+import { articleEditor } from "@/lib/seo-generator"
 
 const DESCRIPTION =
   "通学路の交通安全・防犯対策・ヒヤリハット事例・子どもと学ぶ安全習慣をわかりやすくまとめた特集記事一覧です。"
 
-export const metadata = publicPageMetadata("/safe-magazine", `通学路の交通安全・防犯特集 | ${BRAND.magazine}`, DESCRIPTION)
+export const metadata = {
+  ...publicPageMetadata("/safe-magazine", `通学路の交通安全・防犯特集 | ${BRAND.magazine}`, DESCRIPTION),
+  ...articleEditor("safe-magazine").metadata,
+}
 
 import { ArticleCollectionSchema } from "@/components/article-collection-schema"
+import { ArticleEditor } from "@/components/article-editor"
 import { MagazineTopics } from "@/components/safe-magazine/topics"
 import { SchoolRouteGuideLink } from "@/components/school-route-guide-link"
 import Link from "next/link"
@@ -153,6 +158,7 @@ export default function SafeMagazinePage() {
             <p className="text-gray-500">記事がありません</p>
           </div>
         )}
+        <ArticleEditor section="safe-magazine" />
       </main>
     </div>
   )

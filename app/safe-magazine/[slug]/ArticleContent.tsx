@@ -1,4 +1,5 @@
 import { ArticleSources } from "@/components/article-sources"
+import { ArticleByline } from "@/components/article-editor"
 import { EditorialCover } from "@/components/editorial-cover"
 import { BRAND } from "@/lib/brand"
 import { SchoolRouteGuideLink } from "@/components/school-route-guide-link"
@@ -70,7 +71,7 @@ export function ArticleContent({ article }: ArticleContentProps) {
           </div>
         </div>
 
-        <p className="mb-2 text-sm text-gray-600">{BRAND.magazine}編集部</p>
+        <ArticleByline section="safe-magazine" />
         {/* タイトル */}
         <h1 className="text-2xl md:text-3xl font-bold text-gray-900 leading-tight mb-4">
           {article.title}
@@ -117,7 +118,7 @@ export function ArticleContent({ article }: ArticleContentProps) {
 
       {/* 本文 */}
       <article className="max-w-3xl mx-auto px-4 pb-8">
-        <div className="prose prose-gray prose-lg max-w-none">
+        <div className="prose prose-gray prose-lg max-w-none [&_a]:[overflow-wrap:anywhere] [&_a]:text-emerald-800 [&_a]:underline [&_a]:underline-offset-2">
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{

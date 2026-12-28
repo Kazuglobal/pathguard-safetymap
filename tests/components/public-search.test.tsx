@@ -3,12 +3,38 @@ import { describe, expect, it } from "vitest"
 import AdventurePage, { metadata } from "@/app/safety-quest/adventure/page"
 import { ArticleSources } from "@/components/article-sources"
 import { ArticleCollectionSchema } from "@/components/article-collection-schema"
+import MagazinePage, { generateMetadata as magazineMetadata } from "@/app/safe-magazine/[slug]/page"
+import NewsPage, { generateMetadata as newsMetadata } from "@/app/school-route-news/[slug]/page"
+import { metadata as magazineIndex } from "@/app/safe-magazine/page"
+import { metadata as newsIndex } from "@/app/school-route-news/page"
+import { getAllArticles } from "@/lib/safe-magazine"
+import { getAllNewsItems } from "@/lib/school-route-news"
+import { BRAND } from "@/lib/brand"
 import { absoluteUrl } from "@/lib/seo"
 import { LpFaq } from "@/components/lp/lp-faq"
 import { LP_FAQ, LP_FAQ_OPEN_COUNT } from "@/lib/lp-content"
 import { adventurePath } from "@/lib/hunter/adventure/stages"
 
 describe("公開ページの初回 HTML", () => {
+  it.each([
+    ["school-route-news", getAllNewsItems()[0].slug, NewsPage, newsMetadata, BRAND.name],
+    ["safe-magazine", getAllArticles()[0].slug, MagazinePage, magazineMetadata, `${BRAND.magazine}編集部`],
+  ] as const)("%s の署名、メタデータ、構造化データで同じ編集者を示す", async (section, slug, page, metadata, name) => {
+    const props = { params: Promise.resolve({ slug }) }
+    const href = `/${section}#editor`
+    const url = absoluteUrl(href)
+    const doc = new DOMParser().parseFromString(renderToStaticMarkup(await page(props)), "text/html")
+    const byline = doc.querySelector('a[rel="author"]')
+    expect(byline?.textContent).toBe(name)
+    expect(byline?.getAttribute("href")).toBe(href)
+    const data = JSON.parse(doc.querySelector('script[type="application/ld+json"]')!.textContent!)
+    expect(data.author).toMatchObject({ name, url })
+    expect(data.publisher.name).toBe(BRAND.operator.name)
+    const expected = { authors: [{ name, url }], creator: name }
+    expect(await metadata(props)).toMatchObject({ ...expected, openGraph: { authors: [name] } })
+    expect(section === "school-route-news" ? newsIndex : magazineIndex).toMatchObject(expected)
+  })
+
   it.each(["/safe-magazine", "/school-route-news"] as const)("%s の構造化データとパンくずが同じ一覧を指す", (path) => {
     const html = renderToStaticMarkup(<ArticleCollectionSchema path={path} description="記事一覧" />)
     const doc = new DOMParser().parseFromString(html, "text/html")
@@ -17,6 +43,9 @@ describe("公開ページの初回 HTML", () => {
     expect(data.url).toBe(absoluteUrl(path))
     expect(data.breadcrumb.itemListElement.at(-1).item).toBe(data.url)
     expect(data.publisher["@id"]).toBe(absoluteUrl("/#organization"))
+    expect(data.author.url).toBe(absoluteUrl(`${path}#editor`))
+    expect(data.author["@id"]).toBe(data.author.url)
+    expect(data.author.name).toBe(path === "/school-route-news" ? BRAND.name : `${BRAND.magazine}編集部`)
   })
 
   it("開閉状態にかかわらず紹介ページの FAQ に全回答を載せる", () => {

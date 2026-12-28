@@ -5,6 +5,7 @@ import { BRAND } from "@/lib/brand"
 
 import { getArticleBySlug } from "@/lib/safe-magazine"
 import {
+  articleEditor,
   generateSEOTitle,
   generateMetaDescription,
   extractKeywords,
@@ -36,12 +37,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const keywords = extractKeywords(article)
   const articleUrl = absoluteUrl(`/safe-magazine/${article.slug}`)
   const imageUrl = absoluteUrl(article.thumbnailUrl || DEFAULT_SHARE_IMAGE)
+  const editor = articleEditor("safe-magazine")
 
   return {
     title: { absolute: title },
     description,
     keywords: keywords.join(", "),
-    authors: [{ name: "SAFE MAGAZINE編集部" }],
+    ...editor.metadata,
     openGraph: {
       title,
       description,
@@ -56,7 +58,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       locale: "ja_JP",
       type: "article",
       publishedTime: article.publishedDate,
-      authors: ["SAFE MAGAZINE編集部"],
+      authors: [editor.name],
       tags: article.tags
     },
     twitter: {

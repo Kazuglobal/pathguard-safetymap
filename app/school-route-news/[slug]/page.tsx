@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation"
 import { NewsAccidentMap } from "./news-accident-map"
 import { ArticleSources } from "@/components/article-sources"
+import { ArticleByline } from "@/components/article-editor"
 import { EditorialCover } from "@/components/editorial-cover"
 import { SchoolRouteGuideLink } from "@/components/school-route-guide-link"
 import Link from "next/link"
@@ -12,7 +13,7 @@ import remarkGfm from "remark-gfm"
 import type { Metadata } from "next"
 import { BRAND } from "@/lib/brand"
 import { DEFAULT_SHARE_IMAGE, jsonLdString } from "@/lib/seo"
-import { generateArticleSchema } from "@/lib/seo-generator"
+import { articleEditor, generateArticleSchema } from "@/lib/seo-generator"
 
 const CATEGORY_ICONS = {
   "AlertTriangle": AlertTriangle,
@@ -34,8 +35,10 @@ export async function generateMetadata({ params }: NewsDetailPageProps): Promise
   if (!item) return { title: "記事が見つかりません", robots: { index: false } }
   const path = `/school-route-news/${item.slug}`
   const shareImage = item.thumbnailUrl || DEFAULT_SHARE_IMAGE
+  const editor = articleEditor("school-route-news")
   return {
     title: item.title,
+    ...editor.metadata,
     description: item.excerpt,
     keywords: ["通学路", "通学路 危険", ...item.tags],
     alternates: { canonical: path },
@@ -47,6 +50,7 @@ export async function generateMetadata({ params }: NewsDetailPageProps): Promise
       locale: "ja_JP",
       type: "article",
       publishedTime: item.publishedDate,
+      authors: [editor.name],
       images: [{ url: shareImage, alt: item.thumbnailUrl ? item.title : BRAND.name }],
     },
     twitter: { card: "summary_large_image", title: item.title, description: item.excerpt, images: [shareImage] },
@@ -124,7 +128,7 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
           </div>
         </div>
 
-        <p className="mb-2 text-sm text-gray-600">編集　{BRAND.name}</p>
+        <ArticleByline section="school-route-news" />
         {/* タイトル */}
         <h1 className="text-2xl font-bold text-gray-900 leading-tight mb-4">
           {item.title}
@@ -156,7 +160,7 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
 
       {/* 記事本文 */}
       <article className="max-w-3xl mx-auto px-4 pb-8">
-        <div className="max-w-none">
+        <div className="max-w-none [&_a]:[overflow-wrap:anywhere] [&_a]:text-emerald-800 [&_a]:underline [&_a]:underline-offset-2">
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{

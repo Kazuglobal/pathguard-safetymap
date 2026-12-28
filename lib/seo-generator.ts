@@ -6,6 +6,21 @@ import type { SafeMagazineArticle } from "./safe-magazine"
 import { BRAND } from "./brand"
 import { absoluteUrl, breadcrumbList, OPERATOR_SCHEMA } from "./seo"
 
+export type ArticleSection = "safe-magazine" | "school-route-news"
+
+// 署名から開ける各一覧の編集紹介を、メタデータと構造化データでも参照する。
+export function articleEditor(section: ArticleSection) {
+  const name = section === "school-route-news" ? BRAND.name : `${BRAND.magazine}編集部`
+  const href = `/${section}#editor`
+  const url = absoluteUrl(href)
+  return {
+    name,
+    href,
+    metadata: { authors: [{ name, url }], creator: name },
+    schema: { "@type": "Organization", "@id": url, name, url },
+  }
+}
+
 /**
  * SEO最適化されたタイトルを生成
  */
@@ -45,7 +60,7 @@ export function extractKeywords(article: SafeMagazineArticle): string[] {
  */
 export function generateArticleSchema(
   article: Pick<SafeMagazineArticle, "slug" | "title" | "excerpt" | "thumbnailUrl" | "publishedDate" | "categoryLabel" | "sources">,
-  section: "safe-magazine" | "school-route-news" = "safe-magazine",
+  section: ArticleSection = "safe-magazine",
 ) {
   const news = section === "school-route-news"
   const path = `/${section}/${article.slug}`
@@ -63,10 +78,7 @@ export function generateArticleSchema(
     description: article.excerpt,
     image: article.thumbnailUrl ? absoluteUrl(article.thumbnailUrl) : undefined,
     datePublished: article.publishedDate,
-    author: {
-      "@type": "Organization",
-      name: news ? BRAND.name : `${BRAND.magazine}編集部`,
-    },
+    author: articleEditor(section).schema,
     publisher: OPERATOR_SCHEMA,
     mainEntityOfPage: {
       "@type": "WebPage",
