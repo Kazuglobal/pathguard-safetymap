@@ -160,7 +160,7 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
 
       {/* 記事本文 */}
       <article className="max-w-3xl mx-auto px-4 pb-8">
-        <div className="max-w-none">
+        <div className="max-w-none [&_a]:[overflow-wrap:anywhere] [&_a]:text-emerald-800 [&_a]:underline [&_a]:underline-offset-2">
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{

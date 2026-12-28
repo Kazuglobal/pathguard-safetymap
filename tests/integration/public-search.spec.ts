@@ -360,6 +360,18 @@ test.describe('公開ページの検索導線', () => {
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/accidents$/)
   })
 
+  test('記事の長い出典URLとタブレットのメニューが画面幅に収まる', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 820 })
+    await page.goto('/school-route-news/shimizu-mikage-new-crosswalk-20261207')
+    await expect(page.locator('article a[href^="https://"]').first()).toBeVisible()
+    const overflow = () => page.evaluate(() =>
+      document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    await expect.poll(overflow).toBeLessThanOrEqual(1)
+    await page.setViewportSize({ width: 768, height: 900 })
+    await expect(page.locator('nav a[href="/register"]')).toBeInViewport({ ratio: 0.98 })
+    await expect.poll(overflow).toBeLessThanOrEqual(1)
+  })
+
   test('ニュースと特集の編集者名から出典の説明と発行元を確認できる', async ({ page }) => {
     for (const [section, slug, editor] of [
       ['school-route-news', 'shimizu-mikage-new-crosswalk-20261207', 'PathGuardian'],
