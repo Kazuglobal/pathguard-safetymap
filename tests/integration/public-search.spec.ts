@@ -40,6 +40,28 @@ test.describe('公開ページの検索導線', () => {
     await expect(regions).not.toBeInViewport()
   })
 
+  test('交通事故マップはアプリを先読みせず、ホームへの移動と戻る操作ができる', async ({ page }) => {
+    const destinations = new Set<string>()
+    page.on('request', request => {
+      const url = new URL(request.url())
+      if (url.origin === new URL(page.url()).origin && ['/landing', '/map', '/login'].includes(url.pathname)) {
+        destinations.add(url.pathname)
+      }
+    })
+    await page.goto('/accidents')
+    await expect(page.locator('#place-list-title')).toBeVisible()
+    await expect(page.getByTestId('site-footer')).toHaveCount(1)
+    expect([...destinations]).toEqual([])
+    await page.locator('header a[href="/landing"]').click()
+    await expect(page).toHaveURL(/\/landing$/)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page.getByTestId('site-footer')).toHaveCount(1)
+    await page.goBack()
+    await expect(page).toHaveURL(/\/accidents$/)
+    await expect(page.getByRole('region', { name: '地図', exact: true })).toBeVisible()
+    await expect(page.getByTestId('site-footer')).toHaveCount(1)
+  })
+
   test('紹介ページはJSの起動を待たずに道と生け垣を同じ位置に描く', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const stage = page.getByRole('region', { name: '6歳の目の高さで通学路を見る体験' })

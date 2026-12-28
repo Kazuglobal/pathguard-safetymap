@@ -1,7 +1,7 @@
 import type React from "react"
 import type { Metadata } from "next"
 import "./globals.css"
-import { LayoutProvider } from "@/components/providers/layout-provider"
+import { RouteLayout } from "@/components/providers/route-layout"
 import { getMaintenanceMode } from '@/lib/maintenance'
 import { BRAND } from '@/lib/brand'
 import { GoogleAnalytics } from '@/components/analytics/google-analytics'
@@ -73,9 +73,9 @@ export default function RootLayout({
             データ移行メンテナンス中です。閲覧はできますが、投稿・更新・削除は一時停止しています。
           </div>
         )}
-        <LayoutProvider>
+        <RouteLayout>
           {children}
-        </LayoutProvider>
+        </RouteLayout>
         <GoogleAnalytics measurementId={GA_MEASUREMENT_ID} />
       </body>
     </html>

@@ -30,8 +30,8 @@ export default function Page() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(schema) }} />
       <header className="mx-auto max-w-6xl px-4 pb-3 pt-2">
         <div className="flex items-center justify-between">
-          <Link href="/landing" aria-label="PathGuardian のホーム" className="flex min-h-11 items-center"><BrandLogo size="sm" /></Link>
-          <Link href="/map" className="flex min-h-11 items-center text-sm font-bold text-forest-strong underline-offset-4 hover:underline">通学路の地図へ</Link>
+          <Link href="/landing" prefetch={false} aria-label="PathGuardian のホーム" className="flex min-h-11 items-center"><BrandLogo size="sm" /></Link>
+          <Link href="/map" prefetch={false} className="flex min-h-11 items-center text-sm font-bold text-forest-strong underline-offset-4 hover:underline">通学路の地図へ</Link>
         </div>
         <h1 className="text-[1.375rem] font-bold leading-snug sm:text-3xl">全国の交通事故マップ</h1>
         <p className="mt-1 text-[15px] leading-6 text-ink-soft">
