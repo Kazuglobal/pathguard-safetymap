@@ -52,8 +52,9 @@ export default function SafeMagazinePage() {
       <main className="max-w-4xl mx-auto px-4 py-6">
         <p className="mb-4 text-sm leading-7 text-gray-700">
           通学路の交通事故や声かけの統計、親子でできる防犯対策、地域の見守り活動をテーマ別に紹介します。
-          最近の出来事は<Link className="font-bold text-emerald-800 underline underline-offset-4" prefetch={false} href="/school-route-news">{BRAND.news}</Link>で、
-          地元の事故件数は<Link className="font-bold text-emerald-800 underline underline-offset-4" prefetch={false} href="/accidents/prefectures">都道府県別の交通事故統計</Link>で確認できます。
+          最近の出来事は<Link className="font-bold text-emerald-800 underline underline-offset-4" prefetch={false} href="/school-route-news">{BRAND.news}</Link>で確認できます。
+          地元で事故の多い場所は<a className="font-bold text-emerald-800 underline underline-offset-4" href="/accidents">交通事故マップ</a>で、
+          時間帯ごとの件数は<a className="font-bold text-emerald-800 underline underline-offset-4" href="/accidents/prefectures">都道府県別の交通事故統計</a>で調べられます。
         </p>
         <SchoolRouteGuideLink />
         <MagazineTopics

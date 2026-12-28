@@ -8,6 +8,7 @@ import { ArrowLeft, AlertTriangle, BarChart2, Users, Shield, FileText, Clock, Ta
 import { CATEGORIES, formatDate, type CategoryKey, type SafeMagazineArticle } from "@/lib/safe-magazine"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
+import { MagazineAccidentMap } from "./magazine-accident-map"
 
 const CATEGORY_ICONS = {
   "AlertTriangle": AlertTriangle,
@@ -214,6 +215,7 @@ export function ArticleContent({ article }: ArticleContentProps) {
 
       {/* フッターナビゲーション */}
       <div className="max-w-3xl mx-auto px-4 pb-12">
+        <MagazineAccidentMap slug={article.slug} />
         <SchoolRouteGuideLink />
         <Link
           href="/safe-magazine"

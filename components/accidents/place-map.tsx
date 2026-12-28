@@ -120,6 +120,8 @@ export default function PlaceMap({ ranked, chosen, around, viewKey, onChoose }: 
     setFailed(false)
     const instance = new mapboxgl.Map({
       container: container.current, accessToken: token, style: 'mapbox://styles/mapbox/streets-v12', language: 'ja', locale: LOCALE,
+      // 初期の広域表示も平面で描き、拡大時に地球儀から平面へ切り替える描画負荷を避ける。
+      projection: 'mercator',
       bounds: start(), fitBoundsOptions: FIT, attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false,
     })
     instance.touchZoomRotate.disableRotation()
