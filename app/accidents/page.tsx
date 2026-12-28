@@ -8,6 +8,8 @@ import { PrefectureLinks } from '@/components/accidents/prefecture-links'
 import { BrandLogo } from '@/components/brand/brand-logo'
 import { ACCIDENT_PLACES_META } from '@/lib/accidents/places'
 import { ACCIDENT_SOURCE } from '@/lib/accidents/prefectures'
+import { weekdayCounts } from '@/lib/accidents/weekday-towns'
+import { countText } from '@/lib/lp-town'
 import { ACCIDENT_MAP_UPDATED, absoluteUrl, breadcrumbList, jsonLdString, publicPageMetadata } from '@/lib/seo'
 
 const { firstYear, lastYear } = ACCIDENT_PLACES_META
@@ -25,6 +27,7 @@ const schema = {
 }
 
 export default function Page() {
+  const { pedestrian, bicycle } = weekdayCounts('jp')
   return (
     <main className="min-h-screen bg-paper text-ink">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(schema) }} />
@@ -43,6 +46,16 @@ export default function Page() {
         <AccidentExplorer />
       </Suspense>
       <PrefectureLinks />
+      <section className="mx-auto max-w-6xl px-4 pt-8" aria-labelledby="weekday-summary">
+        <h2 id="weekday-summary" className="text-xl font-bold">登下校の時間帯に、どんな事故が起きていますか？</h2>
+        <p className="mt-2 max-w-3xl leading-7">
+          全国で{firstYear}〜{lastYear}年の平日朝7〜8時台に歩行者が関わった人身事故は{countText(pedestrian.morning)}、自転車が関わった事故は{countText(bicycle.morning)}でした。午後14〜16時台は歩行者が{countText(pedestrian.afternoon)}、自転車が{countText(bicycle.afternoon)}です。
+        </p>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-ink-soft">
+          警察庁の記録から土日祝、高速道路・自動車専用道、位置が分からない事故を除きました。通学以外も含む全年齢の集計で、歩行者と自転車の両方に該当する事故があります。朝は2時間、午後は3時間で、交通量も異なるため、件数だけで危険度は比べられません。
+        </p>
+        <Link href="/accidents/prefectures#weekday-towns" prefetch={false} className="inline-flex min-h-11 items-center font-bold text-forest-strong underline underline-offset-4">市区町村別の集計とCSVを見る</Link>
+      </section>
       <AboutData />
       <nav aria-label="あわせて見る" className="mx-auto max-w-6xl px-4 pb-10">
         <ul className="flex flex-col gap-x-8 sm:flex-row">

@@ -6,7 +6,7 @@ import { NATIONAL_HOURS, TOWN_YEARS, countText, sum } from '@/lib/lp-town'
 import { ACCIDENT_REPORT_UPDATED, absoluteUrl, breadcrumbList, jsonLdString, publicPageMetadata } from '@/lib/seo'
 import { HourlyTable, statisticsTable } from './hourly-table'
 import { loadPrefecture } from './load-prefecture'
-import { WeekdayReport, weekdayDataset } from './weekday-report'
+import { WeekdayReport, weekdayDatasets } from './weekday-report'
 
 const path = '/accidents/prefectures'
 const title = '全国の交通事故統計｜都道府県別・時間帯別の件数とCSV'
@@ -17,7 +17,7 @@ export const metadata = publicPageMetadata(path, title, description)
 const schema = {
   '@context': 'https://schema.org', '@type': 'WebPage', name: title, description,
   url: absoluteUrl(path), inLanguage: 'ja-JP', citation: ACCIDENT_SOURCE,
-  dateModified: ACCIDENT_REPORT_UPDATED, hasPart: weekdayDataset,
+  dateModified: ACCIDENT_REPORT_UPDATED, hasPart: weekdayDatasets,
   isPartOf: { '@id': absoluteUrl('/#website') },
   breadcrumb: breadcrumbList([{ name: '交通事故マップ', path: '/accidents' }, { name: '全国の交通事故統計', path }]),
 }
@@ -42,6 +42,7 @@ export default async function NationalReport() {
           <a href="#regions" className={link}>都道府県別</a>
           <a href="#hourly" className={link}>全国の時間帯別</a>
           <a href="#weekday" className={link}>平日の朝と午後・CSV</a>
+          <a href="#weekday-towns" className={link}>市区町村別のCSV</a>
           <Link href="/accidents" className={link}>事故が多い場所を地図で見る</Link>
         </nav>
         <div className="grid items-start gap-10 lg:grid-cols-2">

@@ -12,7 +12,7 @@ import { ACCIDENT_REPORT_UPDATED, absoluteUrl, breadcrumbList, jsonLdString, pub
 
 import { HourlyTable, statisticsTable } from '../hourly-table'
 import { loadPrefecture } from '../load-prefecture'
-import { WeekdayReport } from '../weekday-report'
+import { WeekdayReport, WeekdayTownTable } from '../weekday-report'
 
 type Props = { params: Promise<{ code: string }> }
 
@@ -73,7 +73,8 @@ export default async function PrefecturePage({ params }: Props) {
         </div>
         <nav className="flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label="統計を選ぶ">
           <a className={link} href="#hourly">時間帯別</a>
-          <a className={link} href="#municipalities">市区町村別</a>
+          <a className={link} href="#municipalities">市区町村別（全日）</a>
+          <a className={link} href="#weekday-towns">市区町村別（平日の朝と午後）</a>
           <a className={link} href="#weekday">平日の朝と午後・CSV</a>
           <Link href="/accidents/prefectures" className={link}>ほかの都道府県</Link>
         </nav>
@@ -90,7 +91,7 @@ export default async function PrefecturePage({ params }: Props) {
             <WeekdayReport name={name} code={code} />
           </div>
           <section id="municipalities" className="scroll-mt-16">
-            <h2 className="text-xl font-bold">市区町村別の人身事故件数</h2>
+            <h2 className="text-xl font-bold">市区町村別の人身事故件数（全日）</h2>
             <p className="mt-2 text-sm text-ink-soft">地域名からその町の地図を開けます。地図では高速道路などの事故や、位置がわからない事故を除いています。</p>
             <table className={statisticsTable} aria-label={`${name}の市区町村別人身事故件数`}>
               <thead><tr><th scope="col">市区町村</th><th scope="col">歩行者（件）</th><th scope="col">自転車（件）</th></tr></thead>
@@ -113,6 +114,7 @@ export default async function PrefecturePage({ params }: Props) {
             </table>
           </section>
         </div>
+        <WeekdayTownTable code={code} name={name} towns={rows} />
         <p className="mt-8"><Link href="/accidents/prefectures" className={link}>都道府県別の交通事故統計に戻る</Link></p>
       </div>
     </main>

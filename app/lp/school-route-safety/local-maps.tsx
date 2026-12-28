@@ -18,11 +18,11 @@ export function LocalMaps() {
   return (
     <section id="local-maps" className="scroll-mt-5 print:hidden">
       <h2>地域から危険箇所を探す</h2>
-      <p className="[@media(scripting:none)]:hidden">市区町村を選ぶと、平日の朝と午後に事故が多い場所を地図で調べられます。自宅の住所や子どもの名前の入力は不要です。</p>
+      <p className="[@media(scripting:none)]:hidden">市区町村を選ぶと、平日の朝と午後の人身事故の件数と、事故が多い場所を調べられます。自宅の住所や子どもの名前の入力は不要です。</p>
       <noscript>下の地方名を開くと、都道府県の事故統計と、自治体や学校が公開している資料を選べます。</noscript>
       <AreaPicker />
       <p className="mt-3 text-sm leading-6">
-        <Link href="/accidents">交通事故マップ</Link>は、警察庁の{TOWN_YEARS.first}〜{TOWN_YEARS.last}年の人身事故を使っています。土日祝を除いた朝と午後には、通学以外の事故や大人の事故も含まれます。
+        <Link href="/accidents">交通事故マップ</Link>と<Link href="/accidents/prefectures#weekday-towns" prefetch={false}>市区町村別の集計とCSV</Link>は警察庁の{TOWN_YEARS.first}〜{TOWN_YEARS.last}年の記録を使っています。平日の集計は土日祝、高速道路・自動車専用道、位置が分からない事故を除きます。通学以外の事故や大人の事故も含まれます。
       </p>
       <div id="school-sources" className="mt-7">
         <h3 className="text-lg font-bold">通学路マップと点検結果</h3>

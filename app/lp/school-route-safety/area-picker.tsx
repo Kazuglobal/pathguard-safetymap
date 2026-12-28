@@ -7,8 +7,10 @@ import { isWholeCity, loadAreaIndex, type AreaIndex } from "@/lib/accidents/area
 import { ACCIDENT_PREFECTURES } from "@/lib/accidents/prefectures"
 import { schoolRouteSource } from "@/lib/accidents/school-route-sources"
 import type { Participant } from "@/lib/accidents/places"
+import { TOWN_YEARS, countText } from "@/lib/lp-town"
 
 const field = "block min-h-12 w-full min-w-0 rounded-xl border border-forest/30 bg-white px-3 py-2 text-base text-ink"
+const labels = { all: "人身事故", pedestrian: "歩行者が関わった人身事故", bicycle: "自転車が関わった人身事故" }
 
 export function AreaPicker() {
   const [prefecture, setPrefecture] = useState("")
@@ -16,6 +18,8 @@ export function AreaPicker() {
   const [participant, setParticipant] = useState<Participant>("pedestrian")
   const [index, setIndex] = useState<AreaIndex | null>(null)
   const [failed, setFailed] = useState(false)
+  const [report, setReport] = useState<typeof import("@/lib/accidents/weekday-towns") | null>(null)
+  const [reportFailed, setReportFailed] = useState(false)
 
   async function loadTowns() {
     setFailed(false)
@@ -26,10 +30,17 @@ export function AreaPicker() {
     }
   }
 
+  function loadReport() {
+    // 初期表示では全国分の市区町村集計を読み込まない。選択した地域は送信しない。
+    setReportFailed(false)
+    void import("@/lib/accidents/weekday-towns").then(setReport, () => setReportFailed(true))
+  }
+
   function selectRegion(code: string) {
     setPrefecture(code)
     setMunicipality("")
     if (code && !index) void loadTowns()
+    if (code && !report) loadReport()
   }
 
   const region = ACCIDENT_PREFECTURES.find(item => item.code === prefecture)
@@ -37,6 +48,10 @@ export function AreaPicker() {
     ? [...index.cities, ...index.towns].filter(item => item.code.startsWith(prefecture)).sort((a, b) => a.code.localeCompare(b.code))
     : []
   const town = towns.find(item => item.code === municipality)
+  const cityWithWards = isWholeCity(municipality) && municipality !== "22130"
+  const wholeHamamatsu = report?.usesHamamatsuTotal(municipality)
+  const counts = report && region && report.hasWeekdayCounts(municipality || prefecture)
+    ? report.weekdayCounts(municipality || prefecture)[participant] : null
   const example = region && schoolRouteSource(region.code)
   const matches = example && (town?.code === example.code ||
     (isWholeCity(example.code) && town?.name.startsWith(example.name) && town.name.endsWith("区")))
@@ -84,8 +99,27 @@ export function AreaPicker() {
               <option value="all">移動手段を問わない</option>
             </select>
           </label>
+          <div aria-live="polite" aria-atomic="true" className="mt-4 text-sm">
+            {counts ? (
+              <>
+                <p className="font-bold">
+                  {wholeHamamatsu ? "浜松市全体" : town?.name ?? region.name}で平日に起きた{labels[participant]}（{TOWN_YEARS.first}〜{TOWN_YEARS.last}年）
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-2 text-center font-bold tabular-nums">
+                  <p className="rounded-lg bg-paper py-2">朝<strong className="ml-1 text-lg">{countText(counts.morning)}</strong><span className="block text-xs">7〜8時台の2時間</span></p>
+                  <p className="rounded-lg bg-paper py-2">午後<strong className="ml-1 text-lg">{countText(counts.afternoon)}</strong><span className="block text-xs">14〜16時台の3時間</span></p>
+                </div>
+                {wholeHamamatsu && <p className="mt-2">区の再編があったため、件数は浜松市全体です。地図では選択した区を表示します。</p>}
+                <p className="mt-2 text-ink-soft">全年齢が対象です。地図の一覧に出ない1件だけの場所も含みます。時間の長さや交通量が異なるため、件数だけで危険度は比べられません。</p>
+              </>
+            ) : reportFailed ? (
+              <p>事故件数を取得できませんでした。<button type="button" className="min-h-11 font-bold underline" onClick={loadReport}>件数を再読み込み</button></p>
+            ) : report ? "選択した地域の集計はありません。" : "事故件数を読み込み中…"}
+          </div>
           <SchoolTimeLinks prefecture={prefecture} municipality={municipality} participant={participant} />
-          <Link href={region.path + "#weekday"} className="mt-2 inline-flex min-h-11 items-center text-sm">{region.name}の平日の時間別件数とCSV</Link>
+          <Link href={region.path + (municipality ? "#weekday-towns" : "#weekday")} prefetch={false} className="mt-2 inline-flex min-h-11 items-center text-sm">
+            {region.name}の{!municipality ? "時間帯別" : cityWithWards ? "市区町村別（政令市は区別）" : "市区町村別"}の表とCSV
+          </Link>
         </div>
       )}
     </div>

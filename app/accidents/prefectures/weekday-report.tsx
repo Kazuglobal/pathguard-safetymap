@@ -1,6 +1,7 @@
 import { SchoolTimeLinks } from '@/components/accidents/school-time-links'
 import { ACCIDENT_SOURCE } from '@/lib/accidents/prefectures'
 import { WEEKDAY_CSV, weekdayHours } from '@/lib/accidents/weekday-hours'
+import { WEEKDAY_TOWNS_CSV, hasWeekdayCounts, weekdayCounts } from '@/lib/accidents/weekday-towns'
 import { BRAND } from '@/lib/brand'
 import { TOWN_YEARS, countText, sum } from '@/lib/lp-town'
 import { ACCIDENT_REPORT_UPDATED, OPERATOR_SCHEMA, absoluteUrl } from '@/lib/seo'
@@ -9,19 +10,51 @@ import { statisticsTable } from './hourly-table'
 const { first, last } = TOWN_YEARS
 const datasetName = '平日の交通事故件数（全国・都道府県別）'
 const description = `${first}〜${last}年に全国で起きた平日の人身事故${countText(sum(weekdayHours().map(([all]) => all)))}を、発生時刻と都道府県別に集計しました。土日祝、高速道路・自動車専用道、位置が分からない事故を除きます。`
-const url = absoluteUrl('/accidents/prefectures#weekday')
+const townName = '市区町村別の平日朝・午後の交通事故件数'
+const townDescription = `${first}〜${last}年の平日7〜8時台と14〜16時台の人身事故を市区町村別に集計しました。全年齢を対象に、土日祝、高速道路・自動車専用道、位置が分からない事故を除いています。`
 
-export const weekdayDataset = {
-  '@type': 'Dataset', '@id': url, url, name: datasetName, description,
-  creator: OPERATOR_SCHEMA, dateModified: ACCIDENT_REPORT_UPDATED, citation: ACCIDENT_SOURCE,
-  temporalCoverage: `${first}-01-01/${last}-12-31`,
-  spatialCoverage: { '@type': 'Place', name: '日本' },
-  variableMeasured: ['人身事故件数', '歩行者が関わった事故件数', '自転車が関わった事故件数'],
-  distribution: { '@type': 'DataDownload', encodingFormat: 'text/csv', contentUrl: absoluteUrl(WEEKDAY_CSV) },
+function dataset(id: string, name: string, description: string, csv: string) {
+  const url = absoluteUrl('/accidents/prefectures#' + id)
+  return {
+    '@type': 'Dataset', '@id': url, url, name, description,
+    creator: OPERATOR_SCHEMA, dateModified: ACCIDENT_REPORT_UPDATED, citation: ACCIDENT_SOURCE,
+    temporalCoverage: `${first}-01-01/${last}-12-31`,
+    spatialCoverage: { '@type': 'Place', name: '日本' },
+    variableMeasured: ['人身事故件数', '歩行者が関わった事故件数', '自転車が関わった事故件数'],
+    distribution: { '@type': 'DataDownload', encodingFormat: 'text/csv', contentUrl: absoluteUrl(csv) },
+  }
+}
+
+export const weekdayDatasets = [
+  dataset('weekday', datasetName, description, WEEKDAY_CSV),
+  dataset('weekday-towns', townName, townDescription, WEEKDAY_TOWNS_CSV),
+]
+
+const download = 'inline-flex min-h-11 items-center font-bold text-forest-strong underline underline-offset-4'
+const times = [{ key: 'morning', label: '朝' }, { key: 'afternoon', label: '午後' }] as const
+
+function CountCells({ counts, time }: { counts: ReturnType<typeof weekdayCounts>; time: 'morning' | 'afternoon' }) {
+  return (
+    <>
+      <td>{counts.all[time].toLocaleString('ja-JP')}</td>
+      <td>{counts.pedestrian[time].toLocaleString('ja-JP')}</td>
+      <td>{counts.bicycle[time].toLocaleString('ja-JP')}</td>
+    </>
+  )
+}
+
+function TownDownload() {
+  return (
+    <div className="mt-2 text-sm leading-6">
+      <a className={download} href={WEEKDAY_TOWNS_CSV} download>全国の市区町村別CSVをダウンロード</a>
+      <p className="text-ink-soft">政令指定都市は区ごとに集計し、区の再編があった浜松市は市全体で集計しました。沖縄県の一部は「市区町村不明」としています。</p>
+    </div>
+  )
 }
 
 export function WeekdayReport({ code, name }: { code?: string; name: string }) {
   const hours = weekdayHours(code)
+  const counts = weekdayCounts(code ?? 'jp')
   return (
     <section id="weekday" className="scroll-mt-16 rounded-2xl border border-forest/20 bg-white p-4 sm:p-5">
       <h2 className="text-xl font-bold">{name}の平日朝・午後の事故</h2>
@@ -38,9 +71,14 @@ export function WeekdayReport({ code, name }: { code?: string; name: string }) {
             </tr>
           ))}
         </tbody>
+        <tfoot className="bg-paper font-bold">
+          {times.map(({ key, label }) => (
+            <tr key={key}><th scope="row">{label}計</th><CountCells counts={counts} time={key} /></tr>
+          ))}
+        </tfoot>
       </table>
       <p className="mt-2 text-sm leading-6 text-ink-soft">
-        単位は件。「全体」は車同士の事故なども含みます。歩行者・自転車はそれぞれが当事者AまたはBの件数で、両方に該当する事故があります。
+        単位は件。朝は7〜8時台の2時間、午後は14〜16時台の3時間です。「全体」は車同士の事故なども含みます。歩行者・自転車はそれぞれが当事者AまたはBの件数で、両方に該当する事故があります。
       </p>
       <p className="mt-2 text-sm leading-6">
         {code ? '土日祝、高速道路・自動車専用道、位置が分からない事故を除きます。' : ''}
@@ -50,14 +88,65 @@ export function WeekdayReport({ code, name }: { code?: string; name: string }) {
       <div className="mt-5 border-t border-ink/10 pt-4 text-sm leading-6">
         <h3 className="font-bold">{datasetName}</h3>
         {!code && <p className="mt-1">{description}</p>}
-        <a className="inline-flex min-h-11 items-center font-bold text-forest-strong underline underline-offset-4" href={WEEKDAY_CSV} download>
+        <a className={download} href={WEEKDAY_CSV} download>
           24時間分のCSVをダウンロード
         </a>
-        <p className="text-ink-soft">
+        {code ? (
+          <p><a className={download} href="#weekday-towns">市区町村別の朝と午後の表・CSVへ</a></p>
+        ) : (
+          <div id="weekday-towns" className="mt-3 scroll-mt-16 border-t border-ink/10 pt-4">
+            <h3 className="font-bold">{townName}</h3>
+            <p className="mt-1">{townDescription}</p>
+            <TownDownload />
+          </div>
+        )}
+        <p className="mt-3 text-ink-soft">
           警察庁「<a href={ACCIDENT_SOURCE} className="underline underline-offset-4">交通事故統計情報のオープンデータ</a>」の本票を{BRAND.name}（{BRAND.operator.name}）が集計・加工。
           <time dateTime={ACCIDENT_REPORT_UPDATED}>{ACCIDENT_REPORT_UPDATED.replaceAll('-', '/')}</time> 更新
         </p>
       </div>
+    </section>
+  )
+}
+
+type TownProps = { code: string; name: string; towns: { code: string; name: string }[] }
+
+export function WeekdayTownTable({ code, name, towns }: TownProps) {
+  const unknown = code + '-unknown'
+  const rows = hasWeekdayCounts(unknown) ? [...towns, { code: unknown, name: '市区町村不明' }] : towns
+  return (
+    <section id="weekday-towns" className="mx-auto mt-10 max-w-3xl scroll-mt-16">
+      <h2 className="text-xl font-bold">{name}の市区町村別の事故件数（平日の朝と午後）</h2>
+      <p className="mt-2 text-sm leading-6">
+        {first}〜{last}年の朝7〜8時台（2時間）と午後14〜16時台（3時間）の合計です。時間の長さや交通量が異なるため、件数だけで危険度は比べられません。
+      </p>
+      <p className="mt-2 text-sm leading-6">
+        警察庁「<a className="underline underline-offset-4" href={ACCIDENT_SOURCE}>交通事故統計情報のオープンデータ</a>」を{BRAND.name}が加工。全年齢の人身事故から、土日祝、高速道路・自動車専用道、位置が分からない事故を除いています。歩行者と自転車の両方が関わる事故は両方に含みます。
+      </p>
+      <TownDownload />
+      <table className="mt-4 w-full text-right text-sm tabular-nums [&_th]:py-2 [&_td]:py-2 [&_tr]:border-b [&_tr]:border-ink/10" aria-label={`${name}の市区町村別・時間帯別の平日の人身事故件数（件）`}>
+        <thead className="sticky top-0 bg-paper">
+          <tr>
+            <th scope="col" className="text-left">市区町村</th><th scope="col" className="text-center">時間帯</th>
+            <th scope="col">全体</th><th scope="col">歩行者</th><th scope="col">自転車</th>
+          </tr>
+        </thead>
+        {rows.map(town => {
+          const counts = weekdayCounts(town.code)
+          return (
+            <tbody key={town.code} className="even:bg-white">
+              {times.map(({ key: time, label }) => (
+                <tr key={time}>
+                  {time === 'morning' && <th scope="rowgroup" rowSpan={2} className="pr-2 text-left">{town.name}</th>}
+                  <th scope="row" className="whitespace-nowrap text-center font-normal">{label}</th>
+                  <CountCells counts={counts} time={time} />
+                </tr>
+              ))}
+            </tbody>
+          )
+        })}
+      </table>
+      <a className={download} href="#municipalities">市区町村別の地図と全日の件数に戻る</a>
     </section>
   )
 }
