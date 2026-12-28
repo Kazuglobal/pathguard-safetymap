@@ -3,7 +3,7 @@ import { ACCIDENT_PREFECTURES } from "@/lib/accidents/prefectures"
 import { LP_AWARD } from "@/lib/lp-content"
 import { getAllArticles } from "@/lib/safe-magazine"
 import { getAllNewsItems } from "@/lib/school-route-news"
-import { STATIC_SITEMAP_PAGES, absoluteUrl } from "@/lib/seo"
+import { ACCIDENT_REPORT_UPDATED, STATIC_SITEMAP_PAGES, absoluteUrl } from "@/lib/seo"
 
 // /sitemap.xml。記事のデータを読むので EDITORIAL の Worker に振り分ける(open-next.config.ts・cloudflare/router-paths.ts)
 function toDate(value: string): Date | undefined {
@@ -52,6 +52,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     changeFrequency: page.changeFrequency,
     priority: page.priority,
   }))
-  const regions = ACCIDENT_PREFECTURES.map(({ path }) => ({ url: absoluteUrl(path) }))
+  const regions = ACCIDENT_PREFECTURES.map(({ path }) => ({ url: absoluteUrl(path), lastModified: ACCIDENT_REPORT_UPDATED }))
   return [...pages, { url: absoluteUrl(LP_AWARD.articlePath) }, ...regions, ...news, ...magazine]
 }

@@ -22,7 +22,7 @@ export function HourlyTable({ name, walk, bike }: TravelerCounts & { name: strin
   return (
     <section id="hourly" className="scroll-mt-16">
       <h2 className="text-xl font-bold">時間帯別の人身事故件数</h2>
-      <p className="mt-2 text-sm text-ink-soft">発生時刻で集計した{TOWN_YEARS.count}年間の合計です。棒の長さは左右共通の目盛りです。</p>
+      <p className="mt-2 text-sm text-ink-soft">土日祝と高速道路などを含む全日、{TOWN_YEARS.count}年間の合計です。棒の長さは左右共通の目盛りです。</p>
       <p className="mt-2 text-sm">件数が最も多いのは、歩行者が{peakHours(walk)}、自転車が{peakHours(bike)}です。</p>
       <table className={statisticsTable} aria-label={`${name}の時間帯別人身事故件数`}>
         <thead><tr><th scope="col">時刻</th><th scope="col">歩行者（件）</th><th scope="col">自転車（件）</th></tr></thead>

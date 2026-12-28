@@ -3,12 +3,13 @@ import Link from 'next/link'
 import { ACCIDENT_PREFECTURES, ACCIDENT_SOURCE } from '@/lib/accidents/prefectures'
 import { BRAND } from '@/lib/brand'
 import { NATIONAL_HOURS, TOWN_YEARS, countText, sum } from '@/lib/lp-town'
-import { absoluteUrl, breadcrumbList, jsonLdString, publicPageMetadata } from '@/lib/seo'
+import { ACCIDENT_REPORT_UPDATED, absoluteUrl, breadcrumbList, jsonLdString, publicPageMetadata } from '@/lib/seo'
 import { HourlyTable, statisticsTable } from './hourly-table'
 import { loadPrefecture } from './load-prefecture'
+import { WeekdayReport, weekdayDataset } from './weekday-report'
 
 const path = '/accidents/prefectures'
-const title = '全国の交通事故統計｜歩行者・自転車の都道府県別、時間帯別の件数'
+const title = '全国の交通事故統計｜都道府県別・時間帯別の件数とCSV'
 const description = `${TOWN_YEARS.first}〜${TOWN_YEARS.last}年の${TOWN_YEARS.count}年間に、全国で歩行者が関わった人身事故は${countText(sum(NATIONAL_HOURS.walk))}、自転車が関わった人身事故は${countText(sum(NATIONAL_HOURS.bike))}です。`
 const link = 'font-bold text-forest-strong underline underline-offset-4'
 export const metadata = publicPageMetadata(path, title, description)
@@ -16,6 +17,7 @@ export const metadata = publicPageMetadata(path, title, description)
 const schema = {
   '@context': 'https://schema.org', '@type': 'WebPage', name: title, description,
   url: absoluteUrl(path), inLanguage: 'ja-JP', citation: ACCIDENT_SOURCE,
+  dateModified: ACCIDENT_REPORT_UPDATED, hasPart: weekdayDataset,
   isPartOf: { '@id': absoluteUrl('/#website') },
   breadcrumb: breadcrumbList([{ name: '交通事故マップ', path: '/accidents' }, { name: '全国の交通事故統計', path }]),
 }
@@ -39,6 +41,7 @@ export default async function NationalReport() {
         <nav aria-label="統計を選ぶ" className="my-5 flex flex-wrap gap-x-5 gap-y-2 text-sm">
           <a href="#regions" className={link}>都道府県別</a>
           <a href="#hourly" className={link}>全国の時間帯別</a>
+          <a href="#weekday" className={link}>平日の朝と午後・CSV</a>
           <Link href="/accidents" className={link}>事故が多い場所を地図で見る</Link>
         </nav>
         <div className="grid items-start gap-10 lg:grid-cols-2">
@@ -61,8 +64,9 @@ export default async function NationalReport() {
           <div className="space-y-6">
             <HourlyTable name="全国" {...NATIONAL_HOURS} />
             <Link href="/accidents/replay" prefetch={false} className={`inline-block ${link}`}>学校や住所のまわりの事故を時間帯別マップで見る</Link>
+            <WeekdayReport name="全国" />
             <section className="rounded-2xl bg-white p-5">
-              <h2 className="text-lg font-bold">出典と集計方法</h2>
+              <h2 className="text-lg font-bold">全日の集計方法</h2>
               <p className="my-2">警察庁「<a href={ACCIDENT_SOURCE} className={link}>交通事故統計情報のオープンデータ</a>」の本票を{BRAND.name}が集計しました。物損のみの事故を除き、当事者AまたはBが歩行者・自転車の事故が対象です。通学以外の事故も含みます。</p>
               <Link href="/lp/school-route-safety" className={link}>親子で通学路の危険箇所を点検する方法</Link>
             </section>

@@ -1,17 +1,18 @@
 import Link from "next/link"
 import { MapPinned } from "lucide-react"
 import { BRAND } from "@/lib/brand"
+import { SCHOOL_ROUTE_SOURCES } from "@/lib/accidents/school-route-sources"
 import { SCHOOL_ROUTE_GUIDE_UPDATED, absoluteUrl, breadcrumbList, jsonLdString, publicPageMetadata } from "@/lib/seo"
 import { MapExample } from "./map-example"
+import { LocalMaps } from "./local-maps"
 import { PrintSheet } from "./print-sheet"
 import styles from "./guide.module.css"
 
 const path = "/lp/school-route-safety"
 const titleParts = ["通学路の危険箇所マップの", "探し方と作り方"]
 const title = titleParts.join("")
-const summary = "指定の通学路は学校の配布資料で、地域の危険箇所は自治体の合同点検結果や交通事故マップで調べます。親子で歩いて気づいた場所と、そこでどうするかを地図に書き込みましょう。"
+const summary = "通学路の危険箇所は、自治体や学校の点検マップと、登下校の時間帯の交通事故マップで調べられます。47都道府県の資料を地域別に探せます。親子で地図を作れるA4の点検シート付きです。"
 const sources = {
-  city: "https://www.city.choshi.chiba.jp/edu/education/page200022_00001.html",
   inspection: "https://www.mlit.go.jp/road/road/traffic/sesaku/pdf/leaflet_3.pdf",
   police: "https://www.npa.go.jp/bureau/traffic/0-1.pdf",
   handbook: "https://anzenkyouiku.mext.go.jp/todoufuken/data/08ibaraki/08-10.pdf#page=12",
@@ -33,7 +34,7 @@ const schema = {
   name: title,
   description: summary,
   inLanguage: "ja-JP",
-  citation: Object.values(sources),
+  citation: [...SCHOOL_ROUTE_SOURCES.map(row => row.url), ...Object.values(sources)],
   dateModified: SCHOOL_ROUTE_GUIDE_UPDATED,
   isPartOf: { "@id": absoluteUrl("/#website") },
   breadcrumb: breadcrumbList([{ name: title, path }]),
@@ -53,10 +54,10 @@ export default function SchoolRouteSafetyPage() {
           </h1>
           <p>{summary}</p>
           <div className="mb-3 mt-5 flex flex-col gap-3 sm:flex-row">
-            <Link href="/accidents" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-forest-strong px-4 py-2 font-bold text-white">
+            <a href="#local-maps" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-forest-strong px-4 py-2 font-bold text-white">
               <MapPinned aria-hidden="true" size={20} />
-              地域の交通事故を地図で調べる
-            </Link>
+              地域からマップを探す
+            </a>
             <PrintSheet />
           </div>
           <noscript>ブラウザーの印刷メニューから点検シートを印刷できます。</noscript>
@@ -68,6 +69,7 @@ export default function SchoolRouteSafetyPage() {
           </nav>
         </header>
 
+        <LocalMaps />
         <section id="district" className="scroll-mt-5 print:hidden">
           <h2>自分の学区の地図はどこにある？</h2>
           <dl className="space-y-4">
@@ -77,7 +79,7 @@ export default function SchoolRouteSafetyPage() {
             </div>
             <div>
               <dt className="font-bold">地域で点検した危険箇所</dt>
-              <dd>市区町村のサイトで「通学路合同点検」「対策箇所図」を探し、学校名と点検年度を確認します。例えば<a href={sources.city}>千葉県銚子市の合同点検結果</a>では、点検した場所の地図と対策の一覧を見比べられます。</dd>
+              <dd>市区町村のサイトで「通学路合同点検」「対策箇所図」を探し、学校名と点検年度を確認します。地図の番号を対策一覧と照らし合わせると、指摘された理由や対策の進み具合を確認できます。</dd>
             </div>
             <div>
               <dt className="font-bold">過去に事故が起きた場所</dt>
