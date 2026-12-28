@@ -1,18 +1,21 @@
 "use client"
 
 import Link from "next/link"
-import { useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 import { SchoolTimeLinks } from "@/components/accidents/school-time-links"
 import { isWholeCity, loadAreaIndex, type AreaIndex } from "@/lib/accidents/areas"
 import { ACCIDENT_PREFECTURES } from "@/lib/accidents/prefectures"
-import { schoolRouteSource } from "@/lib/accidents/school-route-sources"
+import { sourceForArea } from "@/lib/accidents/school-route-sources"
 import type { Participant } from "@/lib/accidents/places"
 import { TOWN_YEARS, countText } from "@/lib/lp-town"
 
 const field = "block min-h-12 w-full min-w-0 rounded-xl border border-forest/30 bg-white px-3 py-2 text-base text-ink"
 const labels = { all: "人身事故", pedestrian: "歩行者が関わった人身事故", bicycle: "自転車が関わった人身事故" }
+const subscribe = () => () => {}
 
 export function AreaPicker() {
+  // 操作を受け付ける前に選択されると、表示だけが変わり市区町村が読み込まれない。
+  const ready = useSyncExternalStore(subscribe, () => true, () => false)
   const [prefecture, setPrefecture] = useState("")
   const [municipality, setMunicipality] = useState("")
   const [participant, setParticipant] = useState<Participant>("pedestrian")
@@ -52,17 +55,15 @@ export function AreaPicker() {
   const wholeHamamatsu = report?.usesHamamatsuTotal(municipality)
   const counts = report && region && report.hasWeekdayCounts(municipality || prefecture)
     ? report.weekdayCounts(municipality || prefecture)[participant] : null
-  const example = region && schoolRouteSource(region.code)
-  const matches = example && (town?.code === example.code ||
-    (isWholeCity(example.code) && town?.name.startsWith(example.name) && town.name.endsWith("区")))
+  const source = region && sourceForArea(region.code, town)
 
   return (
     <div className="mt-4 rounded-2xl border border-forest/20 bg-white p-4 leading-6 sm:p-6 [@media(scripting:none)]:hidden">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="min-w-0 space-y-1">
           <span className="text-sm font-bold">都道府県</span>
-          <select className={field} value={prefecture} onChange={event => selectRegion(event.target.value)}>
-            <option value="">選んでください</option>
+          <select className={field} disabled={!ready} value={prefecture} onChange={event => selectRegion(event.target.value)}>
+            <option value="">{ready ? "選んでください" : "準備中…"}</option>
             {ACCIDENT_PREFECTURES.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
           </select>
         </label>
@@ -77,15 +78,15 @@ export function AreaPicker() {
       {region && failed && (
         <p role="alert" className="mt-2 text-sm">市区町村の一覧を取得できませんでした。<button type="button" className="min-h-11 font-bold underline" onClick={loadTowns}>再読み込み</button></p>
       )}
-      {region && example && (
+      {region && (
         <div className="mt-5 border-t border-ink/10 pt-4">
           <div role="status" className="text-sm">
             <h3 className="text-lg font-bold">{town?.name ?? region.name}の通学路</h3>
-            {!town || matches ? (
+            {source ? (
               <p className="mt-2">
-                {town ? "地域の公開資料" : `${region.name}の公開例`}　<a href={example.url}>{example.name}の{example.label}</a>
+                {town ? "地域の公開資料" : `${region.name}の公開例`}　<a href={source.url}>{source.name}の{source.label}</a>
               </p>
-            ) : (
+            ) : town && (
               <p className="mt-2">
                 この地域の点検資料は未掲載です。自治体のサイトで「<strong>{region.name} {town.name} 通学路 合同点検 対策箇所図</strong>」と検索し、学校名と年度を確かめてください。
               </p>
