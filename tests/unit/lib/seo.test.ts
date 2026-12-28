@@ -82,7 +82,7 @@ describe("sitemap.xml", () => {
     }
   })
 
-  it("記事にサムネイルがある場合だけ画像と公開日を載せる", () => {
+  it("記事の最終変更日は公開日以降とし、サムネイルがある場合だけ画像を載せる", () => {
     const items = [
       ...getAllNewsItems().map((item) => ({ ...item, section: "school-route-news" })),
       ...getAllArticles().map((item) => ({ ...item, section: "safe-magazine" })),
@@ -90,7 +90,8 @@ describe("sitemap.xml", () => {
     const byUrl = new Map(entries.map((entry) => [entry.url, entry]))
     for (const item of items) {
       const entry = byUrl.get(absoluteUrl(`/${item.section}/${item.slug}`))
-      expect(entry?.lastModified).toEqual(new Date(item.publishedDate))
+      expect(entry?.lastModified).toBeInstanceOf(Date)
+      expect((entry?.lastModified as Date).getTime()).toBeGreaterThanOrEqual(Date.parse(item.publishedDate))
       expect(entry?.images).toEqual(item.thumbnailUrl ? [absoluteUrl(item.thumbnailUrl)] : undefined)
     }
   })

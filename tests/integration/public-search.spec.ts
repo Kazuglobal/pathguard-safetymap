@@ -254,6 +254,7 @@ test.describe('公開ページの検索導線', () => {
     const picker = page.locator('#local-maps')
     await picker.getByRole('combobox', { name: '都道府県', exact: true }).selectOption('01')
     await picker.getByRole('combobox', { name: '市区町村', exact: true }).selectOption('01636')
+    await expect(picker.getByRole('status').getByRole('link')).toHaveAttribute('href', /^https:\/\/www\.town\.shimizu\.hokkaido\.jp\//)
     const link = picker.getByRole('link', { name: /清水町の件数/ })
     const path = '/accidents/prefectures/01#weekday-01636'
     await expect(link).toHaveAttribute('href', path)
@@ -304,7 +305,7 @@ test.describe('公開ページの検索導線', () => {
       const guide = page.locator('main article')
       await expect(guide.getByRole('combobox')).toHaveCount(0)
       const sources = guide.locator('#school-sources')
-      await expect(sources.locator('a[href^="https:"]')).toHaveCount(90)
+      await expect(sources.locator('a[href^="https:"]')).toHaveCount(116)
       await expect(sources.locator('a[href^="/accidents/prefectures/"]')).toHaveCount(47)
       await sources.getByText('関東', { exact: true }).click()
       await expect(sources.getByRole('link', { name: /立川市の登下校/ })).toBeVisible()
