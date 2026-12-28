@@ -10,6 +10,7 @@ import { readExplorerState } from '@/lib/accidents/explorer-url'
 import { ACCIDENT_PLACES_META } from '@/lib/accidents/places'
 import { ACCIDENT_SOURCE } from '@/lib/accidents/prefectures'
 import { WEEKDAY_CSV, weekdayHours } from '@/lib/accidents/weekday-hours'
+import { WEEKDAY_TOWNS_CSV, weekdayCounts } from '@/lib/accidents/weekday-towns'
 import { NATIONAL_HOURS, TOWN_PREFECTURES, TOWN_YEARS, countText, sum } from '@/lib/lp-town'
 import { absoluteUrl } from '@/lib/seo'
 
@@ -26,9 +27,14 @@ function checkWeekdays(doc: Document, code = 'jp') {
   for (const [index, hour] of [7, 8, 14, 15, 16].entries()) {
     expect([...rows[index].querySelectorAll('td')].map(cell => Number(cell.textContent!.replaceAll(',', '')))).toEqual(hours[hour])
   }
+  const totals = weekdayCounts(code)
+  expect([...doc.querySelectorAll('#weekday tfoot td')].map(cell => Number(cell.textContent!.replaceAll(',', ''))))
+    .toEqual([totals.all.morning, totals.pedestrian.morning, totals.bicycle.morning,
+      totals.all.afternoon, totals.pedestrian.afternoon, totals.bicycle.afternoon])
   expect(doc.querySelector('a[href="#weekday"]')).toBeTruthy()
   expect(doc.querySelector('#weekday')?.textContent).toContain('全年齢')
   expect(doc.querySelector(`a[href="${WEEKDAY_CSV}"][download]`)).toBeTruthy()
+  expect(doc.querySelector(`a[href="${WEEKDAY_TOWNS_CSV}"][download]`)).toBeTruthy()
   const schema = JSON.parse(doc.querySelector('script[type="application/ld+json"]')!.textContent!)
   expect(schema.dateModified).toBe(doc.querySelector('time')?.dateTime)
   expect(sitemap().find(item => item.url === schema.url)?.lastModified).toBe(schema.dateModified)
@@ -44,12 +50,18 @@ describe('都道府県別の交通事故統計', () => {
     expect([...doc.querySelectorAll('#regions a')].map(a => a.getAttribute('href')))
       .toEqual(TOWN_PREFECTURES.map(({ code }) => `${path}/${code}`))
     expect(doc.querySelectorAll('#hourly tbody tr')).toHaveLength(24)
-    const dataset = checkWeekdays(doc).hasPart
-    expect(dataset['@type']).toBe('Dataset')
-    expect(dataset.citation).toBe(ACCIDENT_SOURCE)
-    expect(dataset.distribution.contentUrl).toBe(absoluteUrl(WEEKDAY_CSV))
-    expect(doc.body.textContent).toContain(dataset.name)
-    expect(doc.body.textContent).toContain(dataset.description)
+    const datasets = checkWeekdays(doc).hasPart
+    expect(datasets).toHaveLength(2)
+    for (const [i, csv] of [WEEKDAY_CSV, WEEKDAY_TOWNS_CSV].entries()) {
+      const dataset = datasets[i]
+      expect(dataset['@type']).toBe('Dataset')
+      expect(dataset.citation).toBe(ACCIDENT_SOURCE)
+      expect(dataset.distribution.contentUrl).toBe(absoluteUrl(csv))
+      const section = doc.getElementById(new URL(dataset.url).hash.slice(1))
+      expect(section?.textContent).toContain(dataset.name)
+      expect(section?.textContent).toContain(dataset.description)
+      expect(section?.querySelector(`a[href="${csv}"][download]`)).toBeTruthy()
+    }
     expect(doc.querySelectorAll('table')).toHaveLength(3)
     for (const table of doc.querySelectorAll('#regions table, #hourly table')) {
       const rows = [...table.querySelectorAll('tbody tr')]
@@ -91,7 +103,21 @@ describe('都道府県別の交通事故統計', () => {
     expect(doc.querySelector('a[href="/accidents/prefectures"]')).toBeTruthy()
     expect(doc.querySelectorAll('#hourly tbody tr')).toHaveLength(24)
     checkWeekdays(doc, code)
-    expect(doc.querySelectorAll('table')).toHaveLength(3)
+    expect(doc.querySelectorAll('table')).toHaveLength(4)
+    expect(doc.querySelector('a[href="#weekday-towns"]')).toBeTruthy()
+    const townRows = [...doc.querySelectorAll('#weekday-towns tbody')]
+    const allDays = [...doc.querySelectorAll('#municipalities tbody tr')]
+    expect(townRows.map(row => row.querySelector('th')?.textContent)).toEqual(allDays.map(row => row.querySelector('th')?.textContent))
+    const counts = weekdayCounts(code)
+    for (const [i, time] of (['morning', 'afternoon'] as const).entries()) {
+      const totals = [0, 0, 0]
+      for (const group of townRows) {
+        group.querySelectorAll('tr')[i].querySelectorAll('td').forEach((td, j) => {
+          totals[j] += Number(td.textContent!.replaceAll(',', ''))
+        })
+      }
+      expect(totals).toEqual([counts.all[time], counts.pedestrian[time], counts.bicycle[time]])
+    }
     for (const table of doc.querySelectorAll('#municipalities table, #hourly table')) {
       const rows = [...table.querySelectorAll('tbody tr')]
       const total = (column: number) => rows.reduce((value, row) => {
