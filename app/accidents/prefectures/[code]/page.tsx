@@ -12,6 +12,7 @@ import { TOWN_YEARS, accidentMapUrl, countText, sum } from '@/lib/lp-town'
 import { ACCIDENT_REPORT_UPDATED, absoluteUrl, breadcrumbList, jsonLdString, publicPageMetadata } from '@/lib/seo'
 
 import { HourlyTable, statisticsTable } from '../hourly-table'
+import { INTERSECTION_NAME_SOURCES, IntersectionTable } from '../intersections'
 import { loadPrefecture } from '../load-prefecture'
 import { WeekdayReport, WeekdayTownTable } from '../weekday-report'
 
@@ -34,7 +35,7 @@ const reportFor = cache(async (code: string) => {
   const unknownBike = sum(bike) - rows.reduce((total, town) => total + town.bike, 0)
   if (unknownWalk < 0 || unknownBike < 0) throw new Error('市区町村の合計が都道府県の事故件数を超えています')
   const { name, path } = region
-  const title = `${name}の交通事故統計｜市区町村別の事故マップと時間帯別件数`
+  const title = `${name}の交通事故統計｜交差点・市区町村別の事故マップ`
   const description = `${TOWN_YEARS.first}〜${TOWN_YEARS.last}年の${TOWN_YEARS.count}年間に、${name}で歩行者が関わった人身事故は${countText(sum(walk))}、自転車が関わった人身事故は${countText(sum(bike))}です。`
   return { name, path, title, description, walk, bike, rows, unknownWalk, unknownBike }
 })
@@ -52,7 +53,7 @@ export default async function PrefecturePage({ params }: Props) {
   const sources = schoolRouteSources(code)
   const schema = {
     '@context': 'https://schema.org', '@type': 'WebPage', name: title, description,
-    url: absoluteUrl(path), inLanguage: 'ja-JP', citation: [ACCIDENT_SOURCE, ...sources.map(source => source.url)],
+    url: absoluteUrl(path), inLanguage: 'ja-JP', citation: [ACCIDENT_SOURCE, ...sources.map(source => source.url), ...INTERSECTION_NAME_SOURCES],
     dateModified: ACCIDENT_REPORT_UPDATED,
     isPartOf: { '@id': absoluteUrl('/#website') },
     breadcrumb: breadcrumbList([{ name: '交通事故マップ', path: '/accidents' }, { name: '全国の交通事故統計', path: '/accidents/prefectures' }, { name, path }]),
@@ -73,6 +74,7 @@ export default async function PrefecturePage({ params }: Props) {
           <a href={accidentMapUrl(code, '', 'bike')} className="rounded-xl border border-forest-strong px-5 py-3 font-bold text-forest-strong">自転車の事故を地図で見る</a>
         </div>
         <nav className="flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label="統計を選ぶ">
+          <a className={link} href="#intersections">交差点周辺の地図と件数</a>
           <a className={link} href="#hourly">時間帯別</a>
           <a className={link} href="#municipalities">市区町村別（全日）</a>
           <a className={link} href="#weekday-towns">市区町村別（平日の朝と午後）</a>
@@ -86,6 +88,7 @@ export default async function PrefecturePage({ params }: Props) {
           <a href="/lp/school-route-safety#local-maps" className={link}>通学路マップと点検シートを見る</a>
           <p className="mt-3 text-sm text-ink-soft">全日の集計は警察庁「<a className={link} href={ACCIDENT_SOURCE}>交通事故統計情報のオープンデータ</a>」の本票（{TOWN_YEARS.first}〜{TOWN_YEARS.last}年）を{BRAND.name}が加工。物損のみの事故を除き、当事者AまたはBが歩行者・自転車の事故を数えています。</p>
         </section>
+        <IntersectionTable code={code} name={name} />
         <div className="grid items-start gap-10 lg:grid-cols-2">
           <div className="space-y-8">
             <HourlyTable name={name} walk={walk} bike={bike} />

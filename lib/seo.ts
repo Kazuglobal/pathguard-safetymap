@@ -125,7 +125,7 @@ export interface StaticSitemapPage {
 // 内容を改訂した日だけ変更する。ビルド日を更新日として送信しない。
 export const SCHOOL_ROUTE_GUIDE_UPDATED = "2026-12-29"
 export const ACCIDENT_MAP_UPDATED = "2026-12-29"
-export const ACCIDENT_REPORT_UPDATED = "2026-12-28"
+export const ACCIDENT_REPORT_UPDATED = "2026-12-29"
 
 /** ログインなしで見られる、検索に出したいページ */
 export const STATIC_SITEMAP_PAGES: readonly StaticSitemapPage[] = [

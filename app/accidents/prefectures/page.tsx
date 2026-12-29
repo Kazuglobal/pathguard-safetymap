@@ -5,6 +5,7 @@ import { BRAND } from '@/lib/brand'
 import { NATIONAL_HOURS, TOWN_YEARS, countText, sum } from '@/lib/lp-town'
 import { ACCIDENT_REPORT_UPDATED, absoluteUrl, breadcrumbList, jsonLdString, publicPageMetadata } from '@/lib/seo'
 import { HourlyTable, statisticsTable } from './hourly-table'
+import { INTERSECTION_NAME_SOURCES, IntersectionTable } from './intersections'
 import { loadPrefecture } from './load-prefecture'
 import { WeekdayReport, weekdayDatasets } from './weekday-report'
 
@@ -16,7 +17,7 @@ export const metadata = publicPageMetadata(path, title, description)
 
 const schema = {
   '@context': 'https://schema.org', '@type': 'WebPage', name: title, description,
-  url: absoluteUrl(path), inLanguage: 'ja-JP', citation: ACCIDENT_SOURCE,
+  url: absoluteUrl(path), inLanguage: 'ja-JP', citation: [ACCIDENT_SOURCE, ...INTERSECTION_NAME_SOURCES],
   dateModified: ACCIDENT_REPORT_UPDATED, hasPart: weekdayDatasets,
   isPartOf: { '@id': absoluteUrl('/#website') },
   breadcrumb: breadcrumbList([{ name: '交通事故マップ', path: '/accidents' }, { name: '全国の交通事故統計', path }]),
@@ -40,6 +41,7 @@ export default async function NationalReport() {
         <p className="mt-2 max-w-3xl">土日祝を含む全日・全年齢の集計です。歩行者と自転車の事故は両方に含むため、件数は合算できません。</p>
         <nav aria-label="統計を選ぶ" className="my-5 flex flex-wrap gap-x-5 gap-y-2 text-sm">
           <a href="#regions" className={link}>都道府県別</a>
+          <a href="#intersections" className={link}>交差点周辺の地図と件数</a>
           <a href="#hourly" className={link}>全国の時間帯別</a>
           <a href="#weekday" className={link}>平日の朝と午後・CSV</a>
           <a href="#weekday-towns" className={link}>市区町村別のCSV</a>
@@ -73,6 +75,7 @@ export default async function NationalReport() {
             </section>
           </div>
         </div>
+        <IntersectionTable code="jp" name="全国" />
       </div>
     </main>
   )
