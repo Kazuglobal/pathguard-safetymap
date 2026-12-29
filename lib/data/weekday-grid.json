@@ -1,0 +1,36 @@
+{
+  "firstYear": 2019,
+  "lastYear": 2025,
+  "bands": [
+    {
+      "min": 1,
+      "color": "#398390",
+      "cells": 3968,
+      "accidents": 11806
+    },
+    {
+      "min": 10,
+      "color": "#50bda8",
+      "cells": 2266,
+      "accidents": 77750
+    },
+    {
+      "min": 100,
+      "color": "#a6ecb9",
+      "cells": 790,
+      "accidents": 173743
+    },
+    {
+      "min": 500,
+      "color": "#ff985c",
+      "cells": 198,
+      "accidents": 141430
+    },
+    {
+      "min": 1000,
+      "color": "#ffe579",
+      "cells": 113,
+      "accidents": 169912
+    }
+  ]
+}

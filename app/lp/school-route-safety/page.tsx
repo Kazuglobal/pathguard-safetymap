@@ -2,7 +2,7 @@ import Link from "next/link"
 import { MapPinned } from "lucide-react"
 import { BRAND } from "@/lib/brand"
 import { SCHOOL_ROUTE_SOURCES } from "@/lib/accidents/school-route-sources"
-import { SCHOOL_ROUTE_GUIDE_UPDATED, absoluteUrl, breadcrumbList, jsonLdString, publicPageMetadata } from "@/lib/seo"
+import { SCHOOL_ROUTE_GUIDE_UPDATED, absoluteUrl, breadcrumbList, jsonLdString, primaryImageOfPage, publicPageMetadata } from "@/lib/seo"
 import { MapExample } from "./map-example"
 import { LocalMaps } from "./local-maps"
 import { PrintSheet } from "./print-sheet"
@@ -36,6 +36,7 @@ const schema = {
   inLanguage: "ja-JP",
   citation: [...SCHOOL_ROUTE_SOURCES.map(row => row.url), ...Object.values(sources)],
   dateModified: SCHOOL_ROUTE_GUIDE_UPDATED,
+  primaryImageOfPage: primaryImageOfPage(path),
   isPartOf: { "@id": absoluteUrl("/#website") },
   breadcrumb: breadcrumbList([{ name: title, path }]),
 }
