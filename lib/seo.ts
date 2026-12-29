@@ -34,8 +34,28 @@ export function breadcrumbList(pages: readonly { name: string; path: string }[])
 
 export const DEFAULT_SHARE_IMAGE = "/images/lp/og-share.png"
 
+/** 本文に掲載した図を構造化データ・共有カード・サイトマップでも参照する。 */
+export const MAP_FIGURES = {
+  "/accidents": {
+    url: "/images/lp/traffic-accidents-japan-2019-2025.png", width: 1440, height: 1440,
+    alt: "2019〜2025年の平日朝・午後の全国の人身事故の分布。首都圏や京阪神などに件数の多い区画が集まっている。",
+  },
+  "/lp/school-route-safety": {
+    url: "/images/lp/school-route-example.png", width: 1600, height: 840,
+    alt: "架空の通学路。旗の集合場所から①公園の角を曲がり、②駐車場の出入口を通って学校へ向かう。",
+  },
+}
+
+const figures = new Map(Object.entries(MAP_FIGURES))
+
+export function primaryImageOfPage(path: keyof typeof MAP_FIGURES) {
+  const { url, width, height, alt } = MAP_FIGURES[path]
+  return { "@type": "ImageObject", url: absoluteUrl(url), contentUrl: absoluteUrl(url), width, height, caption: alt }
+}
+
 export function publicPageMetadata(path: string, title: string, description: string): Metadata {
   const shareTitle = `${title} | ${BRAND.name}`
+  const figure = figures.get(path)
   return {
     title,
     description,
@@ -47,13 +67,13 @@ export function publicPageMetadata(path: string, title: string, description: str
       type: "website",
       siteName: BRAND.name,
       locale: "ja_JP",
-      images: [{ url: DEFAULT_SHARE_IMAGE, alt: BRAND.name }],
+      images: [figure ?? { url: DEFAULT_SHARE_IMAGE, alt: BRAND.name }],
     },
     twitter: {
       card: "summary_large_image",
       title: shareTitle,
       description,
-      images: [DEFAULT_SHARE_IMAGE],
+      images: [figure ? { url: figure.url, alt: figure.alt } : DEFAULT_SHARE_IMAGE],
     },
   }
 }
@@ -96,24 +116,25 @@ export const ROBOTS_DISALLOW = [
 
 export interface StaticSitemapPage {
   path: string
+  image?: string
   lastModified?: string
   changeFrequency: "daily" | "weekly" | "monthly" | "yearly"
   priority: number
 }
 
 // 内容を改訂した日だけ変更する。ビルド日を更新日として送信しない。
-export const SCHOOL_ROUTE_GUIDE_UPDATED = "2026-12-28"
-export const ACCIDENT_MAP_UPDATED = "2026-12-28"
+export const SCHOOL_ROUTE_GUIDE_UPDATED = "2026-12-29"
+export const ACCIDENT_MAP_UPDATED = "2026-12-29"
 export const ACCIDENT_REPORT_UPDATED = "2026-12-28"
 
 /** ログインなしで見られる、検索に出したいページ */
 export const STATIC_SITEMAP_PAGES: readonly StaticSitemapPage[] = [
   { path: "/lp", changeFrequency: "weekly", priority: 1 },
-  { path: "/lp/school-route-safety", lastModified: SCHOOL_ROUTE_GUIDE_UPDATED, changeFrequency: "monthly", priority: 0.9 },
+  { path: "/lp/school-route-safety", image: MAP_FIGURES["/lp/school-route-safety"].url, lastModified: SCHOOL_ROUTE_GUIDE_UPDATED, changeFrequency: "monthly", priority: 0.9 },
   { path: "/school-route-news", changeFrequency: "daily", priority: 0.9 },
   { path: "/safe-magazine", changeFrequency: "weekly", priority: 0.8 },
   { path: "/landing", changeFrequency: "daily", priority: 0.7 },
-  { path: "/accidents", lastModified: ACCIDENT_MAP_UPDATED, changeFrequency: "monthly", priority: 0.7 },
+  { path: "/accidents", image: MAP_FIGURES["/accidents"].url, lastModified: ACCIDENT_MAP_UPDATED, changeFrequency: "monthly", priority: 0.7 },
   { path: "/accidents/prefectures", lastModified: ACCIDENT_REPORT_UPDATED, changeFrequency: "yearly", priority: 0.7 },
   { path: "/accidents/replay", changeFrequency: "monthly", priority: 0.7 },
   { path: "/safety-quest", changeFrequency: "monthly", priority: 0.6 },

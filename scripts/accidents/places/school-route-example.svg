@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="840" viewBox="0 0 800 420">
+  <title>通学路の記入例。集合場所から公園の角、駐車場の出入口を経て学校へ</title>
+  <defs>
+    <g id="tree">
+      <circle cy="4" r="21" fill="#b4d3af"/>
+      <circle r="21" fill="#51986e"/>
+      <circle cx="-5" cy="-5" r="14" fill="#70b486"/>
+      <path d="M-9-4q-1-7 7-7" fill="none" stroke="#a3d79a" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <g id="house">
+      <path fill="#e1d7c4" d="M-37-22h74v50h-74z"/>
+      <path fill="#d3be9c" d="M-37-26h74v49h-74z"/>
+      <path fill="#e9d4b4" d="M-37-26h74L17-2h-34z"/>
+      <path fill="#c3ad8a" d="M37-26v49L17-2z"/>
+    </g>
+    <g id="car">
+      <rect x="-14" y="-26" width="28" height="52" rx="7" fill="currentColor"/>
+      <path fill="#35505b" d="M-10-15h20l-2 10H-8zM-10 17h20l-2-7H-8z"/>
+    </g>
+    <path id="arrow" d="M-7-8 5 0-7 8" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="5"/>
+    <g id="pin">
+      <circle r="36" fill="white"/>
+      <circle r="30" stroke="#143e39" stroke-width="5" fill="#ffd05a"/>
+    </g>
+  </defs>
+  <rect width="800" height="420" fill="#f3ecdf"/>
+  <!-- 道路と横断歩道 -->
+  <g fill="none" stroke="white" stroke-width="72">
+    <path d="M-10 301H810M281-10v450M280 147h530M694-10v450"/>
+    <path d="M470 147v157M-5 179h162M91 302v128M367 301v129M537 301v129" stroke-width="24"/>
+  </g>
+  <path d="M249 237h64M348 114v66M661 227h67" stroke="#dadfd9" stroke-width="28" stroke-dasharray="6 6"/>
+  <!-- 公園の小道と、見通しを遮る塀 -->
+  <rect x="-14" y="-14" width="259" height="279" rx="23" fill="#cee4b8"/>
+  <path d="M-8 125Q75 170 118 130T174-6M83 143Q93 196 179 257" fill="none" stroke="#fff5d6" stroke-width="26"/>
+  <use xlink:href="#tree" x="31" y="32"/><use xlink:href="#tree" x="73" y="56"/>
+  <use xlink:href="#tree" x="109" y="31"/><use xlink:href="#tree" x="194" y="108"/>
+  <use xlink:href="#tree" x="159" y="152"/><use xlink:href="#tree" x="34" y="222"/>
+  <use xlink:href="#tree" x="71" y="197"/><use xlink:href="#tree" x="209" y="190"/>
+  <path d="M125 253h97q11 0 11-11v-86" fill="none" stroke="#776d61" stroke-width="10" stroke-linecap="square"/>
+  <path d="M125 253h97q11 0 11-11v-86" fill="none" stroke="#b8aa93" stroke-width="7" stroke-dasharray="15 3"/>
+  <g fill="#983">
+    <use xlink:href="#house" x="380" y="55"/>
+    <use xlink:href="#house" x="382" y="222"/>
+    <use xlink:href="#house" x="549" y="222"/>
+    <use xlink:href="#house" x="784" y="221"/>
+    <use xlink:href="#house" x="785" y="385"/>
+    <use xlink:href="#house" x="455" y="385"/>
+    <use xlink:href="#house" x="198" y="386"/>
+  </g>
+  <use xlink:href="#tree" x="615" y="372"/><use xlink:href="#tree" x="590" y="399"/>
+  <use xlink:href="#tree" x="217" y="378"/><use xlink:href="#tree" x="327" y="402"/>
+  <use xlink:href="#tree" x="621" y="224"/><use xlink:href="#tree" x="765" y="47"/>
+  <!-- 駐車場の出入口 -->
+  <path fill="#ccd6de" d="M436 0h154v100h-52v40h-62v-40h-40z"/>
+  <path d="M447 0v72h132V0M491 0v72M535 0v72" fill="none" stroke="white" stroke-width="4"/>
+  <use xlink:href="#car" x="470" y="36" color="#e67e58"/>
+  <use xlink:href="#car" x="513" y="36" color="#5487ba"/>
+  <path d="M436 100h40M538 100h52" stroke="#748791" stroke-width="6"/>
+  <!-- 時計台のある学校 -->
+  <path fill="#f6cf78" stroke="#73523f" stroke-width="4" d="M611 45h162v55H611z"/>
+  <path fill="#d36546" stroke="#73523f" stroke-width="4" stroke-linejoin="round" d="M607 51V36h170v15z"/>
+  <path fill="#fff2c7" stroke="#73523f" stroke-width="4" d="M664 38 694 14 724 38v62h-60z"/>
+  <path d="m657 39 37-29 37 29" fill="none" stroke="#ae432b" stroke-width="9" stroke-linecap="round"/>
+  <path stroke="#426d76" stroke-width="20" stroke-dasharray="12 6" d="M621 73h32m81 0h32"/>
+  <circle cx="694" cy="49" r="15" stroke="#4b473c" stroke-width="3" fill="white"/>
+  <path d="M694 39v11l8 3" fill="none" stroke="#4b473c" stroke-width="3"/>
+  <path d="M682 101V75h24v26" fill="#755440"/>
+  <!-- 集合場所を示す旗、経路、点検する場所の番号 -->
+  <path d="M90 357H18l15 20-15 20h72" fill="#e36542" stroke="#8b402c" stroke-width="3"/>
+  <path d="M90 407v-70" stroke="#204a41" stroke-width="7" stroke-linecap="round"/>
+  <path d="M90 341v-40h191V147h413v-38" fill="none" stroke="#086c53" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="90" cy="339" r="16" fill="white" stroke="#086c53" stroke-width="8"/>
+  <use xlink:href="#arrow" x="175" y="301"/>
+  <use xlink:href="#arrow" transform="translate(281 216) rotate(-90)"/>
+  <use xlink:href="#arrow" x="394" y="147"/><use xlink:href="#arrow" x="601" y="147"/>
+  <use xlink:href="#pin" x="281" y="301"/><use xlink:href="#pin" x="507" y="147"/>
+  <path d="m273 291 9-7v33m-9 0h18m204-180c1-13 25-13 22 1-1 6-15 15-21 25h23" fill="none" stroke="#143e39" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

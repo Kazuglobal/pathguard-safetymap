@@ -47,6 +47,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const pages: MetadataRoute.Sitemap = STATIC_SITEMAP_PAGES.map((page) => ({
     url: absoluteUrl(page.path),
+    images: page.image ? [absoluteUrl(page.image)] : undefined,
     lastModified:
       page.path === "/school-route-news"
         ? latestDate([latestNewsDate, editorialMapsUpdated])
