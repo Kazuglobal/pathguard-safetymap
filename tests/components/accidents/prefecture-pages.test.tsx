@@ -7,7 +7,8 @@ import { PrefectureLinks } from '@/components/accidents/prefecture-links'
 import sitemap from '@/app/sitemap'
 import { parseAreaIndex } from '@/lib/accidents/areas'
 import { readExplorerState } from '@/lib/accidents/explorer-url'
-import { ACCIDENT_PLACES_META } from '@/lib/accidents/places'
+import { placeSubtitle, placeTitle } from '@/lib/accidents/place-text'
+import { ACCIDENT_PLACES_META, DEFAULT_FILTERS, accidentOf, parsePlaceFile, rankPlaces } from '@/lib/accidents/places'
 import { ACCIDENT_SOURCE } from '@/lib/accidents/prefectures'
 import { schoolRouteSources } from '@/lib/accidents/school-route-sources'
 import { WEEKDAY_CSV, weekdayHours } from '@/lib/accidents/weekday-hours'
@@ -42,6 +43,41 @@ function checkWeekdays(doc: Document, code = 'jp') {
   return schema
 }
 
+const nameSources = ['https://www.openstreetmap.org/copyright', 'https://www.e-stat.go.jp/gis']
+
+function checkIntersections(doc: Document, code: string) {
+  expect(doc.querySelector('nav a[href="#intersections"]')).toBeTruthy()
+  const section = doc.getElementById('intersections')!
+  expect(section.textContent).toContain('全年齢')
+  expect(section.textContent).toContain('交通量')
+  for (const url of [ACCIDENT_SOURCE, ...nameSources]) expect(section.querySelector(`a[href="${url}"]`)).toBeTruthy()
+  const file = parsePlaceFile(read('regions/' + code))
+  const filters = { ...DEFAULT_FILTERS, scope: 'intersection' } as const
+  const ranked = rankPlaces(file.places, filters)
+  const expected = ranked.filter(item => item.count >= ranked[2].count)
+  const rows = [...section.querySelectorAll('tbody tr')]
+  expect(rows).toHaveLength(expected.length)
+  rows.forEach((row, i) => {
+    const { place, count } = expected[i]
+    const link = row.querySelector('th a')!
+    expect(link.textContent).toContain(placeTitle(place))
+    expect(row.textContent).toContain(placeSubtitle(place))
+    const params = new URL(link.getAttribute('href')!, absoluteUrl('/'))
+    expect(params.pathname).toBe('/accidents')
+    const prefecture = place.area.code.slice(0, 2)
+    expect(readExplorerState(params.searchParams)).toEqual({
+      area: { prefecture, municipality: '' }, filters, placeId: place.id,
+    })
+    // 全国の表も、前回閲覧した町に復帰しないよう都道府県を指定する。リンク先で見える上位に入ること。
+    const target = code === 'jp' ? rankPlaces(parsePlaceFile(read('regions/' + prefecture)).places, filters) : ranked
+    expect(target.slice(0, ACCIDENT_PLACES_META.regionTop).find(item => item.place.id === place.id)?.count).toBe(count)
+    const records = Array.from(place.records, accidentOf)
+    const during = (start: number, end: number) => records.filter(r => !r.dayOff && r.hour >= start && r.hour < end).length
+    expect([...row.querySelectorAll('td')].map(cell => Number(cell.textContent)))
+      .toEqual([count, during(7, 9), during(14, 17)])
+  })
+}
+
 describe('都道府県別の交通事故統計', () => {
   it('全国の都道府県別と時間帯別の合計は一致し、全47地域への直接リンクがある', async () => {
     const doc = new DOMParser().parseFromString(renderToStaticMarkup(await NationalReport()), 'text/html')
@@ -51,19 +87,23 @@ describe('都道府県別の交通事故統計', () => {
     expect([...doc.querySelectorAll('#regions a')].map(a => a.getAttribute('href')))
       .toEqual(TOWN_PREFECTURES.map(({ code }) => `${path}/${code}`))
     expect(doc.querySelectorAll('#hourly tbody tr')).toHaveLength(24)
-    const datasets = checkWeekdays(doc).hasPart
+    checkIntersections(doc, 'jp')
+    const schema = checkWeekdays(doc)
+    expect(schema.citation).toEqual([ACCIDENT_SOURCE, ...nameSources])
+    const datasets = schema.hasPart
     expect(datasets).toHaveLength(2)
     for (const [i, csv] of [WEEKDAY_CSV, WEEKDAY_TOWNS_CSV].entries()) {
       const dataset = datasets[i]
       expect(dataset['@type']).toBe('Dataset')
       expect(dataset.citation).toBe(ACCIDENT_SOURCE)
+      expect(doc.body.textContent).toContain(`CSV更新日 ${dataset.dateModified.replaceAll('-', '/')}`)
       expect(dataset.distribution.contentUrl).toBe(absoluteUrl(csv))
       const section = doc.getElementById(new URL(dataset.url).hash.slice(1))
       expect(section?.textContent).toContain(dataset.name)
       expect(section?.textContent).toContain(dataset.description)
       expect(section?.querySelector(`a[href="${csv}"][download]`)).toBeTruthy()
     }
-    expect(doc.querySelectorAll('table')).toHaveLength(3)
+    expect(doc.querySelectorAll('table')).toHaveLength(4)
     for (const table of doc.querySelectorAll('#regions table, #hourly table')) {
       const rows = [...table.querySelectorAll('tbody tr')]
       for (const [column, counts] of [NATIONAL_HOURS.walk, NATIONAL_HOURS.bike].entries()) {
@@ -104,7 +144,8 @@ describe('都道府県別の交通事故統計', () => {
     expect(doc.querySelector('a[href="/accidents/prefectures"]')).toBeTruthy()
     expect(doc.querySelectorAll('#hourly tbody tr')).toHaveLength(24)
     checkWeekdays(doc, code)
-    expect(doc.querySelectorAll('table')).toHaveLength(4)
+    checkIntersections(doc, code)
+    expect(doc.querySelectorAll('table')).toHaveLength(5)
     expect(doc.querySelector('a[href="#weekday-towns"]')).toBeTruthy()
     const townRows = [...doc.querySelectorAll('#weekday-towns tbody')]
     const allDays = [...doc.querySelectorAll('#municipalities tbody tr')]
@@ -151,7 +192,7 @@ describe('都道府県別の交通事故統計', () => {
     expect(schema.url).toBe(absoluteUrl(path))
     expect(schema.breadcrumb.itemListElement.at(-1).item).toBe(schema.url)
     const urls = schoolRouteSources(code).map(item => item.url)
-    expect(schema.citation).toEqual([ACCIDENT_SOURCE, ...urls])
+    expect(schema.citation).toEqual([ACCIDENT_SOURCE, ...urls, ...nameSources])
     expect([...doc.querySelectorAll('#school-route a[href^="https://"]')].map(a => a.getAttribute('href')))
       .toEqual([...urls, ACCIDENT_SOURCE])
     for (const time of ['morning', 'afternoon']) {

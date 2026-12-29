@@ -183,6 +183,22 @@ test.describe('公開ページの検索導線', () => {
     await expect(page.getByRole('searchbox')).toHaveCount(0)
   })
 
+  test('全国の交差点の表から、保存した町の影響を受けず該当地点と同じ件数を開ける', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('pathguardian:accidents-area:v1', JSON.stringify({ prefecture: '08', town: '08201' }))
+    })
+    await page.goto('/accidents/prefectures')
+    await page.locator('nav a[href="#intersections"]').click()
+    const row = page.locator('#intersections tbody tr').filter({ hasText: '大原交差点' })
+    await expect(row.locator('td')).toHaveText(['86', '3', '11'])
+    await row.getByRole('link').click()
+    await expect(page).toHaveURL(/\/accidents\?prefecture=13&kind=intersection&place=3567255-13966062$/)
+    await expect(page.getByRole('heading', { name: '東京都で事故が多い場所' })).toBeVisible()
+    const selected = page.locator('ol button[aria-expanded="true"]').filter({ hasText: '大原交差点' })
+    await expect(selected).toBeVisible()
+    await expect(selected).toContainText('86件')
+  })
+
   test('保存した町があっても都道府県一覧のリンク先に戻れる', async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem('pathguardian:accidents-area:v1', JSON.stringify({ prefecture: '08', town: '08201' }))

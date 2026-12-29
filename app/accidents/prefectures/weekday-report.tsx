@@ -11,6 +11,8 @@ import areas from '@/public/data/accidents/areas.json'
 import { statisticsTable } from './hourly-table'
 
 const { first, last } = TOWN_YEARS
+// 交差点の表など、ページだけを更新した日と区別する。
+const csvUpdated = '2026-12-28'
 const datasetName = '平日の交通事故件数（全国・都道府県別）'
 const description = `${first}〜${last}年に全国で起きた平日の人身事故${countText(sum(weekdayHours().map(([all]) => all)))}を、発生時刻と都道府県別に集計しました。土日祝、高速道路・自動車専用道、位置が分からない事故を除きます。`
 const townName = '市区町村別の平日朝・午後の交通事故件数'
@@ -20,7 +22,7 @@ function dataset(id: string, name: string, description: string, csv: string) {
   const url = absoluteUrl('/accidents/prefectures#' + id)
   return {
     '@type': 'Dataset', '@id': url, url, name, description,
-    creator: OPERATOR_SCHEMA, dateModified: ACCIDENT_REPORT_UPDATED, citation: ACCIDENT_SOURCE,
+    creator: OPERATOR_SCHEMA, dateModified: csvUpdated, citation: ACCIDENT_SOURCE,
     temporalCoverage: `${first}-01-01/${last}-12-31`,
     spatialCoverage: { '@type': 'Place', name: '日本' },
     variableMeasured: ['人身事故件数', '歩行者が関わった事故件数', '自転車が関わった事故件数'],
@@ -107,7 +109,8 @@ export function WeekdayReport({ code, name }: { code?: string; name: string }) {
         )}
         <p className="mt-3 text-ink-soft">
           警察庁「<a href={ACCIDENT_SOURCE} className="underline underline-offset-4">交通事故統計情報のオープンデータ</a>」の本票を{BRAND.name}（{BRAND.operator.name}）が集計・加工。
-          <time dateTime={ACCIDENT_REPORT_UPDATED}>{ACCIDENT_REPORT_UPDATED.replaceAll('-', '/')}</time> 更新
+          ページ更新日 <time dateTime={ACCIDENT_REPORT_UPDATED}>{ACCIDENT_REPORT_UPDATED.replaceAll('-', '/')}</time>
+          （CSV更新日 {csvUpdated.replaceAll('-', '/')}）
         </p>
       </div>
     </section>
