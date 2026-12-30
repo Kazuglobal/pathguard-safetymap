@@ -2,6 +2,7 @@ import { redirect } from "next/navigation"
 import { createServerClient } from "@/lib/supabase-server"
 import RegisterForm from "@/components/auth/register-form"
 import { AuthShell } from "@/components/auth/auth-shell"
+import { isDemoAccountEmail } from "@/lib/auth/demo-account"
 import type { Metadata } from "next"
 
 export const metadata: Metadata = {
@@ -17,11 +18,12 @@ export default async function RegisterPage({ searchParams }: { searchParams?: Pr
   // Supabase クライアントを取得（Next.js 15 の async cookies() API 対応）
   const supabase = await createServerClient()
 
+  // ログイン画面と同じく getUser で確かめる。デモを試している人は、そのまま登録へ進めるように移さない
   const {
-    data: { session },
-  } = await supabase.auth.getSession()
+    data: { user },
+  } = await supabase.auth.getUser()
 
-  if (session) {
+  if (user && !isDemoAccountEmail(user.email)) {
     redirect(nextPath ?? "/map")
   }
 

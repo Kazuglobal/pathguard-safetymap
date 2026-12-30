@@ -19,6 +19,7 @@ import { useToast } from "@/components/ui/use-toast"
 import { AlertCircle, Mail } from "lucide-react"
 import { DUPLICATE_EMAIL_MESSAGE, resolveAuthErrorMessage } from "@/lib/auth/error-messages"
 import { EMAIL_PLACEHOLDER, emailInputError } from "@/lib/auth/form-copy"
+import { endDemoSession } from "@/lib/auth/sign-out"
 import { isPasswordValid, PASSWORD_MIN_LENGTH, PASSWORD_RULES_ERROR } from "@/lib/auth/password-rules"
 import { PRODUCT_FACTS } from "@/lib/product-facts"
 
@@ -63,6 +64,9 @@ export default function RegisterForm({ nextPath }: { nextPath?: string } = {}) {
     setIsLoading(true)
 
     try {
+      // 確認メールを待つ間もデモのログインが残ると、登録した人が自分の情報を共用のデモに入れてしまう。
+      // signUp のあとに終えると、確認のリンクに使う情報まで消えるので、先に終える
+      await endDemoSession(supabase)
       // 氏名は預からない(UIUX改装 項目55)。user_metadata には何も入れない
       const { data, error } = await supabase.auth.signUp({ email: normalizedEmail, password })
 

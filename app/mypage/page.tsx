@@ -12,6 +12,7 @@ import { useMissions } from "@/hooks/use-missions"
 import { usePushSubscription } from "@/hooks/use-push-subscription"
 import { useUserRoutes } from "@/hooks/use-user-routes"
 import { LOGGED_OUT_PATH } from "@/lib/auth/login-path"
+import { signOut } from "@/lib/auth/sign-out"
 import { BRAND } from "@/lib/brand"
 import { useDangerReportSignedImageUrls } from "@/lib/danger-report-image-access"
 import { tankenTokens } from "@/lib/design/tanken"
@@ -166,7 +167,7 @@ export default function MyPage() {
     signOutInFlightRef.current = true
     setIsSigningOut(true)
     try {
-      await supabase.auth.signOut()
+      await signOut(supabase)
       // この端末に残した通学路の元の線(自宅・学校の位置)も消す
       clearAllLocalRouteGeometry()
       router.replace(LOGGED_OUT_PATH)

@@ -19,11 +19,13 @@ let authCallback: AuthCallback | null = null
 const fakeSupabase = {
   auth: {
     getUser: vi.fn(),
+    // ログアウトの範囲は、そのときログインしている人で決まる(lib/auth/sign-out.ts)
+    getSession: vi.fn(async () => ({ data: { session: (await fakeSupabase.auth.getUser()).data }, error: null })),
     onAuthStateChange: vi.fn((cb: AuthCallback) => {
       authCallback = cb
       return { data: { subscription: { unsubscribe: vi.fn() } } }
     }),
-    signOut: vi.fn(async () => {
+    signOut: vi.fn(async (_options?: { scope: string }) => {
       // 本物と同じく、サインアウト中に SIGNED_OUT が届く
       authCallback?.("SIGNED_OUT", null)
       return { error: null }
@@ -63,6 +65,7 @@ vi.mock("@/components/notices/privacy-update-notice", () => ({
 }))
 
 import { LayoutProvider } from "@/components/providers/layout-provider"
+import { DEMO_ACCOUNT_EMAIL } from "@/lib/auth/demo-account"
 
 const fetchMock = vi.fn()
 
@@ -216,8 +219,19 @@ describe("ログアウト時の移動", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "ログアウト" }))
 
-    expect(fakeSupabase.auth.signOut).toHaveBeenCalledTimes(1)
+    expect(fakeSupabase.auth.signOut).toHaveBeenCalledExactlyOnceWith({ scope: "global" })
     expect(router.replace).toHaveBeenCalledTimes(1)
+    expect(router.replace).toHaveBeenCalledWith("/login?loggedOut=1")
+  })
+
+  it("デモのログアウトはこの端末だけにする(ほかの人が試しているデモは続けられる)", async () => {
+    fakeSupabase.auth.getUser.mockResolvedValue({ data: { user: { id: "demo", email: DEMO_ACCOUNT_EMAIL } }, error: null })
+    render(<LayoutProvider>本文</LayoutProvider>)
+    await waitFor(() => expect(screen.getByTestId("nav")).toHaveAttribute("data-status", "authenticated"))
+
+    await userEvent.click(screen.getByRole("button", { name: "ログアウト" }))
+
+    expect(fakeSupabase.auth.signOut).toHaveBeenCalledExactlyOnceWith({ scope: "local" })
     expect(router.replace).toHaveBeenCalledWith("/login?loggedOut=1")
   })
 })
