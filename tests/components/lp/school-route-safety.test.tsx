@@ -137,6 +137,11 @@ it("記入例と紙の記入欄を同じガイドに置き、名前や住所を�
   expect(page.querySelector('a[href="#example"]')).toBeTruthy()
   expect(page.querySelector("#example")).toBeTruthy()
   expect(page.querySelector("button")?.textContent).toContain("印刷")
+  const pdf = "/data/lp/school-route-map-worksheet.pdf"
+  const handout = page.querySelector(`a[href="${pdf}"]`)
+  expect(handout?.textContent).toContain("点検シートと記入例")
+  expect(handout?.textContent).toContain("PDF")
+  expect(readFileSync(`public${pdf}`).subarray(0, 5).toString()).toBe("%PDF-")
   expect(page.querySelector("form, input:not([type=checkbox]), textarea")).toBeNull()
   const paper = page.querySelector("#paper-map table")!
   expect(paper.querySelectorAll("tbody tr")).toHaveLength(3)

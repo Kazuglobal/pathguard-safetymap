@@ -355,6 +355,13 @@ test.describe('公開ページの検索導線', () => {
       await expect(sources.getByRole('link', { name: /横浜市の/ })).toBeVisible()
       await expect(guide.getByRole('img', { name: /架空の通学路/ })).toBeVisible()
       await expect(guide.getByRole('button', { name: /点検シートを印刷/ })).toHaveCount(0)
+      const handout = guide.getByRole('link', { name: /点検シートと記入例.*PDF/ })
+      await expect(handout).toBeVisible()
+      const pdfPath = '/data/lp/school-route-map-worksheet.pdf'
+      await expect(handout).toHaveAttribute('href', pdfPath)
+      const pdf = await page.request.get(pdfPath)
+      expect(pdf.status()).toBe(200)
+      expect(pdf.headers()['content-type']).toMatch(/^application\/pdf\b/i)
       await expect(guide.getByRole('checkbox')).toHaveCount(5)
       await expect(guide.locator('table:visible')).toHaveCount(0)
       const progress = guide.locator('#inspection-status')
