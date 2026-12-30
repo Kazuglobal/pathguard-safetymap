@@ -260,18 +260,17 @@ const PAID_API_POLICY: Record<PaidApiKind, {
 // are ordered from shortest to longest, so a rejection returns its latest reset.
 const BUDGET_SCRIPT = `
 local cost = tonumber(ARGV[1])
-local warning = 0
 for i = #KEYS, 1, -1 do
   local current = tonumber(redis.call('GET', KEYS[i]) or '0')
   local maximum = tonumber(ARGV[2*i])
   if current + cost > maximum then return {0, i} end
-  if current < maximum * 0.8 and current + cost >= maximum * 0.8 then warning = i end
 end
+local result = {1, 0}
 for i = 1, #KEYS do
-  redis.call('INCRBY', KEYS[i], cost)
+  result[i + 2] = redis.call('INCRBY', KEYS[i], cost)
   redis.call('PEXPIREAT', KEYS[i], tonumber(ARGV[2*i+1]))
 end
-return {1, 0, warning}
+return result
 `
 
 type Window = { key: string; limit: number; reset: number; label: string }
@@ -318,11 +317,12 @@ async function checkSharedBudget(kind: string, cost = 1, personal?: Window): Pro
   if (!loaded.modules) return fallbackResult('module_import_failed', loaded.error, true)
   try {
     const redis = new loaded.modules.Redis(redisOptions())
-    const [allowed, index, warning] = await redis.eval<string[], [number, number, number?]>(
+    const [allowed, index, ...totals] = await redis.eval<string[], number[]>(
       BUDGET_SCRIPT, windows.map(w => w.key),
       [String(cost), ...windows.flatMap(w => [String(w.limit), String(w.reset)])],
     )
-    const label = warning && windows[warning - 1]?.label
+    // この 1 回で 80% に届いた枠を、まとめて 1 行に出す(本人の枠だけのときは出さない)
+    const label = windows.filter((w, i) => totals[i] >= w.limit * 0.8 && totals[i] - cost < w.limit * 0.8).map(w => w.label).join()
     if (label && label !== 'user') console.warn('[budget] 80% reached', { kind, label })
     return Number(allowed) === 1 ? { success: true }
       : { success: false, reset: windows[index - 1]?.reset ?? windows[0].reset }

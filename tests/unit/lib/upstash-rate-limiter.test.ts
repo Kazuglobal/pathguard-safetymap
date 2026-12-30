@@ -526,3 +526,36 @@ describe("checkPaidApiRateLimit", () => {
     consoleError.mockRestore()
   })
 })
+
+describe("the note that 80% of a budget has been used", () => {
+  // 早く戻る順: 全体の 1 分(1000) → 本人の 1 日(30) → 全体の 1 日(1000) → 全体の 1 か月(1000)。数は 1 回ぶん足したあとの値
+  it.each([
+    ["one app-wide budget reaches it", 1, [1, 1, 800, 1], "DAY"],
+    ["it is passed in one step", 3, [3, 3, 802, 3], "DAY"],
+    ["two app-wide budgets reach it at once", 1, [1, 1, 800, 800], "DAY,MONTH"],
+    ["the person's own day reaches it at the same time", 1, [1, 24, 800, 1], "user,DAY"],
+    ["only the person's own day reaches it", 1, [1, 24, 1, 1], null],
+    ["it was reached before, or not yet", 1, [1, 1, 801, 799], null],
+  ])("when %s", async (_name, cost, totals, label) => {
+    vi.resetModules()
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://example.invalid")
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token")
+    for (const period of ["MINUTE", "DAY", "MONTH"]) vi.stubEnv(`GLOBAL_AI_${period}_UNITS`, "1000")
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-09-04T01:00:00Z"))
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    try {
+      mocks.limit.mockReset().mockImplementation(async () => ({ success: true, reset: Date.now() + 1_000 }))
+      mocks.eval.mockReset().mockResolvedValueOnce([1, 0, ...totals])
+      const { checkPaidApiRateLimit } = await import("@/lib/upstash-rate-limiter")
+      await expect(checkPaidApiRateLimit("ai", "user-1", cost)).resolves.toEqual({ success: true })
+      expect(warn.mock.calls).toEqual(label ? [["[budget] 80% reached", { kind: "ai", label }]] : [])
+      // Redis の中で動く文が、足したあとの数を枠の順に返すこと(ここでは動かせないので、文で確かめる)
+      expect(mocks.eval.mock.calls[0][0]).toContain("result[i + 2] = redis.call('INCRBY', KEYS[i], cost)")
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllEnvs()
+      warn.mockRestore()
+    }
+  })
+})
