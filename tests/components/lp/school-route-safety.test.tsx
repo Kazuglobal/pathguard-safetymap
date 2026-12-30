@@ -87,6 +87,15 @@ it("20政令市とその区で市の資料を開き、区名が同じ別の市�
   expect(sourceForArea("14", { code: "14204", name: "鎌倉市" })).toBeUndefined()
 })
 
+it("東京23区で選択した区の公的資料を案内し、調査の対象範囲を明記する", () => {
+  const areas = parseAreaIndex(JSON.parse(readFileSync("public/data/accidents/areas.json", "utf8")))
+  const wards = areas.towns.filter(area => area.code.startsWith("131") && area.name.endsWith("区"))
+  expect(wards).toHaveLength(23)
+  for (const ward of wards) expect(sourceForArea("13", ward)?.name).toBe(ward.name)
+  expect(sourceForArea("13", { code: "13105", name: "文京区" })?.label).toContain("通学路以外も含む")
+  expect(sourceForArea("13", { code: "13201", name: "八王子市" })).toBeUndefined()
+})
+
 it("同名の清水町と県資料に収録された市をそれぞれの資料に案内する", () => {
   expect(sourceForArea("01", { code: "01636", name: "清水町" })?.url).toContain("town.shimizu.hokkaido.jp/")
   expect(sourceForArea("22", { code: "22341", name: "清水町" })?.url).toContain("town.shimizu.shizuoka.jp/")

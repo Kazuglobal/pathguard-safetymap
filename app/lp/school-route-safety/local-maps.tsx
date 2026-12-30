@@ -28,7 +28,7 @@ export function LocalMaps() {
       <div id="school-sources" className="mt-7">
         <h3 className="text-lg font-bold">通学路マップと点検結果</h3>
         <p className="my-2 text-sm leading-6">
-          47都道府県から、国・自治体・学校が公開した資料を{SCHOOL_ROUTE_SOURCES.length}件集めました。地図、点検結果、対策方針など、資料ごとに学校名や年度を確認してください。
+          47都道府県から、国・自治体・学校が公開した資料を{SCHOOL_ROUTE_SOURCES.length}件集めました。通学路図や点検結果のほか、地域の交通対策やヒヤリハットの地図もあります。対象の学校や地域、調査年を確認してください。
           資料名から掲載元を開けます。都道府県名を選ぶと、同じ市区町村の資料と交通事故マップ、平日の朝と午後の件数を見比べられます。
         </p>
         <div className="divide-y divide-ink-faint border-y border-ink-faint">
