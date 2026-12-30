@@ -266,17 +266,18 @@ const PAID_API_POLICY: Record<PaidApiKind, {
 // are ordered from shortest to longest, so a rejection returns its latest reset.
 const BUDGET_SCRIPT = `
 local cost = tonumber(ARGV[1])
+local warning = 0
 for i = #KEYS, 1, -1 do
   local current = tonumber(redis.call('GET', KEYS[i]) or '0')
   local maximum = tonumber(ARGV[2*i])
   if current + cost > maximum then return {0, i} end
+  if current < maximum * 0.8 and current + cost >= maximum * 0.8 then warning = i end
 end
-local result = {1, 0}
 for i = 1, #KEYS do
-  result[i + 2] = redis.call('INCRBY', KEYS[i], cost)
+  redis.call('INCRBY', KEYS[i], cost)
   redis.call('PEXPIREAT', KEYS[i], tonumber(ARGV[2*i+1]))
 end
-return result
+return {1, 0, warning}
 `
 
 type Window = { key: string; limit: number; reset: number; label: string }
@@ -323,12 +324,11 @@ async function checkSharedBudget(kind: string, cost = 1, personal?: Window): Pro
   if (!loaded.modules) return fallbackResult('module_import_failed', loaded.error, true)
   try {
     const redis = new loaded.modules.Redis(redisOptions())
-    const [allowed, index, ...totals] = await redis.eval<string[], number[]>(
+    const [allowed, index, warning] = await redis.eval<string[], [number, number, number?]>(
       BUDGET_SCRIPT, windows.map(w => w.key),
       [String(cost), ...windows.flatMap(w => [String(w.limit), String(w.reset)])],
     )
-    // この 1 回で 80% に届いた枠を、まとめて 1 行に出す(本人の枠だけのときは出さない)
-    const label = windows.filter((w, i) => totals[i] >= w.limit * 0.8 && totals[i] - cost < w.limit * 0.8).map(w => w.label).join()
+    const label = warning && await labelsReached(redis, windows, cost, warning)
     if (label && label !== 'user') console.warn('[budget] 80% reached', { kind, label })
     if (Number(allowed) === 1) return { success: true }
     const full = windows[index - 1] ?? windows[0]
@@ -336,6 +336,22 @@ async function checkSharedBudget(kind: string, cost = 1, personal?: Window): Pro
   } catch (error) {
     return upstashFailure(`paid:daily:${kind}`, error, true)
   }
+}
+
+/**
+ * この 1 回で 80% に届いた枠の名前。数える文が返すのは 1 つ(first)だけなので、届いた枠があったときだけ、いまの数を読み直す。
+ * 記録のためだけなので、読めなければ、分かっている 1 つを返す。
+ */
+async function labelsReached(redis: InstanceType<UpstashModules['Redis']>, windows: Window[], cost: number, first: number): Promise<string> {
+  let totals: (number | null)[] = []
+  try {
+    totals = await redis.mget<(number | null)[]>(...windows.map(w => w.key))
+  } catch {
+    // 上限の働きには影響しない
+  }
+  return windows
+    .filter((w, i) => i === first - 1 || (Number(totals[i]) >= w.limit * 0.8 && Number(totals[i]) - cost < w.limit * 0.8))
+    .map(w => w.label).join()
 }
 
 function jstDailyWindow(now: number): { date: string; reset: number } {

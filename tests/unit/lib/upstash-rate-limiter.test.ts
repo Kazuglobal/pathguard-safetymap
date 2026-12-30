@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   slidingWindow: vi.fn(() => ({ kind: "sliding-window" })),
   limit: vi.fn(async () => ({ success: true, reset: Date.now() + 1_000 })),
   eval: vi.fn(async () => [1, 1]),
+  mget: vi.fn(async (): Promise<(number | null)[]> => []),
   prefixes: [] as string[],
   redisOptions: [] as Array<{ url: string; token: string }>,
   moduleError: null as Error | null,
@@ -27,6 +28,7 @@ vi.mock("@upstash/ratelimit", () => ({
 vi.mock("@upstash/redis", () => ({
   Redis: class FakeRedis {
     eval = mocks.eval
+    mget = mocks.mget
     constructor(options: { url: string; token: string }) {
       mocks.redisOptions.push(options)
     }
@@ -598,15 +600,19 @@ describe("AI analysis of a report's photo", () => {
 })
 
 describe("the note that 80% of a budget has been used", () => {
-  // 早く戻る順: 全体の 1 分(1000) → 本人の 1 日(30) → 全体の 1 日(1000) → 全体の 1 か月(1000)。数は 1 回ぶん足したあとの値
+  const down = new Error("down")
+  // 早く戻る順: 全体の 1 分(1000) → 本人の 1 日(30) → 全体の 1 日(1000) → 全体の 1 か月(1000)。
+  // 数える文が返すのは、届いた枠のうち、いちばん早く戻る 1 つ。残りは、足したあとの数を読み直して見つける
   it.each([
-    ["one app-wide budget reaches it", 1, [1, 1, 800, 1], "DAY"],
-    ["it is passed in one step", 3, [3, 3, 802, 3], "DAY"],
-    ["two app-wide budgets reach it at once", 1, [1, 1, 800, 800], "DAY,MONTH"],
-    ["the person's own day reaches it at the same time", 1, [1, 24, 800, 1], "user,DAY"],
-    ["only the person's own day reaches it", 1, [1, 24, 1, 1], null],
-    ["it was reached before, or not yet", 1, [1, 1, 801, 799], null],
-  ])("when %s", async (_name, cost, totals, label) => {
+    ["one app-wide budget reaches it", 1, 3, [1, 1, 800, 1], "DAY"],
+    ["it is passed in one step", 3, 3, [3, 3, 802, 3], "DAY"],
+    ["two app-wide budgets reach it at once", 1, 3, [1, 1, 800, 800], "DAY,MONTH"],
+    ["the person's own day reaches it at the same time", 1, 2, [1, 24, 800, 1], "user,DAY"],
+    ["another budget had reached it before", 1, 3, [1, 1, 800, 900], "DAY"],
+    ["only the person's own day reaches it", 1, 2, [1, 24, 1, 1], null],
+    ["the totals cannot be read again", 1, 3, down, "DAY"],
+    ["nothing reaches it", 1, 0, null, null],
+  ])("when %s", async (_name, cost, first, totals, label) => {
     vi.resetModules()
     vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://example.invalid")
     vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token")
@@ -616,12 +622,17 @@ describe("the note that 80% of a budget has been used", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
     try {
       mocks.limit.mockReset().mockImplementation(async () => ({ success: true, reset: Date.now() + 1_000 }))
-      mocks.eval.mockReset().mockResolvedValueOnce([1, 0, ...totals])
+      mocks.eval.mockReset().mockResolvedValueOnce([1, 0, first])
+      mocks.mget.mockReset().mockImplementation(async () => {
+        if (totals instanceof Error) throw totals
+        return totals ?? []
+      })
       const { checkPaidApiRateLimit } = await import("@/lib/upstash-rate-limiter")
       await expect(checkPaidApiRateLimit("ai", "user-1", cost)).resolves.toEqual({ success: true })
       expect(warn.mock.calls).toEqual(label ? [["[budget] 80% reached", { kind: "ai", label }]] : [])
-      // Redis の中で動く文が、足したあとの数を枠の順に返すこと(ここでは動かせないので、文で確かめる)
-      expect(mocks.eval.mock.calls[0][0]).toContain("result[i + 2] = redis.call('INCRBY', KEYS[i], cost)")
+      // 届いた枠が無いとき(ほとんどの場合)は、読み直さない
+      if (first) expect(mocks.mget).toHaveBeenCalledExactlyOnceWith(...mocks.eval.mock.calls[0][1])
+      else expect(mocks.mget).not.toHaveBeenCalled()
     } finally {
       vi.useRealTimers()
       vi.unstubAllEnvs()
