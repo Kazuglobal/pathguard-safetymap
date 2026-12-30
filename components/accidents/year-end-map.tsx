@@ -158,11 +158,11 @@ export function YearEndMap() {
             <WinterScene />
           </div>
           <div className={styles.legend}>
-            <div><span>減少</span>通常期比<span>増加</span></div>
+            <div><span>減少</span>通常期比（%）<span>増加</span></div>
             <div aria-hidden="true">
               {Array.from({ length: limits.length + 1 }, (_, i) => <i key={i} className={styles['tone' + i]} />)}
             </div>
-            <div>{limits.map(v => <span key={v}>{v > 0 ? '+' : ''}{v}%</span>)}</div>
+            <div>{limits.map(v => <span key={v}>{v > 0 ? '+' : ''}{v}</span>)}</div>
           </div>
           <div className={styles.tiles} role="group" aria-label="都道府県を選択">
             {regions.map(row => (
@@ -171,7 +171,7 @@ export function YearEndMap() {
                 aria-label={`${row.name} ${percent(row.change)}`} aria-pressed={row.code === code}
                 onClick={() => selectRegion(row.code === code ? '00' : row.code)}>
                 {row.code === '01' ? row.name : row.name.slice(0, -1)}
-                <span>{percent(row.change)}</span>
+                <span>{percent(row.change).slice(0, -1)}<small>%</small></span>
               </button>
             ))}
           </div>

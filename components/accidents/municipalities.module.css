@@ -126,7 +126,6 @@
   .panel { padding: 13px 10px; }
   .canvas { margin: 0 -8px; }
   .explorer h2 { font-size: 18px; }
-  .key div:last-child, .explain { font-size: 11px; }
   .readout { font-size: 12px; }
   .mapActions button { padding: 0 7px; font-size: 12px; }
   .mapActions span { width: 100%; text-align: center; }
