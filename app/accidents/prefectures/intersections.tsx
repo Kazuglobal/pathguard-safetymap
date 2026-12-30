@@ -16,13 +16,15 @@ export const INTERSECTION_NAME_SOURCES = [osm, estat]
 // scripts/accidents/places/intersections.ts で地図の「交差点だけ」と同じ条件から作る。
 export function IntersectionTable({ code, name }: { code: string; name: string }) {
   const rows = regions[code]
+  const example = rows[0]
+  const prefectureName = (prefecture: string) => code === 'jp' ? TOWN_PREFECTURES.find(item => item.code === prefecture)?.name : ''
   return (
     <section id="intersections" aria-labelledby="intersections-title" className="my-8 scroll-mt-16">
       <h2 id="intersections-title" className="text-xl font-bold text-balance">{name}で人身事故が多かった交差点周辺</h2>
       <p className="mt-2">
-        {firstYear}〜{lastYear}年に事故が多かった3地点を、全日の件数順に並べました。{rows.length > 3 && '3番目と同じ件数の地点も含めています。'}場所を選ぶと交通事故マップで集計範囲を確認できます。
+        {firstYear}〜{lastYear}年に{example.title}（{prefectureName(example.prefecture)}{example.subtitle}）周辺で起きた人身事故は、全年齢で{example.all}件です。このうち、平日の朝は{example.morning}件、午後は{example.afternoon}件でした。
       </p>
-      <p className="mt-2 text-sm">全日は土日祝を含むすべての時間帯です。そのうち平日の7〜8時台を朝、14〜16時台を午後として数えました。単位は件です。</p>
+      <p className="mt-2 text-sm">全日（土日祝を含む）の件数順に上位3地点を掲載しています。{rows.length > 3 && '3番目と同じ件数の地点も含めています。'}朝は平日7〜8時台、午後は平日14〜16時台です。単位は件です。場所を選ぶと交通事故マップで集計範囲を確認できます。</p>
       <noscript><p className="mt-2 text-sm">地図を操作するにはJavaScriptが必要です。</p></noscript>
       <table className={statisticsTable} aria-label={`${name}の交差点周辺の人身事故件数`}>
         <thead>
@@ -41,13 +43,12 @@ export function IntersectionTable({ code, name }: { code: string; name: string }
               filters: { ...DEFAULT_FILTERS, scope: 'intersection' },
               placeId: id,
             })
-            const region = code === 'jp' ? TOWN_PREFECTURES.find(item => item.code === prefecture)?.name : ''
             return (
               <tr key={id}>
                 <th scope="row">
                   <a className="flex min-h-11 flex-col justify-center leading-6" href={href}>
                     <span className={link}>{title}</span>
-                    <span className="font-normal text-ink-soft">{region}{subtitle}</span>
+                    <span className="font-normal text-ink-soft">{prefectureName(prefecture)}{subtitle}</span>
                   </a>
                 </th>
                 <td className="text-base font-bold">{all}</td>

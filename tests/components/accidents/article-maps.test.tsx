@@ -51,8 +51,8 @@ describe('記事から開く交通事故マップ', () => {
   })
 
   it('未掲載の地域に他市の資料を載せない', () => {
-    const html = renderToStaticMarkup(<NewsAccidentMap category="accident" location={{ prefecture: '神奈川県', city: '横須賀市' }} />)
-    expect(html).toContain('#weekday-14201')
+    const html = renderToStaticMarkup(<NewsAccidentMap category="accident" location={{ prefecture: '神奈川県', city: '鎌倉市' }} />)
+    expect(html).toContain('#weekday-14204')
     expect(html).not.toContain('https://')
   })
 

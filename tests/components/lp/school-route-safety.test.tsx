@@ -44,7 +44,8 @@ it("20政令市とその区で市の資料を開き、区名が同じ別の市�
   }
   expect(sourceForArea("13", { code: "13119", name: "板橋区" })?.code).toBe("13119")
   expect(sourceForArea("13", { code: "14152", name: "相模原市中央区" })).toBeUndefined()
-  expect(sourceForArea("14", { code: "14201", name: "横須賀市" })).toBeUndefined()
+  expect(sourceForArea("14", { code: "14201", name: "横須賀市" })?.url).toContain("city.yokosuka.kanagawa.jp/")
+  expect(sourceForArea("14", { code: "14204", name: "鎌倉市" })).toBeUndefined()
 })
 
 it("同名の清水町と県資料に収録された市をそれぞれの資料に案内する", () => {

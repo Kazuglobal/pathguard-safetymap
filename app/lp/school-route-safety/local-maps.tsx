@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { SchoolRouteDocuments } from "@/components/accidents/school-route-documents"
 import { ACCIDENT_PREFECTURES } from "@/lib/accidents/prefectures"
 import { SCHOOL_ROUTE_SOURCES } from "@/lib/accidents/school-route-sources"
@@ -19,16 +20,16 @@ export function LocalMaps() {
     <section id="local-maps" className="scroll-mt-5 print:hidden">
       <h2>地域から危険箇所を探す</h2>
       <p className="[@media(scripting:none)]:hidden">市区町村を選ぶと、平日の朝と午後の人身事故の件数と、事故が多い場所を調べられます。自宅の住所や子どもの名前の入力は不要です。</p>
-      <noscript>下の地方名を開くと、都道府県の事故統計と、自治体や学校が公開している資料を選べます。</noscript>
+      <noscript>下の地方名を開くと、都道府県の事故統計と、地域の通学路資料を選べます。</noscript>
       <AreaPicker />
       <p className="mt-3 text-sm leading-6">
-        <a href="/accidents">交通事故マップ</a>と<a href="/accidents/prefectures#weekday-towns">市区町村別の集計とCSV</a>は警察庁の{TOWN_YEARS.first}〜{TOWN_YEARS.last}年の記録を使っています。平日の集計は土日祝、高速道路・自動車専用道、位置が分からない事故を除きます。通学以外の事故や大人の事故も含まれます。
+        <Link href="/accidents" prefetch={false}>交通事故マップ</Link>と<Link href="/accidents/prefectures#weekday-towns" prefetch={false}>市区町村別の集計とCSV</Link>は警察庁の{TOWN_YEARS.first}〜{TOWN_YEARS.last}年の記録を使っています。平日の集計は土日祝、高速道路・自動車専用道、位置が分からない事故を除きます。通学以外の事故や大人の事故も含まれます。
       </p>
       <div id="school-sources" className="mt-7">
         <h3 className="text-lg font-bold">通学路マップと点検結果</h3>
         <p className="my-2 text-sm leading-6">
-          47都道府県の自治体・学校が公開する{SCHOOL_ROUTE_SOURCES.length}件の資料です。都道府県名から事故統計を、資料名から掲載元を開けます。
-          地図のほか、点検結果の一覧や学校からの配布方法を案内するページもあります。対象の学校名と年度を確認してください。
+          47都道府県から、国・自治体・学校が公開した資料を{SCHOOL_ROUTE_SOURCES.length}件集めました。地図、点検結果、対策方針など、資料ごとに学校名や年度を確認してください。
+          資料名から掲載元を開けます。都道府県名を選ぶと、同じ市区町村の資料と交通事故マップ、平日の朝と午後の件数を見比べられます。
         </p>
         <div className="divide-y divide-ink-faint border-y border-ink-faint">
           {regions.map(([group, from, to]) => (
