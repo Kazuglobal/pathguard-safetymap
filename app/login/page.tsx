@@ -51,7 +51,7 @@ export default async function LoginPage({
     console.error("Error getting user:", userError.message)
   }
 
-  // デモを試している人は、自分のアカウントに切り替えられるように移さない(登録のあとの「ログインの画面へ」からも来る)
+  // デモを試している人は、自分のアカウントに切り替えられるように移さない(登録の画面の「ログイン」からも来る)
   if (user && !isDemoAccountEmail(user.email)) {
     redirect(nextPath)
   }

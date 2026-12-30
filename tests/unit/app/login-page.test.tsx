@@ -36,7 +36,7 @@ describe("ログイン画面", () => {
     await expect(renderPage({ next: "/routes" })).rejects.toThrow("NEXT_REDIRECT:/routes")
   })
 
-  it("デモを試している人には、ログアウトしなくてもログインの画面を出す(登録のあとに自分のアカウントへ切り替えられる)", async () => {
+  it("デモを試している人には、ログアウトしなくてもログインの画面を出す(自分のアカウントへ切り替えられる)", async () => {
     mockGetUser.mockResolvedValue({ data: { user: { id: "demo", email: DEMO_ACCOUNT_EMAIL } }, error: null })
 
     await renderPage({ next: "/routes" })
