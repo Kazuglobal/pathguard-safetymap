@@ -6,7 +6,7 @@ import { isMaskedMediaKey } from '@/lib/media/url'
 import { callClaudeVision, hasClaudeApiKey } from '@/lib/claude-vision'
 import { getDangerReportById } from '@/lib/db/repos/danger-reports.repo'
 import { callGeminiVision } from '@/lib/gemini-hazard'
-import { checkGeminiRateLimit, rateLimitedResponse } from '@/lib/upstash-rate-limiter'
+import { checkReportAnalysisRateLimit, rateLimitedResponse, reserveReportAnalysis } from '@/lib/upstash-rate-limiter'
 import { isVlmAnalysisResult, normalizeVlmAnalysisResult } from '@/lib/vlm-analysis'
 
 export const runtime = 'nodejs'
@@ -14,6 +14,8 @@ export const maxDuration = 60
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const MAX_CONTEXT_LENGTH = 1_200
+/** きょうの分を使い切ったときに、分析の欄へそのまま出す文。 */
+const DAILY_LIMIT_MESSAGE = '写真の分析は、きょうの分を使い切りました。あしたになると、また使えます。報告は保存されています。'
 
 interface MediaObject {
   size: number
@@ -48,7 +50,7 @@ function parseJson(text: string): unknown {
 export async function POST(request: Request) {
   const actor = await getActor()
   if (actor.kind !== 'user') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const rate = await checkGeminiRateLimit(`vlm-analyze:${actor.id}`)
+  const rate = await checkReportAnalysisRateLimit(actor.id)
   if (!rate.success) return rateLimitedResponse(rate.reset)
   try {
     const body = await request.json() as Record<string, unknown>
@@ -76,6 +78,8 @@ export async function POST(request: Request) {
     if (!['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(contentType)) {
       return NextResponse.json({ error: 'Unsupported image format' }, { status: 400 })
     }
+    const quota = await reserveReportAnalysis(actor.id)
+    if (!quota.success) return rateLimitedResponse(quota.reset, quota.daily ? DAILY_LIMIT_MESSAGE : undefined)
     const base64 = Buffer.from(await object.arrayBuffer()).toString('base64')
     // Claude の認証設定があれば Claude Haiku、無ければ従来どおり Gemini を使う。
     const responseText = hasClaudeApiKey()

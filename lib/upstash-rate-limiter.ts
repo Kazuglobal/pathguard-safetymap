@@ -12,7 +12,13 @@ import { NextResponse } from 'next/server'
  * (本番で止める側に倒した結果)。ほかの必須の制限を持つルート(危険箇所の報告は D1 の割り当て)は、
  * これを見て先へ進めてよい。ほかのルートは success だけを見て 429 にする。
  */
-export type RateLimitResult = { success: boolean; reset?: number; unavailable?: boolean }
+export type RateLimitResult = {
+  success: boolean
+  reset?: number
+  unavailable?: boolean
+  /** 1 人の 1 日の枠を使い切った(日本時間の 0 時に戻る)。1 分に多すぎるときや、アプリ全体の上限では付けない。 */
+  daily?: boolean
+}
 export type PaidApiKind = 'ai' | 'mapbox' | 'image-processing'
 
 let Ratelimit: typeof import('@upstash/ratelimit').Ratelimit | null = null
@@ -324,8 +330,9 @@ async function checkSharedBudget(kind: string, cost = 1, personal?: Window): Pro
     // この 1 回で 80% に届いた枠を、まとめて 1 行に出す(本人の枠だけのときは出さない)
     const label = windows.filter((w, i) => totals[i] >= w.limit * 0.8 && totals[i] - cost < w.limit * 0.8).map(w => w.label).join()
     if (label && label !== 'user') console.warn('[budget] 80% reached', { kind, label })
-    return Number(allowed) === 1 ? { success: true }
-      : { success: false, reset: windows[index - 1]?.reset ?? windows[0].reset }
+    if (Number(allowed) === 1) return { success: true }
+    const full = windows[index - 1] ?? windows[0]
+    return { success: false, reset: full.reset, ...(full === personal && { daily: true }) }
   } catch (error) {
     return upstashFailure(`paid:daily:${kind}`, error, true)
   }
@@ -394,6 +401,32 @@ function boundedPositiveInteger(
   return Math.min(parsed, maximum)
 }
 
+/** 報告は 1 人 1 日 50 件まで作れる(D1 の report_create_quota)。どの報告も 1 回は解析できる数にする。 */
+const REPORT_ANALYSIS_DAILY = 50
+
+/** 報告写真の AI 解析: 1 人 1 分 10 回。報告と写真を読み込む前に確かめる。1 日の枠は reserveReportAnalysis で引く。 */
+export async function checkReportAnalysisRateLimit(userId: string): Promise<RateLimitResult> {
+  return localBudgetRejection('ai') ?? checkLimit('gemini', `vlm-analyze:${userId}`, 10, 60, { requireBackend: true })
+}
+
+/**
+ * 報告写真を AI に読ませる枠を 1 回ぶん取り置く。写真の分析と、もしも画像の文づくり(simulation)は別々に、
+ * それぞれ 1 人 1 日 50 回まで(日本時間の 0 時に戻る)。
+ * AI に送る写真がそろってから呼ぶ(報告や写真が無くて断る送信では減らさない)。
+ * 報告の審査も使う 'ai' の 1 日の枠とは分ける(解析を使った人が、報告を出せなくならないように)。
+ */
+export async function reserveReportAnalysis(
+  userId: string,
+  purpose: 'analysis' | 'simulation' = 'analysis',
+): Promise<RateLimitResult> {
+  const { date, reset } = jstDailyWindow(Date.now())
+  return checkSharedBudget('ai', 1, {
+    key: rateLimitPrefix(`paid:daily:report-${purpose}:${date}:${userId}`),
+    limit: boundedPositiveInteger(process.env.REPORT_ANALYSIS_DAILY_RATE_LIMIT, REPORT_ANALYSIS_DAILY, REPORT_ANALYSIS_DAILY),
+    reset, label: 'user',
+  })
+}
+
 /** 高コスト画像生成: 一括生成（最大14件）を完走できる既定20リクエスト/5分 */
 export async function checkImageGenerationRateLimit(
   identifier: string,
@@ -414,11 +447,14 @@ export async function checkImageGenerationRateLimit(
   return result.success ? checkSharedBudget('image-generation') : result
 }
 
-/** レート制限超過時の標準レスポンス */
-export function rateLimitedResponse(reset?: number): NextResponse {
+/** レート制限超過時の標準レスポンス。message は、相手に合わせた文にしたいときだけ渡す。 */
+export function rateLimitedResponse(
+  reset?: number,
+  message = 'リクエストが多すぎます。しばらく後にお試しください。',
+): NextResponse {
   const retryAfter = reset ? Math.max(1, Math.ceil((reset - Date.now()) / 1000)) : 60
   return NextResponse.json(
-    { error: 'リクエストが多すぎます。しばらく後にお試しください。' },
+    { error: message },
     {
       status: 429,
       headers: { 'Retry-After': String(retryAfter) },
