@@ -1,5 +1,3 @@
-'use client'
-
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowUp, ChevronDown, ChevronRight, List, Map, MapPin, Snowflake } from 'lucide-react'
 import {

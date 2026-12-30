@@ -1,5 +1,3 @@
-'use client'
-
 import { useState } from 'react'
 import { periods, seasons, type Period } from '@/lib/accidents/year-end'
 import styles from './year-end-map.module.css'

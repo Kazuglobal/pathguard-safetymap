@@ -1,5 +1,3 @@
-'use client'
-
 import { useId, useRef, useState, useEffect } from 'react'
 import { Minus, Plus, Scan, Focus } from 'lucide-react'
 import { extent, type AreaStats } from '@/lib/accidents/year-end-municipalities'

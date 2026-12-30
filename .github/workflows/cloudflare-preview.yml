@@ -90,9 +90,43 @@ jobs:
       - name: Verify analysis, uploads, previews and sharing
         run: pnpm exec vitest run tests/unit/lib/claude-vision.test.ts tests/unit/lib/claude-vision-transport.test.ts tests/unit/app/api/vlm-analyze-hazard.test.ts tests/unit/hooks/use-danger-report-submit-images.test.tsx tests/unit/lib/report-generation/family-share-card.test.ts tests/components/danger-report/submitted-report-preview.test.tsx tests/components/danger-report/vlm-analysis-panel.test.tsx tests/unit/lib/vlm-analysis.test.ts tests/unit/lib/gemini-prompts.test.ts tests/components/report-page.test.tsx tests/components/route-manager-share.test.tsx tests/unit/app/api/image-process-auth-and-type.test.ts --maxWorkers=1
 
+  # This share link must never serve the product or use its data bindings.
+  year-end-preview:
+    if: >-
+      github.event.action != 'closed' &&
+      github.event.pull_request.number == 376 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'codex/year-end-accident-map'
+    runs-on: ubuntu-latest
+    environment: cloudflare-preview
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.4
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vite build --config previews/year-end/vite.config.mjs
+      - run: node --test previews/year-end/worker.test.mjs
+      - run: pnpm exec vitest run tests/components/accidents-year-end.test.tsx tests/unit/lib/accidents-year-end*.test.ts --maxWorkers=1
+      - name: Deploy only the standalone year-end map
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler deploy --config previews/year-end/wrangler.json
+
   deploy:
     if: >-
       github.event.action != 'closed' &&
+      github.event.pull_request.number != 376 &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     environment: cloudflare-preview

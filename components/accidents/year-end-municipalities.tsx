@@ -1,5 +1,3 @@
-'use client'
-
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, ArrowUpLeft, BarChart3, List, Map, X } from 'lucide-react'
 import { ALL_PREFECTURES } from '@/lib/user-region'

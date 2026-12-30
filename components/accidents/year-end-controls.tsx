@@ -1,5 +1,3 @@
-'use client'
-
 import { useId, useRef, useState } from 'react'
 import { Check, Link2, Search } from 'lucide-react'
 import { searchPlaces } from '@/lib/accidents/year-end-view'
