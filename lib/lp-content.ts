@@ -9,7 +9,7 @@ import { PRODUCT_FACTS, PRODUCT_FEATURES, type ProductFeature } from "./product-
 
 export const LP_META = {
   // 検索で「通学路 危険」「通学路 安全マップ」などに当たるよう、言葉をタイトルの前に置く(app/lp/page.tsx で absolute にする)
-  title: `通学路の危険(キケン)が分かる安全マップ・見守りアプリ｜${BRAND.name}(無料)`,
+  title: `通学路の危険（キケン）がわかる無料の安全マップ・見守りアプリ｜${BRAND.name}`,
   description:
     "通学路の危険箇所を地図で確認できる無料の見守りアプリ。警察庁の交通事故データと地域のヒヤリハット報告から、親子で注意したい場所を探せます。JAPAN AX Player AWARD 2026 LINEスクール特別賞受賞。",
   ogImage: "/images/lp/og-six.jpg",
@@ -24,7 +24,7 @@ export const LP_LOGIN = { label: "ログイン", href: "/login" } as const
 export const LP_HERO = {
   eyebrow: "通学路の危険を見える化する見守りアプリ",
   headline: ["「いってらっしゃい」に、", "確かな安心を。"],
-  sub: "PathGuardian は、子どもの通学路にひそむ危険を地図で見える化し、地域の目と AI で家族の安全習慣をつくる見守りアプリです。",
+  sub: `${BRAND.name}（${BRAND.reading}）は、親子で通学路の危険箇所を確認できる無料の見守りアプリです。警察庁の交通事故データと地域のヒヤリハット報告を地図に重ねて、登下校で気をつけたい場所を探せます。`,
   ctaPrimary: LP_SIGNUP,
   ctaSecondary: { label: "機能を見る", href: "#features" },
   note: `${PRODUCT_FACTS.pricing}${PRODUCT_FACTS.install}`,
@@ -197,6 +197,10 @@ export const LP_FAQ = [
   {
     q: "登録には何が必要ですか？",
     a: `${PRODUCT_FACTS.registration.summary}${PRODUCT_FACTS.registration.confirmationMail}`,
+  },
+  {
+    q: "登録しなくても通学路の事故や危険箇所を調べられますか？",
+    a: "はい。交通事故マップで都道府県と市区町村を選ぶと、事故の多い場所を地図と一覧で確認できます。歩行者や自転車の事故に絞ったり、登校・下校の時間帯で探したりできます。通学路の安全ニュースと親子向けの点検リストも登録なしで読めます。",
   },
   {
     q: "子どもだけでも使えますか？",

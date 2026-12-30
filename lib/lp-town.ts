@@ -34,8 +34,6 @@ export const MIN_CLAIM_COUNT = 200
 const MAX_PAIRS = 2
 /** これより少ない町は、グラフも都道府県ぜんたいを見せる */
 export const MIN_CHART_COUNT = 30
-/** 区の再編で新しい番号へ振り分けられない市。事故マップへは都道府県で開く(scripts/lp/build-town-hours.py) */
-const CITY_WITHOUT_MAP = new Set(["22130"])
 
 export const sum = (counts: HourCounts): number => counts.reduce((total, count) => total + count, 0)
 
@@ -165,7 +163,7 @@ export function townView(region: LpTownSelection, prefecture: PrefectureHours | 
 /** 事故マップを開く場所の名前。町を選ぶ前は null */
 export function accidentMapPlace(region: LpTownSelection, prefecture: PrefectureHours | null): string | null {
   const name = TOWN_PREFECTURES.find(({ code }) => code === region.prefecture)?.name ?? null
-  if (!name || !region.town || CITY_WITHOUT_MAP.has(region.town) || prefecture?.code !== region.prefecture) return name
+  if (!name || !region.town || prefecture?.code !== region.prefecture) return name
   return prefecture.towns.find(({ code }) => code === region.town)?.name ?? name
 }
 
@@ -173,7 +171,7 @@ export function accidentMapPlace(region: LpTownSelection, prefecture: Prefecture
 export function accidentMapUrl(prefecture: string, town: string, traveler: Traveler): string {
   const params = new URLSearchParams()
   if (prefecture) params.set("prefecture", prefecture)
-  if (prefecture && town && !CITY_WITHOUT_MAP.has(town)) params.set("municipality", town)
+  if (prefecture && town) params.set("municipality", town)
   params.set("participant", traveler === "walk" ? "pedestrian" : "bicycle")
   return `/accidents?${params}`
 }

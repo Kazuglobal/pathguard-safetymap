@@ -15,9 +15,16 @@ function listImageFiles(directory: string): string[] {
 }
 
 function imageFormatFromMagic(filePath: string): "jpg" | "png" | null {
-  const bytes = fs.readFileSync(filePath)
+  // 先頭の8バイトだけ読む。何百枚も丸ごと読むと、混んだ環境では5秒の時間切れになる
+  const bytes = Buffer.alloc(8)
+  const file = fs.openSync(filePath, "r")
+  try {
+    fs.readSync(file, bytes, 0, 8, 0)
+  } finally {
+    fs.closeSync(file)
+  }
   if (bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return "jpg"
-  if (bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "png"
+  if (bytes.equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "png"
   return null
 }
 

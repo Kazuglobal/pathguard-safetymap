@@ -201,8 +201,6 @@ function LayoutProviderInner({ children }: LayoutProviderInnerProps) {
 }
 
 export function LayoutProvider({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname()
-  if (pathname === '/accidents' || pathname.startsWith('/accidents/')) return <>{children}</>
   return (
     <SupabaseProvider>
       <LayoutProviderInner>{children}</LayoutProviderInner>

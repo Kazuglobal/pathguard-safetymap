@@ -214,7 +214,7 @@ export function Navigation({
           borderColor: tankenTokens.border.faint,
         }}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-3 lg:px-8">
           <div className="flex justify-between items-center h-16">
             {/* ブランド */}
             <div className="flex items-center">
@@ -237,7 +237,9 @@ export function Navigation({
                   <Link key={item.href} href={item.href} rel={isProtectedPath(item.href) ? "nofollow" : undefined}>
                     <span
                       className={cn(
-                        "relative inline-flex h-10 items-center gap-1.5 rounded-full px-2.5 lg:px-4 text-xs lg:text-sm font-bold transition-colors whitespace-nowrap",
+                        "relative inline-flex h-10 flex-col items-center justify-center gap-0.5 rounded-full px-1.5 text-xs font-bold transition-colors whitespace-nowrap xl:flex-row xl:gap-1.5 xl:px-4 xl:text-sm",
+                        isAdmin ? "max-lg:px-1" : "lg:flex-row lg:gap-1.5 lg:px-3 lg:text-sm",
+                        item.key === "admin-dashboard" && "max-lg:w-24 max-lg:px-0.5 max-lg:whitespace-normal max-lg:text-center max-lg:leading-tight max-lg:[&_svg]:hidden",
                         active ? "" : "hover:bg-[rgba(67,57,43,.06)]"
                       )}
                       style={{
@@ -255,7 +257,7 @@ export function Navigation({
                       <Icon className="relative h-4 w-4" strokeWidth={2.5} />
                       <span className="relative">{item.label}</span>
                       {item.key === "admin-dashboard" && (
-                        <UserCheck className="relative h-3 w-3" />
+                        <UserCheck className="relative hidden h-3 w-3 xl:block" />
                       )}
                     </span>
                   </Link>
@@ -275,13 +277,13 @@ export function Navigation({
                   boxShadow: tankenTokens.shadow.pressAccent,
                 }}
               >
-                <Search className="h-4 w-4" strokeWidth={2.8} aria-hidden="true" />
+                <Search className="hidden h-4 w-4 lg:block" strokeWidth={2.8} aria-hidden="true" />
                 {REPORT_SHEET_TITLE}
               </button>
             </div>
 
             {/* 右側アクション */}
-            <div className="flex items-center space-x-3">
+            <div className="flex items-center space-x-3 md:max-lg:space-x-1">
               {/* ホームと地図のスマホでは、この上のナビは隠れている。そのときはホームのヘッダーのベルだけが通知を読む */}
               {user && <NotificationBell isLoggedIn={!(hideTopNavMobile && isMobile)} />}
               {resolvedAuthStatus === "loading" ? (
@@ -295,11 +297,11 @@ export function Navigation({
                   <span className="sr-only">ログイン状態を確認しています</span>
                 </div>
               ) : user ? (
-                <div className="hidden sm:flex items-center space-x-3">
-                  <div className="flex flex-col items-end text-sm leading-tight user-info" data-testid="user-info">
+                <div className="hidden sm:flex items-center space-x-3 md:max-lg:space-x-1">
+                  <div className="flex flex-col items-end whitespace-nowrap text-sm leading-tight user-info" data-testid="user-info">
                     {displayName ? (
                       <>
-                        <span className="font-bold" style={{ color: C.ink }}>
+                        <span className="max-w-24 truncate font-bold md:max-lg:max-w-16" title={displayName} style={{ color: C.ink }}>
                           {displayName}
                         </span>
                         <span className="text-xs" style={{ color: C.inkSoft }}>ログイン中</span>

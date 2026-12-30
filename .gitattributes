@@ -37,3 +37,6 @@ docs/operations/data/national-location-review-set-verification.json -text whites
 docs/operations/data/national-external-cartographic-observations.json -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 docs/operations/data/current-location-policy-trial.json -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 docs/operations/data/verified-road-unit-trial.json -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+
+# 事故が多い場所のデータ(scripts/accidents/places/build.py が作る)
+public/data/accidents/** -text linguist-generated=true

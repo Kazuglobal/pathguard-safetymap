@@ -174,9 +174,9 @@ describe("見せる範囲と、言ってよいこと", () => {
 })
 
 describe("事故マップへのリンクと位置", () => {
-  it("選んだ町と移動のしかたで開く。番号が事故マップにない浜松市は、静岡県で開く", () => {
+  it("選んだ町と移動のしかたで開く。区をまとめて数えている浜松市は、市ぜんたいで開く", () => {
     expect(accidentMapUrl("13", "13209", "walk")).toBe("/accidents?prefecture=13&municipality=13209&participant=pedestrian")
-    expect(accidentMapUrl("22", "22130", "bike")).toBe("/accidents?prefecture=22&participant=bicycle")
+    expect(accidentMapUrl("22", "22130", "bike")).toBe("/accidents?prefecture=22&municipality=22130&participant=bicycle")
     expect(accidentMapUrl("", "", "walk")).toBe("/accidents?participant=pedestrian")
   })
 
@@ -185,7 +185,7 @@ describe("事故マップへのリンクと位置", () => {
     expect(accidentMapPlace({ prefecture: "13", town: "" }, load("13"))).toBe("東京都")
     expect(accidentMapPlace({ prefecture: "13", town: "13209" }, load("13"))).toBe("町田市")
     expect(accidentMapPlace({ prefecture: "13", town: "13209" }, null)).toBe("東京都")
-    expect(accidentMapPlace({ prefecture: "22", town: "22130" }, load("22"))).toBe("静岡県")
+    expect(accidentMapPlace({ prefecture: "22", town: "22130" }, load("22"))).toBe("浜松市")
   })
 
   it("47都道府県の位置があり、選ぶ前は東京", () => {

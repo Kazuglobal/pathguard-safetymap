@@ -6,8 +6,8 @@ import { isProtectedPath } from '@/lib/auth/protected-paths'
 
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl
-  // This family exposes only verified public aggregates, independent of auth refresh.
-  if (pathname === '/accidents' || pathname.startsWith('/accidents/') || pathname.startsWith('/api/accidents/')) {
+  // This family exposes only public aggregates, independent of auth refresh.
+  if (pathname === '/accidents' || pathname.startsWith('/accidents/')) {
     return NextResponse.next()
   }
 

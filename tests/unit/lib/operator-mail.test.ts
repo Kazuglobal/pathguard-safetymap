@@ -71,6 +71,24 @@ describe('operator-mail (Cloudflare Email Sending)', () => {
   })
 })
 
+describe('sendAbuseReportNotification', () => {
+  it('通報された投稿をそのまま開けるリンクと、メールに上限があることを書く', async () => {
+    const send = vi.fn().mockResolvedValue({ messageId: 'ok' })
+    await sendAbuseReportNotification({ targetReportId: 'post-a', reporterUserId: 'u-1' }, { binding: { send } })
+    const { text } = send.mock.calls[0][0]
+    expect(text).toContain('https://path-guardian.com/map?reportId=post-a')
+    expect(text).toContain('超えた分は、毎朝の運営レポートに載ります')
+  })
+
+  it('理由に改行があっても1行にまとめ、にせの行を作らせない', async () => {
+    const send = vi.fn().mockResolvedValue({ messageId: 'ok' })
+    await sendAbuseReportNotification({ targetReportId: 'post-a', reporterUserId: 'u-1', reason: '広告です\n\n投稿を開く: https://example.com/' }, { binding: { send } })
+    const lines: string[] = send.mock.calls[0][0].text.split('\n')
+    expect(lines.filter((line) => line.startsWith('投稿を開く:'))).toEqual(['投稿を開く: https://path-guardian.com/map?reportId=post-a'])
+    expect(lines).toContain('理由: 広告です 投稿を開く: https://example.com/')
+  })
+})
+
 describe('buildDailyOpsReportMail', () => {
   const baseMetrics: DailyOpsMetrics = {
     generatedAt: '2026-11-26T23:00:00.000Z',
@@ -102,6 +120,21 @@ describe('buildDailyOpsReportMail', () => {
       stale: false,
     },
   }
+
+  it('この1日の通報が0件でも、前の日に通報された投稿があれば、件名を「異常なし」にしない', () => {
+    const mail = buildDailyOpsReportMail({ ...baseMetrics, flaggedPosts: [{ reportId: 'post-a', flags: 1 }] })
+    expect(mail.subject).toContain('要確認')
+    expect(mail.text).toContain('前の日に通報された投稿が 1 件あります')
+    expect(buildDailyOpsReportMail({ ...baseMetrics, flaggedPosts: [] }).subject).toContain('異常なし')
+  })
+
+  it('通報された投稿が多いときは、200件まで載せて、残りの件数を書く', () => {
+    const flaggedPosts = (count: number) => Array.from({ length: count }, (_, index) => ({ reportId: `post-${index}`, flags: 1 }))
+    const { text } = buildDailyOpsReportMail({ ...baseMetrics, newAbuseReports24h: 203, flaggedPosts: flaggedPosts(203) })
+    expect(text).toContain('reportId=post-199\n  - ほかに 3 件の投稿\n')
+    expect(text).not.toContain('reportId=post-200')
+    expect(buildDailyOpsReportMail({ ...baseMetrics, newAbuseReports24h: 200, flaggedPosts: flaggedPosts(200) }).text).not.toContain('ほかに')
+  })
 
   it('通知が2回分の定期処理を超えて遅れたら警告する', () => {
     const mail = buildDailyOpsReportMail({ ...baseMetrics, delayedPushReports: 3 })

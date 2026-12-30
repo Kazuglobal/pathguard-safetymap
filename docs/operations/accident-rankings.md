@@ -1,5 +1,8 @@
 # 公開事故ランキングの集計・更新
 
+> 2026-12-24: 公開画面 `/accidents` は、この集計(`national-current-rule-v1`)から [accident-places.md](accident-places.md) の集計に切り替えた。
+> この文書は、前の集計の記録と、まだ D1 と CI に残っている仕組みの説明として残す。
+
 ## 今回確認できたこと（2026-10-10）
 
 - 既存実装は Next.js / Cloudflare D1 / Mapbox。Supabaseは認証に使用する。

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray } from 'drizzle-orm'
+import { and, count, desc, eq, gte, inArray, notExists, sql } from 'drizzle-orm'
 
 import { assertCan, type Actor } from '../authz'
 import { getDb, type AppDb } from '../client'
@@ -95,7 +95,12 @@ export function createSocialRepo(db: AppDb) {
       return created
     },
 
-    async flagReport(actor: Actor, reportId: string, reason?: string | null) {
+    /**
+     * 不適切な投稿の通報を残す。同じ人が同じ投稿を続けて通報しても、24時間は増やさない(created: false)。
+     * 期限を切るのは、あとから書かれたコメントなど、新しい問題の通報を捨てないため。
+     * 「まだなければ足す」を1つの命令で行うので、同時に届いても1件になる。
+     */
+    async flagReport(actor: Actor, reportId: string, reason?: string | null): Promise<{ created: boolean } | null> {
       validateReportId(reportId)
       if (actor.kind !== 'user') throw new Error('A user actor is required')
       assertCan(actor, 'insert', 'report_flags', { ownerId: actor.id })
@@ -103,11 +108,22 @@ export function createSocialRepo(db: AppDb) {
       const [report] = await db.select({ id: dangerReports.id }).from(dangerReports)
         .where(eq(dangerReports.id, reportId)).limit(1)
       if (!report) return null
-      const [row] = await db.insert(reportFlags).values({
-        id: crypto.randomUUID(), reporterUserId: actor.id, targetReportId: reportId,
-        reason: reason?.trim() || null,
-      }).returning()
-      return row
+      const now = new Date()
+      const added = await db.insert(reportFlags).select(db.select({
+        id: sql<string>`${crypto.randomUUID()}`.as('id'),
+        reporterUserId: sql<string>`${actor.id}`.as('reporter_user_id'),
+        targetReportId: dangerReports.id,
+        reason: sql<string | null>`${reason?.trim() || null}`.as('reason'),
+        createdAt: sql<string>`${now.toISOString()}`.as('created_at'),
+      }).from(dangerReports).where(and(
+        eq(dangerReports.id, reportId),
+        notExists(db.select({ id: reportFlags.id }).from(reportFlags).where(and(
+          eq(reportFlags.reporterUserId, actor.id),
+          eq(reportFlags.targetReportId, reportId),
+          gte(reportFlags.createdAt, new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString()),
+        ))),
+      ))).returning({ id: reportFlags.id })
+      return { created: added.length > 0 }
     },
 
     async listInteractions(actor: Actor, reportIds: readonly string[]) {

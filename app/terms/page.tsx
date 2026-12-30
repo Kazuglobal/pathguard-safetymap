@@ -1,23 +1,25 @@
-import type { Metadata } from "next"
+import Link from "next/link"
+import { publicPageMetadata } from "@/lib/seo"
 import { LegalPageShell, LegalSection } from "@/components/legal/legal-page-shell"
 import { BRAND } from "@/lib/brand"
 
-export const metadata: Metadata = {
-  title: "利用規約",
-  description: "PathGuardian(通学路みまもりアプリ)の利用規約です。",
-  alternates: { canonical: "/terms" },
-}
+export const metadata = publicPageMetadata(
+  "/terms",
+  "利用規約",
+  "PathGuardian(通学路みまもりアプリ)の利用規約です。",
+)
 
 export default function TermsPage() {
   return (
-    <LegalPageShell title="利用規約" updatedAt="2026年11月17日">
+    <LegalPageShell title="利用規約" updatedAt="2026年12月28日">
       <LegalSection title="1. サービス概要">
         <p>
           PathGuardian(通学路みまもりアプリ。以下「本サービス」)は、通学路・生活道路の危険情報や不審者情報をユーザー同士で共有し、
           AI による画像解析を活用して、地域の安全な移動をサポートすることを目的としたサービスです。
         </p>
         <p>
-          本サービスは、{BRAND.operator.name}(代表 {BRAND.operator.representative}。以下「運営者」)が提供します。
+          本サービスは、<Link className="underline" href={BRAND.operator.detailsHref}>{BRAND.operator.name}</Link>
+          (代表 {BRAND.operator.representative}。以下「運営者」)が提供します。
         </p>
       </LegalSection>
 

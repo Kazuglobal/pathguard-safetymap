@@ -1,67 +1,38 @@
 /**
- * SEO Generator for SAFE MAGAZINE
- * 記事のSEOメタデータ、構造化データを生成
+ * 特集と通学路の安全ニュースの記事メタデータ・構造化データ
  */
 
 import type { SafeMagazineArticle } from "./safe-magazine"
 import { BRAND } from "./brand"
-import { absoluteUrl } from "./seo"
+import { absoluteUrl, breadcrumbList, OPERATOR_SCHEMA } from "./seo"
 
-interface ArticleSchema {
-  "@context": string
-  "@type": string
-  headline: string
-  description: string
-  image?: string
-  datePublished: string
-  author: {
-    "@type": string
-    name: string
-  }
-  publisher: {
-    "@type": string
-    name: string
-    logo: {
-      "@type": string
-      url: string
-    }
-  }
-  mainEntityOfPage: {
-    "@type": string
-    "@id": string
+export type ArticleSection = "safe-magazine" | "school-route-news"
+
+// 署名から開ける各一覧の編集紹介を、メタデータと構造化データでも参照する。
+export function articleEditor(section: ArticleSection) {
+  const name = section === "school-route-news" ? BRAND.name : `${BRAND.magazine}編集部`
+  const href = `/${section}#editor`
+  const url = absoluteUrl(href)
+  return {
+    name,
+    href,
+    metadata: { authors: [{ name, url }], creator: name },
+    schema: { "@type": "Organization", "@id": url, name, url },
   }
 }
-
-const LOGO_URL = absoluteUrl("/icon-512.png")
 
 /**
  * SEO最適化されたタイトルを生成
  */
 export function generateSEOTitle(article: SafeMagazineArticle): string {
-  const maxLength = 60
-  const suffix = " | SAFE MAGAZINE"
-  const availableLength = maxLength - suffix.length
-
-  let title = article.title
-  if (title.length > availableLength) {
-    title = title.substring(0, availableLength - 3) + "..."
-  }
-
-  return title + suffix
+  return `${article.title} | ${BRAND.magazine}`
 }
 
 /**
  * SEO最適化されたメタディスクリプションを生成
  */
 export function generateMetaDescription(article: SafeMagazineArticle): string {
-  const maxLength = 160
-  let description = article.excerpt
-
-  if (description.length > maxLength) {
-    description = description.substring(0, maxLength - 3) + "..."
-  }
-
-  return description
+  return article.excerpt
 }
 
 /**
@@ -87,31 +58,36 @@ export function extractKeywords(article: SafeMagazineArticle): string[] {
 /**
  * Article構造化データを生成
  */
-export function generateArticleSchema(article: SafeMagazineArticle): ArticleSchema {
-  const articleUrl = absoluteUrl("/safe-magazine/" + article.slug)
+export function generateArticleSchema(
+  article: Pick<SafeMagazineArticle, "slug" | "title" | "excerpt" | "thumbnailUrl" | "publishedDate" | "categoryLabel" | "sources">,
+  section: ArticleSection = "safe-magazine",
+) {
+  const news = section === "school-route-news"
+  const path = `/${section}/${article.slug}`
+  const articleUrl = absoluteUrl(path)
 
   return {
     "@context": "https://schema.org",
-    "@type": "NewsArticle",
+    "@type": news ? "NewsArticle" : "Article",
+    "@id": `${articleUrl}#article`,
+    url: articleUrl,
+    inLanguage: "ja-JP",
+    articleSection: article.categoryLabel,
+    citation: article.sources,
     headline: article.title,
     description: article.excerpt,
     image: article.thumbnailUrl ? absoluteUrl(article.thumbnailUrl) : undefined,
     datePublished: article.publishedDate,
-    author: {
-      "@type": "Organization",
-      name: "SAFE MAGAZINE編集部"
-    },
-    publisher: {
-      "@type": "Organization",
-      name: BRAND.name,
-      logo: {
-        "@type": "ImageObject",
-        url: LOGO_URL
-      }
-    },
+    author: articleEditor(section).schema,
+    publisher: OPERATOR_SCHEMA,
     mainEntityOfPage: {
       "@type": "WebPage",
-      "@id": articleUrl
+      "@id": articleUrl,
+      isPartOf: { "@id": absoluteUrl("/#website") },
+      breadcrumb: breadcrumbList([
+        { name: news ? BRAND.news : BRAND.magazine, path: `/${section}` },
+        { name: article.title, path },
+      ]),
     }
   }
 }
