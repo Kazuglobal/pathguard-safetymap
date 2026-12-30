@@ -40,3 +40,6 @@ docs/operations/data/verified-road-unit-trial.json -text whitespace=blank-at-eol
 
 # 事故が多い場所のデータ(scripts/accidents/places/build.py が作る)
 public/data/accidents/** -text linguist-generated=true
+
+# 通学路の配布用PDFの改行とバイト位置を保つ
+public/data/lp/*.pdf binary

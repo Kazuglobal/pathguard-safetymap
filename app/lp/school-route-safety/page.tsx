@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { MapPinned } from "lucide-react"
+import { FileText, MapPinned } from "lucide-react"
 import { BRAND } from "@/lib/brand"
 import { INSPECTION_REPORTS } from "@/lib/accidents/school-route-inspections"
 import { SCHOOL_ROUTE_SOURCES } from "@/lib/accidents/school-route-sources"
@@ -13,7 +13,7 @@ import styles from "./guide.module.css"
 const path = "/lp/school-route-safety"
 const titleParts = ["通学路の危険箇所マップの", "探し方と作り方"]
 const title = titleParts.join("")
-const summary = `通学路の危険箇所は、自治体や学校の点検マップと、登下校の時間帯の交通事故マップで調べられます。47都道府県の公開資料${SCHOOL_ROUTE_SOURCES.length}件と市区町村別の事故件数を地域から探せます。親子で地図を作れるA4の点検シート付きです。`
+const summary = `通学路の危険箇所は、自治体や学校の点検マップと、登下校の時間帯の交通事故マップで調べられます。47都道府県の公開資料${SCHOOL_ROUTE_SOURCES.length}件と市区町村別の事故件数を地域から探せます。親子で地図を作れる点検シートと記入例をPDFで配布しています。`
 const sources = {
   inspection: "https://www.mlit.go.jp/road/road/traffic/sesaku/pdf/leaflet_3.pdf",
   police: "https://www.npa.go.jp/bureau/traffic/0-1.pdf",
@@ -64,8 +64,12 @@ export default function SchoolRouteSafetyPage() {
             </a>
             <PrintSheet />
           </div>
-          <noscript>ブラウザーの印刷メニューから点検シートを印刷できます。</noscript>
-          <p className="text-sm leading-6">A4縦の用紙に、5つの点検項目、地図を描く方眼、3か所の記入欄をまとめました。</p>
+          <noscript><p>ブラウザーの印刷メニューから点検シートを印刷できます。</p></noscript>
+          <a href="/data/lp/school-route-map-worksheet.pdf" type="application/pdf" className="inline-flex min-h-11 items-center gap-2 text-forest-strong">
+            <FileText aria-hidden="true" size={18} className="shrink-0" />
+            A4の点検シートと記入例（PDF）
+          </a>
+          <p className="text-sm leading-6">1ページ目に地図を描く方眼、3か所の記入欄、5つの点検項目をまとめました。2ページ目は架空の町の記入例です。</p>
           <nav aria-label="点検ガイドの目次" className="mt-3 flex flex-wrap gap-x-5 text-sm font-bold leading-10">
             <a href="#district">学区の地図を探す</a>
             <a href="#example">記入例を見る</a>
