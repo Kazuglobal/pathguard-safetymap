@@ -2,13 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import { loadAreaIndex, loadPlaceFile, placeFilePath, townsAround, type AreaIndex, type AreaSelection, type Point } from '@/lib/accidents/areas'
-import { metersBetween, type AccidentPlace, type PlaceFile } from '@/lib/accidents/places'
+import { loadAreaIndex, loadPlaceFile, placeFilePath, placesAround, type AreaIndex, type AreaSelection, type Circle } from '@/lib/accidents/areas'
+import type { AccidentPlace, PlaceFile } from '@/lib/accidents/places'
 
 /** 現在地や学校のまわりを見るときの、中心と半径 */
-export interface Around extends Point {
-  meters: number
-}
+export type Around = Circle
 
 interface Loaded {
   key: string
@@ -32,15 +30,6 @@ export function useAreaIndex(attempt = 0): { index: AreaIndex | null; failed: bo
   return { index, failed }
 }
 
-/** となりの町と重なる場所は、どちらのファイルにも入っているので1つにする */
-async function loadAround(index: AreaIndex, around: Around): Promise<AccidentPlace[]> {
-  const files = await Promise.all(townsAround(index, around, around.meters).map((code) => loadPlaceFile({ prefecture: code.slice(0, 2), municipality: code })))
-  // 同じ場所なら、いつも出す方(事故が少ない町のファイル)を残す
-  const places = new Map<string, AccidentPlace>()
-  for (const place of files.flatMap((file) => file.places)) if (places.get(place.id)?.fatalOnly !== false) places.set(place.id, place)
-  return [...places.values()].filter((place) => metersBetween(place, around) <= around.meters).sort((a, b) => b.records.length - a.records.length)
-}
-
 /** 選んだ範囲の「事故が多い場所」を読む。範囲が変わったら、前の範囲の内容は出さない */
 export function useAccidentPlaces(area: AreaSelection, around: Around | null, index: AreaIndex | null): AccidentPlacesState & { retry: () => void } {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -56,7 +45,7 @@ export function useAccidentPlaces(area: AreaSelection, around: Around | null, in
     if (isAround && !index) return
     setFailedKey('')
     const loading = isAround
-      ? loadAround(index!, { latitude, longitude, meters }).then((places) => ({ file: null, places }))
+      ? placesAround(index!, { latitude, longitude, meters }).then((places) => ({ file: null, places }))
       : loadPlaceFile({ prefecture, municipality }).then((file) => ({ file, places: file.places }))
     loading.then(
       (result) => { if (current) setLoaded({ key, ...result }) },

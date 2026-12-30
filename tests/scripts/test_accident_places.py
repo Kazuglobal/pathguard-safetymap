@@ -6,7 +6,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from scripts.accidents.places.build import encode, quiet_towns, record_bits  # noqa: E402
+from scripts.accidents.places.build import encode, quiet_towns, record_bits, singles_file  # noqa: E402
 from scripts.accidents.places.grouping import group_places, to_metric  # noqa: E402
 from scripts.accidents.places.junctions import Junctions, clean_name, match_junctions  # noqa: E402
 from scripts.accidents.places.load import Accidents, degrees, is_expressway  # noqa: E402
@@ -61,6 +61,14 @@ class Records(unittest.TestCase):
         # tests/unit/lib/accident-rankings.test.ts の「build.py と同じ並び」と同じ事故・同じ文字列
         self.assertEqual(encode(record_bits(self.accident())), 'GjS8')
         self.assertEqual(encode(record_bits(self.accident(year=2019, hour=0, pedestrian=False, fatal=False, dark=False, weather=1, signal=False, shape=14, young=False, day_off=True, accident_type=21))), 'AAEB')
+
+    def test_single_accidents_match_the_web_reader(self):
+        # tests/unit/lib/accident-rankings.test.ts の「1件だけの場所のファイル」と同じ2件・同じ文字列。北の事故を先に渡しても、位置の順になる
+        bits = np.concatenate([record_bits(self.accident()), record_bits(self.accident(year=2019, hour=0, pedestrian=False, fatal=False, dark=False, weather=1, signal=False, shape=14, young=False, day_off=True, accident_type=21))])
+        self.assertEqual(singles_file(8201, np.array([3638076, 3630000]), np.array([14045809, 14040000]), bits), {'code': '08201', 'south': 3630000, 'west': 14040000, 'spots': 'AAAAAAAAEBB-MBaxGjS8'})
+        self.assertEqual(singles_file(47375, *(np.array([], dtype=np.int64),) * 3), {'code': '47375', 'south': 0, 'west': 0, 'spots': ''})
+        with self.assertRaises(ValueError):
+            singles_file(8201, np.array([3000000, 3300000]), np.array([14000000, 14000000]), bits)
 
     def test_reads_coordinates_and_expressways_as_the_code_book_defines(self):
         self.assertAlmostEqual(degrees(np.array([430607590]))[0], 43 + 6 / 60 + 7.59 / 3600)

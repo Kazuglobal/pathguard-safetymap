@@ -5,7 +5,7 @@ import { areaName, isWholeCity, parseAreaIndex, placeFilePath, searchAreas, town
 import { explorerPath, placeSharePath, readExplorerState } from '@/lib/accidents/explorer-url'
 import { countedCircle, NUMBERED_PLACES, placePoints, startingBounds } from '@/lib/accidents/place-map-data'
 import { borderLabel, conditionLabels, junctionLabel, listHeadline, placeStats, placeSubtitle, placeTitle, roughMeters, routeLabel, walkingTips } from '@/lib/accidents/place-text'
-import { accidentOf, decodeRecords, DEFAULT_FILTERS, matchingRecords, metersBetween, parsePlaceFile, rankPlaces, type AccidentPlace } from '@/lib/accidents/places'
+import { accidentOf, decodeRecords, DEFAULT_FILTERS, matchingRecords, metersBetween, parsePlaceFile, parseSinglesFile, rankPlaces, type AccidentPlace } from '@/lib/accidents/places'
 import { accidentPlaceFile, encodeAccident, placeRow } from '../../fixtures/accident-places'
 
 const parse = (overrides: Parameters<typeof accidentPlaceFile>[0] = {}) => parsePlaceFile(accidentPlaceFile(overrides))
@@ -17,7 +17,7 @@ describe('事故の記録の読み取り', () => {
     const bits = (6 << 18) | (17 << 13) | (1 << 12) | (1 << 10) | (1 << 7) | (1 << 5) | (1 << 4) | (1 << 3) | (1 << 2)
     // 同じ事故を Python で書き出した文字列(tests/scripts/test_accident_places.py)
     expect(Array.from(decodeRecords('GjS8AAEB'))).toEqual([bits, (1 << 8) | 1])
-    expect(accidentOf(bits)).toEqual({ year: 2025, hour: 17, pedestrian: true, bicycle: false, fatal: true, type: 'person', dark: true, weather: 'rain', signal: true, dayOff: false })
+    expect(accidentOf(bits)).toEqual({ year: 2025, hour: 17, pedestrian: true, bicycle: false, fatal: true, type: 'person', dark: true, weather: 'rain', signal: true, intersection: true, dayOff: false })
     expect(Array.from(decodeRecords(encodeAccident({ year: 2025, hour: 17, pedestrian: true, fatal: true, dark: true, rain: true, signal: true }))).map(accidentOf)[0]).toMatchObject({ year: 2025, hour: 17, pedestrian: true, fatal: true, dark: true, weather: 'rain', signal: true })
   })
 
@@ -27,6 +27,17 @@ describe('事故の記録の読み取り', () => {
     expect(() => parsePlaceFile(null)).toThrow()
     expect(() => parsePlaceFile({ ...accidentPlaceFile(), places: [[1, 2, 3]] })).toThrow()
     expect(() => parsePlaceFile({ ...accidentPlaceFile(), total: '5' })).toThrow()
+  })
+
+  it('1件だけの場所のファイルを、位置と条件に戻す', () => {
+    // 同じ2件を Python で書き出した文字列(tests/scripts/test_accident_places.py)
+    const file = { code: '08201', south: 3630000, west: 14040000, spots: 'AAAAAAAAEBB-MBaxGjS8' }
+    expect(parseSinglesFile(file)).toEqual([
+      { latitude: 36.3, longitude: 140.4, bits: decodeRecords('AAEB')[0] },
+      { latitude: 36.38076, longitude: 140.45809, bits: decodeRecords('GjS8')[0] },
+    ])
+    expect(parseSinglesFile({ code: '47375', south: 0, west: 0, spots: '' })).toEqual([])
+    for (const broken of [null, { ...file, spots: 'AAA' }, { ...file, spots: 'AAAAAAAA*B' }, { ...file, south: '3630000' }]) expect(() => parseSinglesFile(broken)).toThrow()
   })
 })
 

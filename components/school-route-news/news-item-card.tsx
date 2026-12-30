@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import Image from "next/image"
+import { EditorialCover } from "@/components/editorial-cover"
 import {
   AlertTriangle,
   AlertCircle,
@@ -26,11 +26,12 @@ export const CATEGORY_ICONS = {
 
 interface NewsItemCardProps {
   item: SchoolRouteNewsFeedItem
+  priority?: boolean
   isRead: boolean
   onRead: (slug: string) => void
 }
 
-export function NewsItemCard({ item, isRead, onRead }: NewsItemCardProps) {
+export function NewsItemCard({ item, priority, isRead, onRead }: NewsItemCardProps) {
   const IconComponent =
     CATEGORY_ICONS[item.categoryIcon as keyof typeof CATEGORY_ICONS] ?? AlertTriangle
 
@@ -49,13 +50,7 @@ export function NewsItemCard({ item, isRead, onRead }: NewsItemCardProps) {
           style={{ backgroundColor: `${item.categoryColor}15` }}
         >
           {item.thumbnailUrl ? (
-            <Image
-              src={item.thumbnailUrl}
-              alt={item.title}
-              fill
-              className="object-cover"
-              sizes="(max-width: 768px) 100vw, 192px"
-            />
+            <EditorialCover src={item.thumbnailUrl} alt={item.title} priority={priority} />
           ) : (
             <div className="absolute inset-0 flex items-center justify-center">
               <IconComponent
@@ -98,7 +93,7 @@ export function NewsItemCard({ item, isRead, onRead }: NewsItemCardProps) {
                 )}
                 <div className="flex items-center gap-1 text-xs text-gray-500">
                   <Clock className="h-3.5 w-3.5" />
-                  {formatNewsDate(item.publishedDate)}
+                  <time dateTime={item.publishedDate}>{formatNewsDate(item.publishedDate)}</time>
                 </div>
               </div>
             </div>

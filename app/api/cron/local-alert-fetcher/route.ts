@@ -23,6 +23,15 @@ export const maxDuration = 300
 
 const summaryOf = ({ prefecture, city, occurred_at, description }: ComparableAlert) => ({ prefecture, city, occurred_at, description })
 
+/** 別の事案でも、県・市区町村・時刻が同じだと、表の決まり(uq_local_alert_location_time)で1件しか保存できない。保存できないものを選ぶ */
+function unsavable(fresh: readonly ComparableAlert[], stored: readonly ComparableAlert[]): ComparableAlert[] {
+  const spotOf = ({ prefecture, city, occurred_at }: ComparableAlert) => JSON.stringify([prefecture, city, occurred_at])
+  // 市区町村が空の行は、表の決まりにかからない
+  const spots = fresh.filter(({ city }) => city).map((alert) => ({ alert, spot: spotOf(alert) }))
+  const saved = new Set(stored.map(spotOf))
+  return spots.filter(({ spot }, index) => saved.has(spot) || spots.findIndex((other) => other.spot === spot) < index).map(({ alert }) => alert)
+}
+
 export async function GET(req: NextRequest) {
   const authError = verifyCronSecret(req)
   if (authError) return authError
@@ -54,7 +63,10 @@ export async function GET(req: NextRequest) {
   const data = await insertLocalAlerts(actor, plan.fresh)
   const inserted = data.length
   if (inserted < plan.fresh.length) {
-    console.warn('[local-alert-fetcher] not saved: same place and time as another alert', { count: plan.fresh.length - inserted })
+    console.warn('[local-alert-fetcher] not saved: same place and time as another alert', {
+      count: plan.fresh.length - inserted,
+      alerts: unsavable(plan.fresh, stored).map(summaryOf),
+    })
   }
   const completed: StoredAlert[] = []
   for (const alert of plan.completions) {

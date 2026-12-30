@@ -1,14 +1,15 @@
-import type { Metadata } from "next"
+import { publicPageMetadata } from "@/lib/seo"
 import Link from "next/link"
 import { LegalPageShell, LegalSection } from "@/components/legal/legal-page-shell"
 import { ContactForm } from "@/components/contact/contact-form"
+import { BRAND } from "@/lib/brand"
 import { contactKindFromParam } from "@/lib/contact/contact-schema"
 
-export const metadata: Metadata = {
-  title: "お問い合わせ",
-  description: "PathGuardian(通学路みまもりアプリ)へのお問い合わせ・サービス改善要望の送信フォームと、アカウントの削除のご案内です。",
-  alternates: { canonical: "/contact" },
-}
+export const metadata = publicPageMetadata(
+  "/contact",
+  "お問い合わせ",
+  "PathGuardian(通学路みまもりアプリ)へのお問い合わせ・サービス改善要望の送信フォームと、アカウントの削除のご案内です。",
+)
 
 /**
  * お問い合わせ・サービス改善要望(UIUX改装 項目4・40)。公開の場(GitHub など)には誘導しない。
@@ -23,9 +24,12 @@ export default async function ContactPage({
   const params = searchParams ? await searchParams : {}
 
   return (
-    <LegalPageShell title="お問い合わせ・ご要望" updatedAt="2026年11月5日">
+    <LegalPageShell title="お問い合わせ・ご要望" updatedAt="2026年12月28日">
       <LegalSection title="お問い合わせ・サービス改善要望">
         <p>ご質問・不具合のご報告・「こうなったら使いやすい」というご要望は、下のフォームからお送りください。ログインしなくても送れます。</p>
+        <p>
+          運営団体「<Link className="font-bold underline underline-offset-4" href={BRAND.operator.detailsHref}>{BRAND.operator.name}</Link>」の活動についても、こちらからお問い合わせください。
+        </p>
         <ContactForm initialKind={contactKindFromParam(params.type)} />
         <p>フォームに書いた内容は、ほかの利用者には公開されません。運営者のメールにだけ届きます。</p>
       </LegalSection>

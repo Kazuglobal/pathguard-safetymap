@@ -1,0 +1,246 @@
+{
+  "previous": "https://www.mext.go.jp/content/20250627-mxt_kyousei01-000043403-03.pdf#page=4",
+  "current": "https://www.mext.go.jp/content/20260626-mxt_kyousei01-000050701-03.pdf",
+  "counts": {
+    "jp": {
+      "required": 76404,
+      "completed2025": 73621,
+      "completed2026": 74578
+    },
+    "01": {
+      "required": 1845,
+      "completed2025": 1795,
+      "completed2026": 1823
+    },
+    "02": {
+      "required": 691,
+      "completed2025": 658,
+      "completed2026": 666
+    },
+    "03": {
+      "required": 908,
+      "completed2025": 852,
+      "completed2026": 869
+    },
+    "04": {
+      "required": 1600,
+      "completed2025": 1555,
+      "completed2026": 1571
+    },
+    "05": {
+      "required": 347,
+      "completed2025": 311,
+      "completed2026": 331
+    },
+    "06": {
+      "required": 704,
+      "completed2025": 667,
+      "completed2026": 683
+    },
+    "07": {
+      "required": 1289,
+      "completed2025": 1216,
+      "completed2026": 1235
+    },
+    "08": {
+      "required": 1860,
+      "completed2025": 1809,
+      "completed2026": 1841
+    },
+    "09": {
+      "required": 1321,
+      "completed2025": 1263,
+      "completed2026": 1287
+    },
+    "10": {
+      "required": 1039,
+      "completed2025": 1033,
+      "completed2026": 1038
+    },
+    "11": {
+      "required": 4581,
+      "completed2025": 4456,
+      "completed2026": 4501
+    },
+    "12": {
+      "required": 4044,
+      "completed2025": 3957,
+      "completed2026": 4007
+    },
+    "13": {
+      "required": 4497,
+      "completed2025": 4494,
+      "completed2026": 4496
+    },
+    "14": {
+      "required": 5141,
+      "completed2025": 5113,
+      "completed2026": 5121
+    },
+    "15": {
+      "required": 2129,
+      "completed2025": 2023,
+      "completed2026": 2070
+    },
+    "16": {
+      "required": 899,
+      "completed2025": 826,
+      "completed2026": 850
+    },
+    "17": {
+      "required": 808,
+      "completed2025": 797,
+      "completed2026": 803
+    },
+    "18": {
+      "required": 416,
+      "completed2025": 397,
+      "completed2026": 406
+    },
+    "19": {
+      "required": 1254,
+      "completed2025": 1214,
+      "completed2026": 1227
+    },
+    "20": {
+      "required": 2340,
+      "completed2025": 2192,
+      "completed2026": 2228
+    },
+    "21": {
+      "required": 1537,
+      "completed2025": 1494,
+      "completed2026": 1517
+    },
+    "22": {
+      "required": 1101,
+      "completed2025": 1086,
+      "completed2026": 1090
+    },
+    "23": {
+      "required": 4054,
+      "completed2025": 4030,
+      "completed2026": 4042
+    },
+    "24": {
+      "required": 1537,
+      "completed2025": 1529,
+      "completed2026": 1533
+    },
+    "25": {
+      "required": 773,
+      "completed2025": 716,
+      "completed2026": 733
+    },
+    "26": {
+      "required": 1287,
+      "completed2025": 1234,
+      "completed2026": 1250
+    },
+    "27": {
+      "required": 3891,
+      "completed2025": 3878,
+      "completed2026": 3884
+    },
+    "28": {
+      "required": 2867,
+      "completed2025": 2790,
+      "completed2026": 2815
+    },
+    "29": {
+      "required": 1334,
+      "completed2025": 1311,
+      "completed2026": 1324
+    },
+    "30": {
+      "required": 787,
+      "completed2025": 742,
+      "completed2026": 760
+    },
+    "31": {
+      "required": 456,
+      "completed2025": 392,
+      "completed2026": 413
+    },
+    "32": {
+      "required": 1156,
+      "completed2025": 1059,
+      "completed2026": 1102
+    },
+    "33": {
+      "required": 1423,
+      "completed2025": 1352,
+      "completed2026": 1374
+    },
+    "34": {
+      "required": 1535,
+      "completed2025": 1399,
+      "completed2026": 1432
+    },
+    "35": {
+      "required": 975,
+      "completed2025": 896,
+      "completed2026": 941
+    },
+    "36": {
+      "required": 701,
+      "completed2025": 676,
+      "completed2026": 681
+    },
+    "37": {
+      "required": 1475,
+      "completed2025": 1396,
+      "completed2026": 1401
+    },
+    "38": {
+      "required": 911,
+      "completed2025": 870,
+      "completed2026": 879
+    },
+    "39": {
+      "required": 554,
+      "completed2025": 491,
+      "completed2026": 507
+    },
+    "40": {
+      "required": 2365,
+      "completed2025": 2237,
+      "completed2026": 2275
+    },
+    "41": {
+      "required": 814,
+      "completed2025": 729,
+      "completed2026": 745
+    },
+    "42": {
+      "required": 868,
+      "completed2025": 782,
+      "completed2026": 812
+    },
+    "43": {
+      "required": 1742,
+      "completed2025": 1679,
+      "completed2026": 1700
+    },
+    "44": {
+      "required": 923,
+      "completed2025": 837,
+      "completed2026": 850
+    },
+    "45": {
+      "required": 1016,
+      "completed2025": 933,
+      "completed2026": 955
+    },
+    "46": {
+      "required": 1397,
+      "completed2025": 1294,
+      "completed2026": 1326
+    },
+    "47": {
+      "required": 1212,
+      "completed2025": 1161,
+      "completed2026": 1184
+    }
+  }
+}

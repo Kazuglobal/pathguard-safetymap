@@ -1,4 +1,8 @@
 import { notFound } from "next/navigation"
+import { NewsAccidentMap } from "./news-accident-map"
+import { ArticleSources } from "@/components/article-sources"
+import { ArticleByline } from "@/components/article-editor"
+import { EditorialCover } from "@/components/editorial-cover"
 import { SchoolRouteGuideLink } from "@/components/school-route-guide-link"
 import Link from "next/link"
 import Image from "next/image"
@@ -8,7 +12,8 @@ import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import type { Metadata } from "next"
 import { BRAND } from "@/lib/brand"
-import { DEFAULT_SHARE_IMAGE, absoluteUrl, jsonLdString } from "@/lib/seo"
+import { DEFAULT_SHARE_IMAGE, jsonLdString } from "@/lib/seo"
+import { articleEditor, generateArticleSchema } from "@/lib/seo-generator"
 
 const CATEGORY_ICONS = {
   "AlertTriangle": AlertTriangle,
@@ -30,8 +35,10 @@ export async function generateMetadata({ params }: NewsDetailPageProps): Promise
   if (!item) return { title: "記事が見つかりません", robots: { index: false } }
   const path = `/school-route-news/${item.slug}`
   const shareImage = item.thumbnailUrl || DEFAULT_SHARE_IMAGE
+  const editor = articleEditor("school-route-news")
   return {
     title: item.title,
+    ...editor.metadata,
     description: item.excerpt,
     keywords: ["通学路", "通学路 危険", ...item.tags],
     alternates: { canonical: path },
@@ -43,6 +50,7 @@ export async function generateMetadata({ params }: NewsDetailPageProps): Promise
       locale: "ja_JP",
       type: "article",
       publishedTime: item.publishedDate,
+      authors: [editor.name],
       images: [{ url: shareImage, alt: item.thumbnailUrl ? item.title : BRAND.name }],
     },
     twitter: { card: "summary_large_image", title: item.title, description: item.excerpt, images: [shareImage] },
@@ -57,18 +65,7 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
     notFound()
   }
 
-  // 構造化データ(記事)。中身は画面に出している題・要約・日付・画像と同じ
-  const articleJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "NewsArticle",
-    headline: item.title,
-    description: item.excerpt,
-    datePublished: item.publishedDate,
-    image: item.thumbnailUrl ? [absoluteUrl(item.thumbnailUrl)] : undefined,
-    mainEntityOfPage: absoluteUrl(`/school-route-news/${item.slug}`),
-    inLanguage: "ja-JP",
-    publisher: { "@type": "Organization", name: BRAND.name, logo: { "@type": "ImageObject", url: absoluteUrl("/icon-512.png") } },
-  }
+  const articleJsonLd = generateArticleSchema(item, "school-route-news")
 
   const category = NEWS_CATEGORIES[item.category as NewsCategory]
   const IconComponent = category ? CATEGORY_ICONS[category.icon as keyof typeof CATEGORY_ICONS] : AlertTriangle
@@ -82,13 +79,16 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
           <div className="flex items-center gap-3">
             <Link
               href="/school-route-news"
+              aria-label="通学路の安全ニュース一覧に戻る"
               className="flex items-center justify-center w-10 h-10 rounded-full hover:bg-gray-100 transition-colors"
             >
               <ArrowLeft className="w-5 h-5 text-gray-600" />
             </Link>
             <div className="flex items-center gap-2">
               <Zap className="w-4 h-4 text-red-500" />
-              <span className="text-sm font-medium text-gray-500">通学路の安全ニュース</span>
+              <nav aria-label="パンくず" className="text-sm font-medium text-gray-600">
+                <Link href="/lp">{BRAND.name}</Link> › <Link href="/school-route-news">{BRAND.news}</Link>
+              </nav>
             </div>
           </div>
         </div>
@@ -97,13 +97,7 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
       {/* サムネイル画像 */}
       {item.thumbnailUrl && (
         <div className="relative w-full aspect-[16/9] bg-gray-100">
-          <Image
-            src={item.thumbnailUrl}
-            alt={item.title}
-            fill
-            className="object-contain"
-            priority
-          />
+          <EditorialCover src={item.thumbnailUrl} alt={item.title} hero />
         </div>
       )}
 
@@ -134,6 +128,7 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
           </div>
         </div>
 
+        <ArticleByline section="school-route-news" />
         {/* タイトル */}
         <h1 className="text-2xl font-bold text-gray-900 leading-tight mb-4">
           {item.title}
@@ -165,7 +160,7 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
 
       {/* 記事本文 */}
       <article className="max-w-3xl mx-auto px-4 pb-8">
-        <div className="max-w-none">
+        <div className="max-w-none [&_a]:[overflow-wrap:anywhere] [&_a]:text-emerald-800 [&_a]:underline [&_a]:underline-offset-2">
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
@@ -278,13 +273,7 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
             <ExternalLink className="w-5 h-5" />
             出典・参考資料
           </h2>
-          <ul className="space-y-2">
-            {item.sources.map((source, index) => (
-              <li key={index} className="text-sm text-gray-600 leading-relaxed">
-                • {source}
-              </li>
-            ))}
-          </ul>
+          <ArticleSources sources={item.sources} />
           {item.verifiedAt && (
             <p className="mt-3 text-xs text-gray-500">
               検証日時: {formatNewsDate(item.verifiedAt)}
@@ -295,6 +284,7 @@ export default async function NewsDetailPage({ params }: NewsDetailPageProps) {
 
       {/* フッターナビゲーション */}
       <div className="max-w-3xl mx-auto px-4 pb-12">
+        <NewsAccidentMap category={item.category} location={item.location} />
         <SchoolRouteGuideLink />
         <Link
           href="/school-route-news"

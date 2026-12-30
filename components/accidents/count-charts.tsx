@@ -30,14 +30,14 @@ function busiest(byHour: readonly number[]): string {
 
 const height = (count: number, most: number) => (count === 0 ? '2px' : `${Math.max(8, (count / most) * 100)}%`)
 
-/** 0〜23時台の件数。棒にふれると、その時間の件数を上に出す */
-export function HourChart({ byHour }: { byHour: readonly number[] }) {
+/** 0〜23時台の件数。棒にふれると、その時間の件数を上に出す。weekdays は、平日だけの件数を渡しているとき(登校・下校で絞っているとき) */
+export function HourChart({ byHour, weekdays = false }: { byHour: readonly number[]; weekdays?: boolean }) {
   const [pointed, setPointed] = useState<number | null>(null)
   const most = Math.max(1, ...byHour)
   return (
     <figure>
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <span><span className="font-bold">時間ごとの件数</span><span className="ml-1 text-xs text-ink-soft">土日祝もふくむ</span></span>
+        <span><span className="font-bold">時間ごとの件数</span><span className="ml-1 text-xs text-ink-soft">{weekdays ? '平日だけ' : '土日祝もふくむ'}</span></span>
         <span className="text-sm tabular-nums text-ink-soft" aria-hidden="true">{pointed === null ? busiest(byHour) : `${pointed}時台 ${countText(byHour[pointed])}`}</span>
       </figcaption>
       <div aria-hidden="true" onPointerLeave={() => setPointed(null)}>

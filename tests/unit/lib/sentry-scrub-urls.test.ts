@@ -83,10 +83,36 @@ describe('Sentry に送る URL からクエリを落とす(UIUX改装 項目60)'
     expect(scrubBreadcrumbUrls({ message: 'params query=西新宿2-8-1 lat=35.68' }).message).toBe('params [filtered] [filtered]')
   })
 
+  it('Mapbox の API のように、座標や検索語をパスに書く URL も、その部分を落とす', () => {
+    const walk = 'https://api.mapbox.com/directions/v5/mapbox/walking/140.47668,36.37093;140.4712,36.3814?geometries=geojson&access_token=pk.x'
+    const safe = 'https://api.mapbox.com/directions/v5/mapbox/walking/[filtered]'
+    expect(scrubBreadcrumbUrls({ category: 'fetch', data: { method: 'GET', url: walk } }).data).toEqual({ method: 'GET', url: safe })
+    expect(scrubSpanUrls({ description: `GET ${walk}`, data: { 'http.url': walk } })).toEqual({ description: `GET ${safe}`, data: { 'http.url': safe } })
+    expect(scrubBreadcrumbUrls({ message: `GET https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent('水戸市大工町1-2-3')}.json?country=jp 200` }).message)
+      .toBe('GET https://api.mapbox.com/geocoding/v5/mapbox.places/[filtered] 200')
+    // 静止画の地図・地点の問い合わせのように、パスの途中に座標を書くもの
+    const message = (text: string) => scrubBreadcrumbUrls({ message: text }).message
+    expect(message('GET https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/pin-s+f00(140.47668,36.37093)/140.47668,36.37093,15,0/600x400?x=1')).toBe('GET https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/pin-s+f00([filtered])/[filtered],15,0/600x400')
+    expect(message('GET https://api.mapbox.com/v4/mapbox.mapbox-streets-v8/tilequery/140.47668,36.37093.json')).not.toMatch(/140\.4|36\.3/)
+    // 座標でない数の組は消さない
+    expect(message('took 12.5,30 ms at v1.2,3.4')).toBe('took 12.5,30 ms at v1.2,3.4')
+    // 地図の見た目・タイルの URL には位置の手がかりがないので、そのまま残す
+    expect(scrubBreadcrumbUrls({ message: 'GET https://api.mapbox.com/styles/v1/mapbox/streets-v12' }).message).toBe('GET https://api.mapbox.com/styles/v1/mapbox/streets-v12')
+  })
+
   it('クエリの値にかっこが入っていても、1つの語に URL がいくつあっても、クエリを残さない', () => {
     expect(scrubBreadcrumbUrls({ message: 'GET /api/mapbox/geocode?query=西新宿(2丁目)[8-1]{x} 500' }).message).toBe('GET /api/mapbox/geocode 500')
     expect(scrubBreadcrumbUrls({ message: 'see(https://a.example/x?addr=1,https://b.example/y?lat=2)' }).message).toBe('see(https://a.example/x')
     expect(scrubBreadcrumbUrls({ message: 'oauth code=abc state=xyz proximity=139.7,35.6' }).message).toBe('oauth [filtered] [filtered] [filtered]')
+  })
+
+  it('押した部品の記録から、aria-label・title・alt の中身(場所の名前など)を落とす。どの部品かは残す', () => {
+    const pin = 'div.mapboxgl-canvas-container > button.pg-accident-pin[aria-label="1番目 水戸駅北口[西]交差点 12件"][type="button"]'
+    const scrubbed = 'div.mapboxgl-canvas-container > button.pg-accident-pin[aria-label][type="button"]'
+    expect(scrubBreadcrumbUrls({ category: 'ui.click', message: pin }).message).toBe(scrubbed)
+    expect(scrubBreadcrumbUrls({ category: 'ui.click', message: 'a > img[title="自宅"][alt="水戸市城南2丁目"]' }).message).toBe('a > img[title][alt]')
+    const frame = scrubReplayFrameUrls({ type: 5, timestamp: 0, data: { tag: 'breadcrumb', payload: { category: 'ui.click', message: pin, data: { nodeId: 8 } } } })
+    expect(frame.data.payload).toEqual({ category: 'ui.click', message: scrubbed, data: { nodeId: 8 } })
   })
 
   it('とても長い文字列でも時間をかけずに処理する(先頭だけを残す)', () => {
@@ -95,6 +121,9 @@ describe('Sentry に送る URL からクエリを落とす(UIUX改装 項目60)'
     const result = scrubBreadcrumbUrls({ message: huge }).message!
     expect(Date.now() - started).toBeLessThan(500)
     expect(result.length).toBeLessThanOrEqual(8_193)
+    const labels = Date.now()
+    scrubBreadcrumbUrls({ message: '[alt="'.repeat(100_000) })
+    expect(Date.now() - labels).toBeLessThan(500)
   })
 
   it('エラー時の録画の、通信の記録', () => {

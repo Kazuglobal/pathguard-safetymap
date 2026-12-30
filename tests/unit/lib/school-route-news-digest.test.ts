@@ -33,10 +33,12 @@ describe("getTodaysDigest", () => {
     // 基準日とその日の本数を直書きすると、90日の保持期間ポリシーで該当記事が落ちた瞬間に
     // このテストが壊れる（2026-07-26 の4本を直書きしていたため、実際に赤になった）。
     // NEWS_ITEMS の最新公開日を基準にして、同じ日の件数と都道府県の内訳を検証する。
-    const newestIso = NEWS_ITEMS.reduce(
+    // 「全国」の記事だけの日もあるので、都道府県の記事がある日の中で最新の日にする。
+    const localItems = NEWS_ITEMS.filter((item) => item.location.prefecture !== NATIONWIDE)
+    const newestIso = localItems.reduce(
       (acc, item) =>
         new Date(item.publishedDate).getTime() > new Date(acc).getTime() ? item.publishedDate : acc,
-      NEWS_ITEMS[0].publishedDate
+      localItems[0].publishedDate
     )
     const dateKey = toJstDateKey(newestIso)
     const sameDay = NEWS_ITEMS.filter((item) => toJstDateKey(item.publishedDate) === dateKey)
@@ -69,7 +71,8 @@ describe("getTodaysDigest", () => {
   })
 
   it("returns zero counts on a day without published items", () => {
-    const digest = getTodaysDigest("全国", new Date("2027-01-01T09:00:00+09:00"))
+    // 先の日付にすると、その日の記事が入ったときに落ちる
+    const digest = getTodaysDigest("全国", new Date("2000-01-01T09:00:00+09:00"))
     expect(digest.nationalCount).toBe(0)
     expect(digest.localNewsCount).toBe(0)
   })

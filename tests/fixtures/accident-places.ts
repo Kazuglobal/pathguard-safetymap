@@ -2,7 +2,7 @@
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 
-interface TestAccident {
+export interface TestAccident {
   year?: number
   hour?: number
   pedestrian?: boolean
@@ -11,14 +11,23 @@ interface TestAccident {
   dark?: boolean
   rain?: boolean
   signal?: boolean
+  intersection?: boolean
   dayOff?: boolean
 }
 
 /** scripts/accidents/places/build.py の record_bits と同じ並び */
-export function encodeAccident({ year = 2020, hour = 12, pedestrian = false, bicycle = false, fatal = false, dark = false, rain = false, signal = false, dayOff = false }: TestAccident = {}): string {
+export function encodeAccident({ year = 2020, hour = 12, pedestrian = false, bicycle = false, fatal = false, dark = false, rain = false, signal = false, intersection = false, dayOff = false }: TestAccident = {}): string {
   const flag = (value: boolean, shift: number) => (value ? 1 << shift : 0)
-  const bits = ((year - 2019) << 18) | (hour << 13) | flag(pedestrian, 12) | flag(bicycle, 11) | flag(fatal, 10) | (1 << 8) | flag(dark, 7) | flag(rain, 5) | flag(signal, 4) | flag(dayOff, 0)
-  return [18, 12, 6, 0].map((shift) => ALPHABET[(bits >> shift) & 63]).join('')
+  const bits = ((year - 2019) << 18) | (hour << 13) | flag(pedestrian, 12) | flag(bicycle, 11) | flag(fatal, 10) | (1 << 8) | flag(dark, 7) | flag(rain, 5) | flag(signal, 4) | flag(intersection, 3) | flag(dayOff, 0)
+  return letters(bits, 4)
+}
+
+const letters = (value: number, count: number) => Array.from({ length: count }, (_, index) => ALPHABET[(value >> (6 * (count - 1 - index))) & 63]).join('')
+
+/** 1件だけの場所のファイル。scripts/accidents/places/build.py の singles_file と同じ並び */
+export const singlesFile = (code: string, accidents: readonly (readonly [latitude: number, longitude: number, accident: TestAccident])[]) => {
+  const south = Math.min(...accidents.map(([latitude]) => latitude), 9e6), west = Math.min(...accidents.map(([, longitude]) => longitude), 9e7)
+  return { code, south, west, spots: accidents.map(([latitude, longitude, accident]) => letters(latitude - south, 3) + letters(longitude - west, 3) + encodeAccident(accident)).join('') }
 }
 
 /** [緯度, 経度, 種類, 国道, 市区町村, 町, 交差点, 目じるし, となり, 記録] */
