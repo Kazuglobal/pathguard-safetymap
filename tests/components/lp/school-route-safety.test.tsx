@@ -32,6 +32,45 @@ it("全国の各都道府県から実在する市区町村に対応する公的�
   }
 })
 
+it("通学路合同点検は事故と分け、各県の集計、出典、CSVをJavaScriptなしで読める", () => {
+  const page = new DOMParser().parseFromString(renderToStaticMarkup(<Guide />), "text/html")
+  const block = page.querySelector("#inspection-status")!
+  expect(block).toBeTruthy()
+  expect(page.querySelector('a[href="#inspection-status"]')).toBeTruthy()
+  for (const text of ["市町村立小学校", "2026年3月末", "76,404か所", "74,578か所", "1,826か所", "暫定", "957か所"]) {
+    expect(block.textContent).toContain(text)
+  }
+  const table = block.querySelector("table")!
+  const rows = [...table.querySelectorAll("tbody tr")]
+  expect(rows).toHaveLength(47)
+  const schema = JSON.parse(page.querySelector("script")!.textContent!).hasPart
+  expect(schema["@type"]).toBe("Dataset")
+  expect(schema.url).toBe(absoluteUrl("/lp/school-route-safety#inspection-status"))
+  const pdfs = [...block.querySelectorAll("a[href^='https://www.mext.go.jp/']")].map(a => a.getAttribute("href"))
+  expect(pdfs).toHaveLength(2)
+  expect(schema.citation).toEqual(pdfs)
+  const csv = block.querySelector("a[download]")!.getAttribute("href")!
+  expect(schema.distribution.contentUrl).toBe(absoluteUrl(csv))
+  const [, ...lines] = readFileSync("public" + csv, "utf8").trim().split(/\r?\n/)
+  expect(lines).toHaveLength(48)
+  const totals = [0, 0, 0, 0, 0]
+  const areas = parseAreaIndex(JSON.parse(readFileSync("public/data/accidents/areas.json", "utf8")))
+  for (const [index, { name, code }] of areas.prefectures.entries()) {
+    const row = rows[index]
+    expect(row.querySelector("th a")?.textContent).toBe(name)
+    expect(row.querySelector("th a")?.getAttribute("href")).toBe(`/accidents/prefectures/${code}#school-route`)
+    const [required, last, current, temporary] = [...row.querySelectorAll("td")].map(td => Number(td.textContent!.replaceAll(",", "")))
+    expect(current + temporary).toBe(required)
+    expect(last).toBeLessThanOrEqual(current)
+    const values = [required, last, current, current - last, temporary]
+    expect(lines[index + 1].split(",")).toEqual([name, ...values.map(String), ...pdfs, "PathGuardian"])
+    values.forEach((value, i) => { totals[i] += value })
+  }
+  expect(totals).toEqual([76404, 73621, 74578, 957, 1826])
+  expect(lines[0].split(",")).toEqual(["全国", ...totals.map(String), ...pdfs, "PathGuardian"])
+  expect(lines[14]).toMatch(/^神奈川県,5141,5113,5121,8,20,/)
+})
+
 it("20政令市とその区で市の資料を開き、区名が同じ別の市や都内の特別区と取り違えない", () => {
   const areas = parseAreaIndex(JSON.parse(readFileSync("public/data/accidents/areas.json", "utf8")))
   expect(areas.cities).toHaveLength(20)
@@ -44,7 +83,17 @@ it("20政令市とその区で市の資料を開き、区名が同じ別の市�
   }
   expect(sourceForArea("13", { code: "13119", name: "板橋区" })?.code).toBe("13119")
   expect(sourceForArea("13", { code: "14152", name: "相模原市中央区" })).toBeUndefined()
-  expect(sourceForArea("14", { code: "14201", name: "横須賀市" })).toBeUndefined()
+  expect(sourceForArea("14", { code: "14201", name: "横須賀市" })?.url).toContain("city.yokosuka.kanagawa.jp/")
+  expect(sourceForArea("14", { code: "14204", name: "鎌倉市" })).toBeUndefined()
+})
+
+it("東京23区で選択した区の公的資料を案内し、調査の対象範囲を明記する", () => {
+  const areas = parseAreaIndex(JSON.parse(readFileSync("public/data/accidents/areas.json", "utf8")))
+  const wards = areas.towns.filter(area => area.code.startsWith("131") && area.name.endsWith("区"))
+  expect(wards).toHaveLength(23)
+  for (const ward of wards) expect(sourceForArea("13", ward)?.name).toBe(ward.name)
+  expect(sourceForArea("13", { code: "13105", name: "文京区" })?.label).toContain("通学路以外も含む")
+  expect(sourceForArea("13", { code: "13201", name: "八王子市" })).toBeUndefined()
 })
 
 it("同名の清水町と県資料に収録された市をそれぞれの資料に案内する", () => {
@@ -89,7 +138,8 @@ it("記入例と紙の記入欄を同じガイドに置き、名前や住所を�
   expect(page.querySelector("#example")).toBeTruthy()
   expect(page.querySelector("button")?.textContent).toContain("印刷")
   expect(page.querySelector("form, input:not([type=checkbox]), textarea")).toBeNull()
-  expect(page.querySelectorAll("table tbody tr")).toHaveLength(3)
-  expect(page.querySelector("table")?.textContent).toContain("親子で決めた行動")
+  const paper = page.querySelector("#paper-map table")!
+  expect(paper.querySelectorAll("tbody tr")).toHaveLength(3)
+  expect(paper.textContent).toContain("親子で決めた行動")
   expect(page.body.textContent).toContain("自宅の位置")
 })

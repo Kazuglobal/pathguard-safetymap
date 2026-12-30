@@ -6,6 +6,7 @@ import { SchoolRouteDocuments } from '@/components/accidents/school-route-docume
 import { explorerPath } from '@/lib/accidents/explorer-url'
 import { DEFAULT_FILTERS } from '@/lib/accidents/places'
 import { ACCIDENT_PREFECTURES, ACCIDENT_SOURCE } from '@/lib/accidents/prefectures'
+import { INSPECTION_REPORTS, inspectionCounts } from '@/lib/accidents/school-route-inspections'
 import { schoolRouteSources } from '@/lib/accidents/school-route-sources'
 import { BRAND } from '@/lib/brand'
 import { TOWN_YEARS, accidentMapUrl, countText, sum } from '@/lib/lp-town'
@@ -51,9 +52,10 @@ export default async function PrefecturePage({ params }: Props) {
   const { code } = await params
   const { name, path, title, description, walk, bike, rows, unknownWalk, unknownBike } = await reportFor(code)
   const sources = schoolRouteSources(code)
+  const inspection = inspectionCounts(code)
   const schema = {
     '@context': 'https://schema.org', '@type': 'WebPage', name: title, description,
-    url: absoluteUrl(path), inLanguage: 'ja-JP', citation: [ACCIDENT_SOURCE, ...sources.map(source => source.url), ...INTERSECTION_NAME_SOURCES],
+    url: absoluteUrl(path), inLanguage: 'ja-JP', citation: [ACCIDENT_SOURCE, ...sources.map(source => source.url), INSPECTION_REPORTS[1], ...INTERSECTION_NAME_SOURCES],
     dateModified: ACCIDENT_REPORT_UPDATED,
     isPartOf: { '@id': absoluteUrl('/#website') },
     breadcrumb: breadcrumbList([{ name: '交通事故マップ', path: '/accidents' }, { name: '全国の交通事故統計', path: '/accidents/prefectures' }, { name, path }]),
@@ -74,19 +76,35 @@ export default async function PrefecturePage({ params }: Props) {
           <a href={accidentMapUrl(code, '', 'bike')} className="rounded-xl border border-forest-strong px-5 py-3 font-bold text-forest-strong">自転車の事故を地図で見る</a>
         </div>
         <nav className="flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label="統計を選ぶ">
-          <a className={link} href="#intersections">交差点周辺の地図と件数</a>
-          <a className={link} href="#hourly">時間帯別</a>
-          <a className={link} href="#municipalities">市区町村別（全日）</a>
-          <a className={link} href="#weekday-towns">市区町村別（平日の朝と午後）</a>
-          <a className={link} href="#weekday">平日の朝と午後・CSV</a>
+          <a className={link} href="#intersections">交差点周辺の地図と件数</a>{' '}
+          <a className={link} href="#school-route">通学路の資料と事故マップ</a>{' '}
+          <a className={link} href="#hourly">時間帯別</a>{' '}
+          <a className={link} href="#municipalities">市区町村別（全日）</a>{' '}
+          <a className={link} href="#weekday-towns">市区町村別（平日の朝と午後）</a>{' '}
+          <a className={link} href="#weekday">平日の朝と午後・CSV</a>{' '}
           <Link href="/accidents/prefectures" prefetch={false} className={link}>ほかの都道府県</Link>
         </nav>
-        <section id="school-route" className="my-7 rounded-2xl bg-white p-5">
+        <section id="school-route" className="my-7 scroll-mt-16 rounded-2xl bg-white p-5">
           <h2 className="text-lg font-bold">{name}の通学路の危険箇所</h2>
-          <SchoolRouteDocuments name={name} code={code} />
-          <p className="mt-2">学校名と点検年度を確認しましょう。指定の通学路は学校の最新の案内で確かめてください。事故には通学以外のものも含まれます。</p>
-          <a href="/lp/school-route-safety#local-maps" className={link}>通学路マップと点検シートを見る</a>
-          <p className="mt-3 text-sm text-ink-soft">全日の集計は警察庁「<a className={link} href={ACCIDENT_SOURCE}>交通事故統計情報のオープンデータ</a>」の本票（{TOWN_YEARS.first}〜{TOWN_YEARS.last}年）を{BRAND.name}が加工。物損のみの事故を除き、当事者AまたはBが歩行者・自転車の事故を数えています。</p>
+          <p className="my-2 text-sm leading-6">地域の資料で対象の学校と点検年度を確認し、同じ市区町村の交通事故マップと見比べましょう。事故統計は通学以外も含む地域全体の件数です。学校指定の通学路は学校の最新の案内で確かめてください。</p>
+          <SchoolRouteDocuments name={name} code={code} compare />
+          <a href="/lp/school-route-safety#local-maps" className={`mt-2 inline-flex min-h-11 items-center ${link}`}>通学路マップと点検シートを見る</a>
+          <div className="mt-3 border-t border-ink-faint pt-3 text-sm leading-6">
+            <h3 className="font-bold">小学校の通学路合同点検の結果</h3>
+            <p className="mt-1">
+              2021年に始まった市町村立小学校の合同点検で、{name}では{inspection.required.toLocaleString('ja-JP')}か所に対策が必要とされました。
+              2026年3月末時点で{inspection.completed2026.toLocaleString('ja-JP')}か所は当初の対策が済み、残る{inspection.temporary.toLocaleString('ja-JP')}か所も暫定対策を実施済みです。
+            </p>
+            <p className="mt-1 text-ink-soft">文部科学省・国土交通省・警察庁の公表資料を{BRAND.name}が加工しました。点検箇所と事故の発生地点は一致するとは限りません。</p>
+            <div className="flex flex-wrap gap-x-5">
+              <a className={`inline-flex min-h-11 items-center ${link}`} href={INSPECTION_REPORTS[1]}>都道府県別の原表（PDF）</a>{' '}
+              <a className={`inline-flex min-h-11 items-center ${link}`} href="/lp/school-route-safety#inspection-status">全国の対策状況とCSV</a>
+            </div>
+          </div>
+          <div className="mt-3 border-t border-ink-faint pt-3 text-sm leading-6 text-ink-soft">
+            <p>歩行者・自転車の全日集計では、{BRAND.name}が警察庁の本票（{TOWN_YEARS.first}〜{TOWN_YEARS.last}年）から、当事者AまたはBが歩行者か自転車の人身事故を数えました。物損のみの事故は除いています。</p>
+            <a className={`inline-flex min-h-11 items-center ${link}`} href={ACCIDENT_SOURCE}>警察庁の交通事故オープンデータ</a>
+          </div>
         </section>
         <IntersectionTable code={code} name={name} />
         <div className="grid items-start gap-10 lg:grid-cols-2">
