@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { CheckCircle } from "lucide-react"
+import { isAuthLinkUnused } from "@/lib/auth/auth-link"
+import { isDemoAccountEmail } from "@/lib/auth/demo-account"
 import { isSessionMissingAuthError, LINK_EXPIRED_MESSAGE, resolveAuthErrorMessage } from "@/lib/auth/error-messages"
 import { isPasswordValid, PASSWORD_MIN_LENGTH, PASSWORD_RULES_ERROR } from "@/lib/auth/password-rules"
 
@@ -63,6 +65,15 @@ export default function ResetPasswordPage() {
     setIsLoading(true)
 
     try {
+      // リンクが使えなかったときに進むと、この端末でいまログインしている人のパスワードが変わる。
+      // デモは共用なので、変えると全員が入れなくなる。リンクの処理は、getSession が返るまでに終わる
+      const { data } = await supabase.auth.getSession()
+      if ((await isAuthLinkUnused()) || isDemoAccountEmail(data.session?.user?.email)) {
+        setLinkExpired(true)
+        setGeneralError(LINK_EXPIRED_MESSAGE)
+        return
+      }
+
       const { error: updateError } = await supabase.auth.updateUser({
         password: newPassword,
       })

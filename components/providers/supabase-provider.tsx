@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useMemo } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
 import type { Database } from '@/lib/database.types'
+import { rememberAuthLinkResult } from '@/lib/auth/auth-link'
 
 type SupabaseContext = {
   supabase: any
@@ -83,7 +84,7 @@ const buildSupabaseClient = (): any => {
     })
   }
 
-  return createBrowserClient<Database>(url, anonKey, {
+  const client = createBrowserClient<Database>(url, anonKey, {
     auth: {
       persistSession: true,
       autoRefreshToken: true,
@@ -92,6 +93,8 @@ const buildSupabaseClient = (): any => {
       fetch: safeFetch,
     },
   })
+  if (typeof window !== 'undefined') rememberAuthLinkResult(client)
+  return client
 }
 
 export function SupabaseProvider({ children }: { children: React.ReactNode }) {
