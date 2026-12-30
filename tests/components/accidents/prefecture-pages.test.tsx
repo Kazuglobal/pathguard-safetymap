@@ -216,9 +216,17 @@ describe('都道府県別の交通事故統計', () => {
       expect(links[0].textContent).toBe(source.name + 'の' + source.label)
       expect(doc.getElementById('weekday-' + source.code)?.textContent).toContain(source.name)
     }
-    expect(schema.citation).toEqual([ACCIDENT_SOURCE, ...urls, ...nameSources])
+    const report = 'https://www.mext.go.jp/content/20260626-mxt_kyousei01-000050701-03.pdf'
+    const section = doc.querySelector('#school-route')!
+    expect(section.textContent).toContain('2026年3月末')
+    expect(section.textContent).toContain('暫定対策')
+    expect(section.querySelector('a[href="/lp/school-route-safety#inspection-status"]')).toBeTruthy()
+    if (code === '14') {
+      for (const n of ['5,141か所', '5,121か所', '20か所']) expect(section.textContent).toContain(n)
+    }
+    expect(schema.citation).toEqual([ACCIDENT_SOURCE, ...urls, report, ...nameSources])
     expect([...doc.querySelectorAll('#school-route a[href^="https://"]')].map(a => a.getAttribute('href')))
-      .toEqual([...urls, ACCIDENT_SOURCE])
+      .toEqual([...urls, report, ACCIDENT_SOURCE])
     for (const time of ['morning', 'afternoon']) {
       const href = doc.querySelector(`#weekday a[href*="time=${time}"]`)?.getAttribute('href')
       expect(href).toBe(`/accidents?prefecture=${code}&time=${time}`)

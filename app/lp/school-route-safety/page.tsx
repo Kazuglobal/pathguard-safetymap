@@ -1,8 +1,10 @@
 import Link from "next/link"
 import { MapPinned } from "lucide-react"
 import { BRAND } from "@/lib/brand"
+import { INSPECTION_REPORTS } from "@/lib/accidents/school-route-inspections"
 import { SCHOOL_ROUTE_SOURCES } from "@/lib/accidents/school-route-sources"
 import { SCHOOL_ROUTE_GUIDE_UPDATED, absoluteUrl, breadcrumbList, jsonLdString, primaryImageOfPage, publicPageMetadata } from "@/lib/seo"
+import { InspectionStatus, inspectionDataset } from "./inspection-status"
 import { MapExample } from "./map-example"
 import { LocalMaps } from "./local-maps"
 import { PrintSheet } from "./print-sheet"
@@ -34,7 +36,8 @@ const schema = {
   name: title,
   description: summary,
   inLanguage: "ja-JP",
-  citation: [...SCHOOL_ROUTE_SOURCES.map(row => row.url), ...Object.values(sources)],
+  citation: [...SCHOOL_ROUTE_SOURCES.map(row => row.url), ...INSPECTION_REPORTS, ...Object.values(sources)],
+  hasPart: inspectionDataset,
   dateModified: SCHOOL_ROUTE_GUIDE_UPDATED,
   primaryImageOfPage: primaryImageOfPage(path),
   isPartOf: { "@id": absoluteUrl("/#website") },
@@ -67,6 +70,7 @@ export default function SchoolRouteSafetyPage() {
             <a href="#district">学区の地図を探す</a>
             <a href="#example">記入例を見る</a>
             <a href="#checklist">親子で点検する</a>
+            <a href="#inspection-status">全国の対策状況</a>
           </nav>
         </header>
 
@@ -84,7 +88,7 @@ export default function SchoolRouteSafetyPage() {
             </div>
             <div>
               <dt className="font-bold">過去に事故が起きた場所</dt>
-              <dd>警察庁のデータを使った<a href="/accidents">交通事故マップ</a>で市区町村を選び、「歩行者」や「自転車」、「登校」や「下校」で絞り込みます。<a href="/accidents/prefectures">都道府県別の交通事故統計</a>では時間帯ごとの件数も確認できます。</dd>
+              <dd>警察庁のデータを使った<Link prefetch={false} href="/accidents">交通事故マップ</Link>で市区町村を選び、「歩行者」や「自転車」、「登校」や「下校」で絞り込みます。<Link prefetch={false} href="/accidents/prefectures">都道府県別の交通事故統計</Link>では時間帯ごとの件数も確認できます。</dd>
             </div>
           </dl>
           <p className="mt-4 border-l-4 border-sun pl-4">事故が記録されていない道にも、見通しの悪い角があります。事故件数だけで通学路の安全性を判断せず、親子で実際に確かめましょう。</p>
@@ -136,6 +140,7 @@ export default function SchoolRouteSafetyPage() {
           </ul>
         </section>
 
+        <InspectionStatus />
         <footer className="mt-10 border-t border-ink-faint pt-5 text-sm leading-6 print:hidden">
           <h2 className="font-bold">参考資料</h2>
           <ul className="my-3 space-y-2">
@@ -153,7 +158,7 @@ export default function SchoolRouteSafetyPage() {
 // 紙にだけ出す記入欄。背景印刷をオフにしても方眼を残す。
 function PaperMap() {
   return (
-    <div className={styles.paperMap}>
+    <div id="paper-map" className={styles.paperMap}>
       <h2>目印と通学路を描き、気になった場所に番号をつけよう</h2>
       <svg aria-hidden="true" width="100%" height="100%">
         <defs>
