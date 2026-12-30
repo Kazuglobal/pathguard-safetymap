@@ -16,13 +16,15 @@ describe("school route news release readiness regressions", () => {
     const latestSlugs = latestNews.map((item) => item.slug)
     expect(latestSlugs).toHaveLength(5)
     expect(latestSlugs).toEqual([
+      "saga-nabeshima-kounohigashi-two-cases-20261229",
+      "satte-naka-candy-voice-call-clothes-grabbed-20261228",
       "nagano-schoolway-safety-progress-r7-20261113",
       "mlit-winter-schoolway-snow-removal-16districts-20261125",
       "kumamoto-kita-tatsudajinnai-shoulder-touched-girl-20261221",
-      "usa-sada-last-santa-30years-watch-20261221",
-      "sendai-schoolway-joint-inspection-r8-20261218",
     ])
     expect(allNewsItems.map((item) => item.slug)).toEqual(expect.arrayContaining([
+      "saga-nabeshima-kounohigashi-two-cases-20261229",
+      "satte-naka-candy-voice-call-clothes-grabbed-20261228",
       "nagano-schoolway-safety-progress-r7-20261113",
       "mlit-winter-schoolway-snow-removal-16districts-20261125",
       "kumamoto-kita-tatsudajinnai-shoulder-touched-girl-20261221",
@@ -177,8 +179,6 @@ describe("school route news release readiness regressions", () => {
       "ikoma-tawaraguchi-knife-sighting-20261002",
       "tokushima-kokufu-hiraki-voice-call-20261001",
       "kumamoto-higashi-nagamineminami-following-20261006",
-      "setagaya-kinuta-elementary-girl-touched-20260929",
-      "joetsu-saijomachi-schoolway-following-20260928",
     ]))
   })
 
