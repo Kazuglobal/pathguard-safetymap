@@ -1,5 +1,7 @@
 # 公開事故ランキングの集計・更新
 
+> **この仕組みは 2026-12-30 に外した。** いまの集計は [accident-places.md](accident-places.md)。ここに出てくるスクリプトとワークフローは、外す前のコミット `bae13979b` に残っている。
+
 > 2026-12-24: 公開画面 `/accidents` は、この集計(`national-current-rule-v1`)から [accident-places.md](accident-places.md) の集計に切り替えた。
 > この文書は、前の集計の記録と、まだ D1 と CI に残っている仕組みの説明として残す。
 
