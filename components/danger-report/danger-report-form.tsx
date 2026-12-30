@@ -41,7 +41,6 @@ import {
 } from "./wizard/ui"
 import { motion, useReducedMotion } from "framer-motion"
 import {
-  allPrompts,
   getPromptById,
   type TargetAudience,
   ACCIDENT_SITUATION_PROMPT,
@@ -58,9 +57,11 @@ import {
   SimulationGenerationPanel,
   type BatchSimulationImage,
 } from "./simulation-generation-panel"
+import { useBatchImages } from "./use-batch-images"
 import { enrichReportWithAccidents } from "@/lib/traffic-accident-data"
 import { PRODUCT_FACTS } from "@/lib/product-facts"
 import { handleError } from "@/lib/error-handler"
+import { ImageLimitError, throwIfImageLimited } from "@/lib/image-generation-limit"
 import {
   appendImageGenerationContext,
   buildSystemASimulationJobs,
@@ -291,11 +292,6 @@ export default function DangerReportForm({
   const [stepDir, setStepDir] = useState<1 | -1>(1)
   const reduceMotion = useReducedMotion()
 
-  // 一括生成用の状態
-  const [batchLoading, setBatchLoading] = useState(false)
-  const [batchProgress, setBatchProgress] = useState<{ current: number; total: number; currentName: string } | null>(null)
-  const [batchImages, setBatchImages] = useState<BatchSimulationImage[]>([])
-  const [showBatchResults, setShowBatchResults] = useState(false)
   const [photoPickerConfig, setPhotoPickerConfig] = useState<{ open: boolean; target: "original" | "processed" }>({ open: false, target: "original" })
 
   // VLM Analysis Hook
@@ -462,6 +458,7 @@ export default function DangerReportForm({
     if (!masked) return
 
     setOriginalImageFile(masked.file)
+    forgetAnalysis()
     setCameraError(null) // エラーをクリア
 
     // プレビュー用のURLを作成(ぼかした写真)
@@ -470,6 +467,14 @@ export default function DangerReportForm({
       setOriginalImagePreview(e.target?.result as string)
     }
     reader.readAsDataURL(masked.file)
+  }
+
+  // 前の写真の分析を忘れる。残すと、新しい写真の「もしも」が前の写真の説明で作られる。
+  // 調べている途中なら止める(新しい写真は、ボタンを押すまで AI へ送らない)
+  const forgetAnalysis = () => {
+    setManualAnalysisTriggered(false)
+    setGeneratedPrompts(null)
+    setLastHazards([])
   }
 
   // Utilities for auto-generation
@@ -770,6 +775,7 @@ export default function DangerReportForm({
           fd.append('generationMode', 'standard')
           appendImageGenerationContext(fd, 'viz', selectedLocation)
           const genRes = await fetch('/api/gemini/generate-image', { method: 'POST', body: fd, signal: abortController.signal })
+          await throwIfImageLimited(genRes)
           if (genRes.ok) {
             const gen = await genRes.json()
             const imgs = Array.isArray(gen.images) ? gen.images : []
@@ -796,6 +802,7 @@ export default function DangerReportForm({
             setAutoGenError(`AI画像生成に失敗しました (${genRes.status})`)
           }
         } catch (e) {
+          if (e instanceof ImageLimitError) throw e
           if (isActive()) console.warn('nanobanana generation skipped due to error', e)
         }
         if (!isActive()) return
@@ -812,6 +819,7 @@ export default function DangerReportForm({
               fd.append('generationMode', 'standard')
               appendImageGenerationContext(fd, suffix, selectedLocation)
               const r = await fetch('/api/gemini/generate-image', { method: 'POST', body: fd, signal: abortController.signal })
+              await throwIfImageLimited(r)
               if (!r.ok) {
                 const txt = await r.text()
                 throw new Error(`image generation failed: ${r.status} ${r.statusText} - ${txt}`)
@@ -857,6 +865,8 @@ export default function DangerReportForm({
                 setProcessedImageFiles(prev => [...prev, ...convertedBatch.map(item => item.file)])
                 setProcessedImagePreviews(prev => [...prev, ...convertedBatch.map(item => item.blobUrl)])
               }
+              const limited = errors.find((error) => error instanceof ImageLimitError)
+              if (limited) throw limited
               if (!isActive()) break
               // Yield between batches
               await new Promise(resolve => setTimeout(resolve, 0))
@@ -868,6 +878,7 @@ export default function DangerReportForm({
             }
             if (isActive()) setActiveImageTab('processed')
           } catch (e) {
+            if (e instanceof ImageLimitError) throw e
             if (isActive()) {
               console.error('auto-generation failed', e)
               setAutoGenError(handleError(e, '自動生成に失敗しました。時間をおいて再度お試しください。'))
@@ -916,6 +927,7 @@ export default function DangerReportForm({
       }
       lastRegenAtRef.current = now
       setRegenLoading(true)
+      setAutoGenError(null)
 
       let prompt = ''
 
@@ -991,6 +1003,7 @@ export default function DangerReportForm({
         selectedLocation,
       )
       const res = await fetch('/api/gemini/generate-image', { method: 'POST', body: fd })
+      await throwIfImageLimited(res)
       if (!res.ok) {
         const errorBody = await res.text()
         const detail = errorBody ? `: ${errorBody.slice(0, 200)}` : ''
@@ -1022,61 +1035,11 @@ export default function DangerReportForm({
   }
 
   // 全プロンプトを一括生成
-  const batchGenerateAll = async () => {
-    if (!originalImageFile) {
-      toast({
-        title: '元写真をアップロードしてください',
-        description: '「元写真」タブから通学路の写真を撮影またはアップロードしてください。',
-        variant: 'destructive',
-      })
-      return
-    }
-    setBatchLoading(true)
-    setBatchImages([])
-    setShowBatchResults(true)
-
-    try {
-      const compressed = await compressImage(originalImageFile, { targetMaxSize: 1.5 * 1024 * 1024 })
-      const results: Array<{ promptId: string; name: string; shortName: string; targetAudience: TargetAudience; blobUrl: string; file: File }> = []
-
-      for (let i = 0; i < allPrompts.length; i++) {
-        const p = allPrompts[i]
-        setBatchProgress({ current: i + 1, total: allPrompts.length, currentName: p.name })
-        try {
-          const fd = new FormData()
-          fd.append('image', compressed)
-          fd.append('prompt', p.prompt)
-          fd.append('generationMode', 'disaster')
-          fd.append('promptId', p.id)
-          appendImageGenerationContext(fd, 'custom', selectedLocation)
-          const res = await fetch('/api/gemini/generate-image', { method: 'POST', body: fd })
-          if (res.ok) {
-            const json = await res.json()
-            const imgs = Array.isArray(json.images) ? (json.images as { dataUrl: string }[]) : []
-            if (imgs[0]) {
-              const { file, blobUrl } = await dataUrlToFileAndBlobUrl(imgs[0].dataUrl, `batch-${p.id}.png`)
-              results.push({ promptId: p.id, name: p.name, shortName: p.shortName, targetAudience: p.targetAudience, blobUrl, file })
-              setBatchImages([...results])
-            }
-          }
-        } catch {
-          // 失敗したプロンプトはスキップして続行
-        }
-        if (i < allPrompts.length - 1) {
-          await new Promise(r => setTimeout(r, 2000))
-        }
-      }
-    } catch (error) {
-      toast({
-        title: '一括生成に失敗しました',
-        description: handleError(error, '時間をおいて再度お試しください。'),
-        variant: 'destructive',
-      })
-    } finally {
-      setBatchProgress(null)
-      setBatchLoading(false)
-    }
-  }
+  const batch = useBatchImages({
+    photo: originalImageFile,
+    location: selectedLocation,
+    toImageFile: dataUrlToFileAndBlobUrl,
+  })
 
   // バッチ生成結果をレポートの加工画像に追加
   const addBatchImageToReport = (img: BatchSimulationImage) => {
@@ -1231,6 +1194,9 @@ export default function DangerReportForm({
       // 送信成功: かんりょう画面へ
       setStepDir(1)
       setStep(3)
+      // 作りかけの画像はもう報告に入らないので、残りを頼まない
+      batch.stop()
+      setManualAnalysisTriggered(false)
 
       // Validate result before using for VLM analysis
       if (result?.reportId && result?.imageUrl) {
@@ -1698,12 +1664,13 @@ export default function DangerReportForm({
                     onSelectedPromptChange={setSelectedPromptId}
                     showPromptDetails={showPromptDetails}
                     onShowPromptDetailsChange={setShowPromptDetails}
-                    batchLoading={batchLoading}
-                    batchProgress={batchProgress}
-                    onBatchGenerate={batchGenerateAll}
-                    batchImages={batchImages}
-                    showBatchResults={showBatchResults}
-                    onShowBatchResultsChange={setShowBatchResults}
+                    batchLoading={batch.loading}
+                    batchNextCount={batch.nextCount}
+                    batchProgress={batch.progress}
+                    onBatchGenerate={batch.generate}
+                    batchImages={batch.images}
+                    showBatchResults={batch.showResults}
+                    onShowBatchResultsChange={batch.setShowResults}
                     onAddBatchImage={addBatchImageToReport}
                   />
                 )}

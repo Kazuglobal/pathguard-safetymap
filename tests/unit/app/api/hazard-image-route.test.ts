@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   generateImage: vi.fn(),
   buildPrompt: vi.fn(() => 'hazard prompt'),
   rateLimit: vi.fn(),
+  quota: vi.fn(),
   imageInfo: vi.fn(),
   imageOutput: vi.fn(),
   r2Put: vi.fn(),
@@ -35,7 +36,8 @@ vi.mock('@/lib/gemini-image', () => ({
 }))
 vi.mock('@/lib/upstash-rate-limiter', () => ({
   checkImageGenerationRateLimit: mocks.rateLimit,
-  rateLimitedResponse: () => Response.json({ error: 'rate limited' }, { status: 429 }),
+  reserveImageGeneration: mocks.quota,
+  rateLimitedResponse: (_reset?: number, message = 'rate limited') => Response.json({ error: message }, { status: 429 }),
 }))
 vi.mock('@/lib/hazard-scenarios', () => ({
   buildHazardImagePrompt: mocks.buildPrompt,
@@ -98,6 +100,7 @@ describe('hazard image D1 + Images + R2 route', () => {
     })
     mocks.upsertCached.mockResolvedValue({})
     mocks.rateLimit.mockResolvedValue({ success: true })
+    mocks.quota.mockResolvedValue({ success: true })
     mocks.generateImage.mockResolvedValue({
       images: [{ dataUrl: 'data:image/png;base64,AAAA', mimeType: 'image/png' }],
       model: 'gemini-nano-banana-3',
@@ -129,10 +132,33 @@ describe('hazard image D1 + Images + R2 route', () => {
     expect(body).toMatchObject({ cached: true, imageUrl: 'https://media.example.com/hazard-simulations/cached.webp' })
     expect(mocks.gate).not.toHaveBeenCalled()
     expect(mocks.rateLimit).not.toHaveBeenCalled()
+    // 作ってある画像を見せるだけなら、1 日の枚数も減らさない
+    expect(mocks.quota).not.toHaveBeenCalled()
     expect(mocks.getCached).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'user', id: 'user-1' }),
       expect.objectContaining({ provider: 'gemini' }),
     )
+  })
+
+  it('counts a newly made picture as one of the day, after the pace check', async () => {
+    mocks.getCached.mockResolvedValue(null)
+    const { POST } = await import('@/app/api/hazard/image/route')
+    mocks.rateLimit.mockResolvedValueOnce({ success: false, reset: 1 })
+    expect((await POST(legacyRequest())).status).toBe(429)
+    expect(mocks.quota).not.toHaveBeenCalled()
+
+    expect((await POST(legacyRequest())).status).toBe(200)
+    expect(mocks.quota).toHaveBeenCalledExactlyOnceWith('user-1')
+  })
+
+  it('makes no picture when the day is used up, and says it can be used again tomorrow', async () => {
+    mocks.getCached.mockResolvedValue(null)
+    mocks.quota.mockResolvedValue({ success: false, reset: 1, daily: true })
+    const { POST } = await import('@/app/api/hazard/image/route')
+    const response = await POST(legacyRequest())
+    expect(response.status).toBe(429)
+    expect((await response.json()).error).toMatch(/きょうの分を使い切りました。あした/)
+    expect(mocks.generateImage).not.toHaveBeenCalled()
   })
 
   it('derives attributes from the server zone and ignores spoofed client values', async () => {

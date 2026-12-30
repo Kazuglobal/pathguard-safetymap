@@ -12,7 +12,13 @@ import { NextResponse } from 'next/server'
  * (本番で止める側に倒した結果)。ほかの必須の制限を持つルート(危険箇所の報告は D1 の割り当て)は、
  * これを見て先へ進めてよい。ほかのルートは success だけを見て 429 にする。
  */
-export type RateLimitResult = { success: boolean; reset?: number; unavailable?: boolean }
+export type RateLimitResult = {
+  success: boolean
+  reset?: number
+  unavailable?: boolean
+  /** 1 人の 1 日の枠を使い切った(日本時間の 0 時に戻る)。1 分に多すぎるときや、アプリ全体の上限では付けない。 */
+  daily?: boolean
+}
 export type PaidApiKind = 'ai' | 'mapbox' | 'image-processing'
 
 let Ratelimit: typeof import('@upstash/ratelimit').Ratelimit | null = null
@@ -324,8 +330,9 @@ async function checkSharedBudget(kind: string, cost = 1, personal?: Window): Pro
     )
     const label = warning && windows[warning - 1]?.label
     if (label && label !== 'user') console.warn('[budget] 80% reached', { kind, label })
-    return Number(allowed) === 1 ? { success: true }
-      : { success: false, reset: windows[index - 1]?.reset ?? windows[0].reset }
+    if (Number(allowed) === 1) return { success: true }
+    const full = windows[index - 1] ?? windows[0]
+    return { success: false, reset: full.reset, ...(full === personal && { daily: true }) }
   } catch (error) {
     return upstashFailure(`paid:daily:${kind}`, error, true)
   }
@@ -340,6 +347,22 @@ function jstDailyWindow(now: number): { date: string; reset: number } {
     date: `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
     reset: Date.UTC(year, month, day + 1) - JST_OFFSET_MS,
   }
+}
+
+/** 1 人が 1 日に作れる画像の枚数。写真 1 枚の「AIで きけんを みつける」は最大 5 枚、一括生成は 15 枚。 */
+const IMAGE_GENERATION_DAILY = 40
+
+/**
+ * 画像を 1 枚作る枠を取り置く。どの画面で作っても合わせて、1 人 1 日 40 枚まで(日本時間の 0 時に戻る)。
+ * AI を呼ぶ直前に呼ぶ(必要な項目が足りない送信や、作ってある画像を見せるだけのときは減らさない)。
+ */
+export async function reserveImageGeneration(userId: string): Promise<RateLimitResult> {
+  const { date, reset } = jstDailyWindow(Date.now())
+  return checkSharedBudget('image-generation', 1, {
+    key: rateLimitPrefix(`paid:daily:image-generation:${date}:${userId}`),
+    limit: boundedPositiveInteger(process.env.IMAGE_GENERATION_DAILY_RATE_LIMIT, IMAGE_GENERATION_DAILY, 200),
+    reset, label: 'user',
+  })
 }
 
 /**
@@ -410,15 +433,18 @@ export async function checkImageGenerationRateLimit(
     300,
     3_600,
   )
-  const result = await checkLimit('image-generation', identifier, requests, windowSeconds, { requireBackend: true })
-  return result.success ? checkSharedBudget('image-generation') : result
+  // 1 日の枚数と全体の枠は、AI を呼ぶ直前に reserveImageGeneration で引く
+  return checkLimit('image-generation', identifier, requests, windowSeconds, { requireBackend: true })
 }
 
-/** レート制限超過時の標準レスポンス */
-export function rateLimitedResponse(reset?: number): NextResponse {
+/** レート制限超過時の標準レスポンス。message は、相手に合わせた文にしたいときだけ渡す。 */
+export function rateLimitedResponse(
+  reset?: number,
+  message = 'リクエストが多すぎます。しばらく後にお試しください。',
+): NextResponse {
   const retryAfter = reset ? Math.max(1, Math.ceil((reset - Date.now()) / 1000)) : 60
   return NextResponse.json(
-    { error: 'リクエストが多すぎます。しばらく後にお試しください。' },
+    { error: message },
     {
       status: 429,
       headers: { 'Retry-After': String(retryAfter) },

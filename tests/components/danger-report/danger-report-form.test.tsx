@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 import DangerReportForm from "@/components/danger-report/danger-report-form"
+import { allPrompts } from "@/lib/disaster-scenario-prompts"
 import type { VlmAnalysisResult } from "@/lib/vlm-analysis"
 
 const mockVlmResult: VlmAnalysisResult = {
@@ -545,6 +546,241 @@ describe("DangerReportForm", () => {
     expect(formData.get("prompt")).toContain("客観的な交通事故統計")
     expect([...formData.keys()]).not.toContain("accidentStats")
     expect(fetchMock.mock.calls.some(([input]) => String(input) === "/api/gemini/generate-prompts")).toBe(false)
+  })
+
+  describe("画像生成の 1 日の枚数", () => {
+    const REASON = "画像の生成は、きょうの分を使い切りました。あしたになると、また使えます。"
+    const json = (body: unknown, init?: ResponseInit) => new Response(JSON.stringify(body), init)
+    const refused = () => json({ error: REASON }, { status: 429, headers: { "Retry-After": "3600" } })
+    const made = () => json({ images: [{ dataUrl: "data:image/png;base64,AAAA" }] })
+
+    /**
+     * 画像生成への答えを、頼まれた順に返す(足りなければ最後の答えを返しつづける)。
+     * 頼まれた画像を、一括生成はプロンプトの id、ほかは「もしも」の種類で記録する。
+     */
+    const answerImages = (...answers: Array<() => Response | Promise<Response>>) => {
+      const asked: string[] = []
+      vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === "/api/hazard-game/analyze") return json({ hazards: [] })
+        if (url === "/api/gemini/generate-prompts") {
+          return json({ prompts: { vizPrompt: "viz", simulationPrompts: { earthquake: "e", typhoon: "t", flood: "f", fire: "x" } } })
+        }
+        if (url === "/api/gemini/generate-image") {
+          const form = init?.body as FormData
+          asked.push(String(form.get("promptId") ?? form.get("situation")))
+          const answer = answers[asked.length - 1] ?? answers[answers.length - 1]
+          return new Promise<Response>((resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")))
+            void Promise.resolve(answer()).then(resolve)
+          })
+        }
+        throw new Error(`unexpected request: ${url}`)
+      }))
+      return asked
+    }
+
+    const choosePhoto = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+      const input = document.querySelectorAll('input[type="file"]')[0] as HTMLInputElement
+      await user.upload(input, new File([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], name, { type: "image/png" }))
+    }
+
+    const openForm = async () => {
+      const user = userEvent.setup()
+      const { container } = render(<DangerReportForm onSubmit={vi.fn()} onCancel={vi.fn()} selectedLocation={[139.7004, 35.6595]} />)
+      await uploadOriginalPhoto(user, container)
+      return user
+    }
+
+    /** jsdom は画像の読み込みと canvas を持たないので、読めた・描けたことにする */
+    const pretendToDraw = () => {
+      vi.stubGlobal("Image", class {
+        width = 40
+        height = 30
+        onload: (() => void) | null = null
+        set src(_value: string) { queueMicrotask(() => this.onload?.()) }
+      })
+      const gradient = { addColorStop: () => undefined }
+      const context = new Proxy({}, {
+        get: (_target, name) => (String(name).startsWith("create") ? () => gradient : String(name) === "measureText" ? () => ({ width: 1 }) : () => undefined),
+        set: () => true,
+      })
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never)
+      vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,AAAA")
+    }
+
+    /** 一括生成が 1 枚ごとに空ける 2 秒を、待たずに onPause へ渡す */
+    const takeOverPauses = (onPause: (resume: () => void) => void) => {
+      const realSetTimeout = globalThis.setTimeout
+      vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms?: number) => {
+        if (ms !== 2000) return realSetTimeout(run, ms)
+        onPause(run)
+        return 0
+      }) as never)
+    }
+
+    const batchButton = () => screen.getByRole("button", { name: /^(全プロンプト|のこりを)一括生成/ })
+    const batchThumbnails = () => screen.queryAllByAltText(/^(避難ルート重ね地図|絵 \d+)$/)
+    const batchToasts = () => mocks.toast.mock.calls.map(([toast]) => toast).filter((toast) => /一括生成/.test(toast.title))
+
+    /** 一括生成の絵を count 種類にして、くわしい設定を開く */
+    const openBatch = async (count: number) => {
+      for (let n = 2; n <= count; n++) allPrompts.push({ ...allPrompts[0], id: `child-${n}`, name: `絵 ${n}` })
+      const user = await openForm()
+      await user.click(await screen.findByRole("button", { name: /くわしい設定/ }))
+      await screen.findByRole("button", { name: `全プロンプト一括生成（${count}件）` })
+      return user
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+      allPrompts.length = 1
+    })
+
+    it("「AIで きけんを みつける」は、1 枚目で断られたら残りを頼まず、理由を伝える", async () => {
+      pretendToDraw()
+      const asked = answerImages(refused)
+      const user = await openForm()
+      await user.click(await screen.findByTestId("analyze-photo"))
+
+      expect(await screen.findByText(new RegExp(REASON), {}, { timeout: 4000 })).toBeInTheDocument()
+      expect(asked).toEqual(["viz"])
+      // 端末の中で作った画像は見られるまま残り、ボタンはまた押せる
+      expect(screen.getByAltText("かこう画像 1")).toBeInTheDocument()
+      await waitFor(() => expect(screen.getByTestId("analyze-photo")).toBeEnabled())
+    })
+
+    it("「AIで きけんを みつける」の途中で断られたら、できた画像を残して止め、件数ではなく理由を伝える", async () => {
+      pretendToDraw()
+      const asked = answerImages(made, made, refused)
+      const user = await openForm()
+      await user.click(await screen.findByTestId("analyze-photo"))
+
+      expect(await screen.findByText(new RegExp(REASON), {}, { timeout: 4000 })).toBeInTheDocument()
+      // 2 枚ずつ頼むので、断られた組(earthquake と typhoon)で止まり、flood と fire は頼まない
+      expect(asked).toEqual(["viz", "earthquake", "typhoon"])
+      // 端末の中で作った 5 枚 + viz + earthquake
+      expect(screen.getAllByAltText(/^かこう画像 \d+$/)).toHaveLength(7)
+      await waitFor(() => expect(screen.getByTestId("analyze-photo")).toBeEnabled())
+    })
+
+    it("報告を送ったら、まだ頼んでいない画像は頼まない", async () => {
+      pretendToDraw()
+      let answerFirst: (response: Response) => void = () => undefined
+      const asked = answerImages(() => new Promise<Response>((resolve) => { answerFirst = resolve }), made)
+      const user = await openForm()
+      await user.click(await screen.findByTestId("analyze-photo"))
+      await waitFor(() => expect(asked).toEqual(["viz"]), { timeout: 4000 })
+
+      await user.click(screen.getByTestId("wizard-next"))
+      await user.type(screen.getByRole("textbox", { name: "この場所の名前" }), "角")
+      await user.click(screen.getByTestId("wizard-submit"))
+      expect(await screen.findByText("報告できたよ！")).toBeInTheDocument()
+
+      answerFirst(made())
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect(asked).toEqual(["viz"])
+    })
+
+    it("しらべている途中で写真を替えたら、ボタンを押すまで新しい写真を送らない", async () => {
+      answerImages(made)
+      const analyzed = () => vi.mocked(fetch).mock.calls.filter(([input]) => String(input) === "/api/hazard-game/analyze").length
+      const user = await openForm()
+      await user.click(await screen.findByTestId("analyze-photo"))
+      await waitFor(() => expect(analyzed()).toBe(1))
+
+      await user.click(screen.getByRole("button", { name: "しゃしんを けす" }))
+      await choosePhoto(user, "another-road.png")
+      expect(await screen.findByTestId("analyze-photo")).toBeEnabled()
+      // 押してから送りはじめるまでの間(0.35 秒)より長く待つ
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      expect(analyzed()).toBe(1)
+    })
+
+    it("写真を替えたら、前の写真の説明で「もしも」を作らない", async () => {
+      pretendToDraw()
+      const asked = answerImages(made)
+      const described = () => vi.mocked(fetch).mock.calls.filter(([input]) => String(input) === "/api/gemini/generate-prompts").length
+      const user = await openForm()
+      await user.click(await screen.findByTestId("analyze-photo"))
+      await waitFor(() => expect(asked).toHaveLength(5), { timeout: 4000 })
+      await waitFor(() => expect(screen.getByTestId("analyze-photo")).toBeEnabled())
+      expect(described()).toBe(1)
+
+      await choosePhoto(user, "another-road.png")
+      await user.click(screen.getByRole("button", { name: "この「もしも」で つくる" }))
+      await waitFor(() => expect(asked).toHaveLength(6))
+      // 新しい写真の説明を作り直してから、頼んでいる
+      expect(described()).toBe(2)
+    })
+
+    it("「もしも」の作り直しは、番号や記号の付かない文で理由を伝え、次にできたら消す", async () => {
+      answerImages(refused, made)
+      const user = await openForm()
+      await user.click(await screen.findByRole("button", { name: "じこデータ" }))
+      await user.click(screen.getByRole("button", { name: "この「もしも」で つくる" }))
+      expect(await screen.findByText(`うまく いかなかったみたい: ${REASON}`)).toBeInTheDocument()
+
+      // 続けて押せない 1.5 秒が過ぎたことにする
+      const realNow = Date.now
+      vi.spyOn(Date, "now").mockImplementation(() => realNow() + 2000)
+      const again = await screen.findByRole("button", { name: "この「もしも」で つくる" })
+      await waitFor(() => expect(again).toBeEnabled())
+      await user.click(again)
+      expect(await screen.findByAltText("かこう画像 1")).toBeInTheDocument()
+      expect(screen.queryByText(/うまく いかなかったみたい/)).not.toBeInTheDocument()
+    })
+
+    it("一括生成は、断られたら止めて理由を伝える。もう一度押すと、できた分を残して残りだけを頼む", async () => {
+      takeOverPauses((resume) => resume())
+      const asked = answerImages(made, refused)
+      const user = await openBatch(3)
+      await user.click(batchButton())
+      await waitFor(() => expect(batchToasts()).toEqual([expect.objectContaining({ title: "一括生成を途中で止めました", description: REASON })]))
+      expect(asked).toEqual(["child-1", "child-2"])
+      expect(batchThumbnails()).toHaveLength(1)
+
+      await user.click(await screen.findByRole("button", { name: "のこりを一括生成（2件）" }))
+      await waitFor(() => expect(batchToasts()).toHaveLength(2))
+      expect(asked).toEqual(["child-1", "child-2", "child-2"])
+      expect(batchThumbnails()).toHaveLength(1)
+    })
+
+    it("一括生成の 1 枚を作っている最中に写真を替えても、失敗とは伝えず、すぐに新しい写真で作れる", async () => {
+      const asked = answerImages(() => new Promise<Response>(() => undefined))
+      const user = await openBatch(3)
+      await user.click(batchButton())
+      await waitFor(() => expect(asked).toEqual(["child-1"]))
+      expect(screen.getByRole("button", { name: /^つくっているよ 1\/3/ })).toBeDisabled()
+
+      await choosePhoto(user, "another-road.png")
+      await waitFor(() => expect(batchButton()).toBeEnabled())
+      expect(batchToasts()).toEqual([])
+    })
+
+    it.each([
+      ["フォームを閉じたら", async () => cleanup()],
+      ["写真を消したら", async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("button", { name: "しゃしんを けす" }))],
+      ["報告を送ったら", async (user: ReturnType<typeof userEvent.setup>) => {
+        await user.click(screen.getByTestId("wizard-next"))
+        await user.type(screen.getByRole("textbox", { name: "この場所の名前" }), "角")
+        await user.click(screen.getByTestId("wizard-submit"))
+        await screen.findByText("報告できたよ！")
+      }],
+    ])("一括生成の途中で%s、残りを頼まない", async (_name, leave) => {
+      const pauses: Array<() => void> = []
+      takeOverPauses((resume) => { pauses.push(resume) })
+      const asked = answerImages(made)
+      const user = await openBatch(3)
+      await user.click(batchButton())
+      await waitFor(() => expect(pauses).toHaveLength(1))
+
+      await leave(user)
+      pauses[0]()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(asked).toEqual(["child-1"])
+      expect(batchToasts()).toEqual([])
+    })
   })
 
   it("disables the accident-data situation when nearby accident statistics are empty", async () => {

@@ -26,9 +26,11 @@ import {
   type HazardAreaContext,
   type HazardType,
 } from "@/lib/types"
+import { IMAGE_DAILY_LIMIT_MESSAGE } from "@/lib/image-generation-limit"
 import {
   checkImageGenerationRateLimit,
   rateLimitedResponse,
+  reserveImageGeneration,
 } from "@/lib/upstash-rate-limiter"
 
 export const runtime = "nodejs"
@@ -270,6 +272,8 @@ export async function POST(req: NextRequest) {
       `hazard-image:${user.id}`,
     )
     if (!rateLimit.success) return rateLimitedResponse(rateLimit.reset)
+    const quota = await reserveImageGeneration(user.id)
+    if (!quota.success) return rateLimitedResponse(quota.reset, quota.daily ? IMAGE_DAILY_LIMIT_MESSAGE : undefined)
 
     const generated = await generateImageWithGeminiWithModel({
       prompt,

@@ -22,7 +22,7 @@ export type BatchSimulationImage = {
   file: File
 }
 
-type BatchProgress = {
+export type BatchProgress = {
   current: number
   total: number
   currentName: string
@@ -47,6 +47,8 @@ type SimulationGenerationPanelProps = {
   showPromptDetails: boolean
   onShowPromptDetailsChange: (show: boolean) => void
   batchLoading: boolean
+  /** 次に押すと頼む枚数。全部より少なければ、残りだけを頼む */
+  batchNextCount: number
   batchProgress: BatchProgress | null
   onBatchGenerate: () => void
   batchImages: BatchSimulationImage[]
@@ -76,6 +78,7 @@ export function SimulationGenerationPanel({
   showPromptDetails,
   onShowPromptDetailsChange,
   batchLoading,
+  batchNextCount,
   batchProgress,
   onBatchGenerate,
   batchImages,
@@ -248,7 +251,7 @@ export function SimulationGenerationPanel({
               ) : (
                 <>
                   <Sparkles className="h-4 w-4" />
-                  全プロンプト一括生成（{allPrompts.length}件）
+                  {batchNextCount < allPrompts.length ? "のこりを一括生成" : "全プロンプト一括生成"}（{batchNextCount}件）
                 </>
               )}
             </TankenButton>
