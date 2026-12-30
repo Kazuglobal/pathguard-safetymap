@@ -64,12 +64,12 @@ export default function SchoolRouteSafetyPage() {
             </a>
             <PrintSheet />
           </div>
-          <noscript>ブラウザーの印刷メニューから点検シートを印刷できます。</noscript>
+          <noscript><p>ブラウザーの印刷メニューから点検シートを印刷できます。</p></noscript>
           <a href="/data/lp/school-route-map-worksheet.pdf" type="application/pdf" className="inline-flex min-h-11 items-center gap-2 text-forest-strong">
             <FileText aria-hidden="true" size={18} className="shrink-0" />
-            点検シートと記入例（PDF・A4全2ページ）
+            A4の点検シートと記入例（PDF）
           </a>
-          <p className="text-sm leading-6">1ページ目は地図を描く方眼、3か所の記入欄、5つの点検項目です。2ページ目に架空の町の記入例があります。</p>
+          <p className="text-sm leading-6">1ページ目に地図を描く方眼、3か所の記入欄、5つの点検項目をまとめました。2ページ目は架空の町の記入例です。</p>
           <nav aria-label="点検ガイドの目次" className="mt-3 flex flex-wrap gap-x-5 text-sm font-bold leading-10">
             <a href="#district">学区の地図を探す</a>
             <a href="#example">記入例を見る</a>
