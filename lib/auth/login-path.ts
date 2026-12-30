@@ -12,3 +12,12 @@ export function loginPathFor(nextPath: string): string {
   const safe = getSafeNextPath(nextPath, "")
   return safe ? `/login?next=${encodeURIComponent(safe)}` : "/login"
 }
+
+/**
+ * ログインのあとの移動。ページごと読み込み、戻るボタンでログイン画面に戻らないようにする。
+ * 地図などのリンクから転送されて来た画面では、ルーターが「そのページはログイン画面へ移る」という記録を数分使い回す。
+ * router.replace だとサーバーに聞き直さず、ログインできていてもログイン画面に残る(Next.js 16.3 で確認)。
+ */
+export function openAfterLogin(path: string): void {
+  window.location.replace(getSafeNextPath(path))
+}

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { NavigationWrapper } from "@/components/ui/navigation-wrapper"
+import { DemoNotice } from "@/components/auth/demo-notice"
 import { AuthContextProvider, type AuthStatus } from "@/components/providers/auth-context"
 import { isProtectedPath } from "@/lib/auth/protected-paths"
 import { LOGGED_OUT_PATH, loginPathFor } from "@/lib/auth/login-path"
@@ -192,6 +193,7 @@ function LayoutProviderInner({ children }: LayoutProviderInnerProps) {
         {children}
       </NavigationWrapper>
       <Toaster />
+      <DemoNotice />
       <ServiceWorkerRegistrar />
       {user && <AppOnboardingGate />}
       {user && shouldShowPushPrompts(pathname) && <PushPermissionPrompt />}

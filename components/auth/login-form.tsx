@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { AlertCircle } from "lucide-react"
 import { useSupabase } from "@/components/providers/supabase-provider"
+import { showDemoNotice, showDemoNoticeAfterLoad } from "@/components/auth/demo-notice"
 import { SocialLoginButtons } from "@/components/auth/social-login-buttons"
 import { PasswordInput } from "@/components/auth/password-input"
 import { Button } from "@/components/ui/button"
@@ -17,6 +18,7 @@ import { useToast } from "@/components/ui/use-toast"
 import { DEMO_ACCOUNT_EMAIL, DEMO_ACCOUNT_PASSWORD } from "@/lib/auth/demo-account"
 import { resolveAuthErrorMessage } from "@/lib/auth/error-messages"
 import { EMAIL_PLACEHOLDER } from "@/lib/auth/form-copy"
+import { openAfterLogin } from "@/lib/auth/login-path"
 import { PRODUCT_FACTS } from "@/lib/product-facts"
 
 export default function LoginForm({
@@ -95,8 +97,7 @@ export default function LoginForm({
         title: "ログインしました",
       })
 
-      router.refresh()
-      router.replace(nextPath)
+      openAfterLogin(nextPath)
     } catch (error) {
       showError(error, "ログインできませんでした。時間をおいて、もう一度お試しください。")
     } finally {
@@ -122,13 +123,13 @@ export default function LoginForm({
         await waitForSession()
       }
 
-      // 入力する画面に移る前に、共用であることをもう一度伝える
-      toast({
-        title: "デモユーザーでログインしました",
-        description: PRODUCT_FACTS.demo.shared,
-      })
-
-      router.replace(!hasExplicitNext && nextPath === "/map" ? "/landing" : nextPath)
+      if (!hasExplicitNext && nextPath === "/map") {
+        showDemoNotice()
+        router.replace("/landing")
+      } else {
+        showDemoNoticeAfterLoad()
+        openAfterLogin(nextPath)
+      }
     } catch (error) {
       showError(error, "デモユーザーでログインできませんでした。時間をおいて、もう一度お試しください。")
     } finally {

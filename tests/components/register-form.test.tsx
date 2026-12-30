@@ -12,11 +12,12 @@ const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   signOut: vi.fn(),
   push: vi.fn(),
-  replace: vi.fn(),
+  openAfterLogin: vi.fn(),
   toast: vi.fn(),
 }))
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }))
+vi.mock("@/lib/auth/login-path", () => ({ openAfterLogin: mocks.openAfterLogin }))
 vi.mock("@/components/providers/supabase-provider", () => ({
   useSupabase: () => ({
     supabase: { auth: { signUp: mocks.signUp, resend: mocks.resend, getSession: mocks.getSession, signOut: mocks.signOut } },
@@ -164,7 +165,7 @@ describe("RegisterForm", () => {
     render(<RegisterForm />)
     await fillAndSubmit(user)
 
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/landing"))
+    await waitFor(() => expect(mocks.openAfterLogin).toHaveBeenCalledWith("/landing"))
     expect(screen.queryByTestId("register-mail-sent")).not.toBeInTheDocument()
   })
 

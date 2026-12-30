@@ -3,7 +3,6 @@
 import type React from "react"
 
 import { useRef, useState } from "react"
-import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { useSupabase } from "@/components/providers/supabase-provider"
 import { SocialLoginButtons } from "@/components/auth/social-login-buttons"
@@ -19,6 +18,7 @@ import { useToast } from "@/components/ui/use-toast"
 import { AlertCircle, Mail } from "lucide-react"
 import { DUPLICATE_EMAIL_MESSAGE, resolveAuthErrorMessage } from "@/lib/auth/error-messages"
 import { EMAIL_PLACEHOLDER, emailInputError } from "@/lib/auth/form-copy"
+import { openAfterLogin } from "@/lib/auth/login-path"
 import { endDemoSession } from "@/lib/auth/sign-out"
 import { isPasswordValid, PASSWORD_MIN_LENGTH, PASSWORD_RULES_ERROR } from "@/lib/auth/password-rules"
 import { PRODUCT_FACTS } from "@/lib/product-facts"
@@ -30,7 +30,6 @@ const RequiredChip = () => (
 )
 
 export default function RegisterForm({ nextPath }: { nextPath?: string } = {}) {
-  const router = useRouter()
   const { supabase } = useSupabase()
   const { toast } = useToast()
   const [isLoading, setIsLoading] = useState(false)
@@ -80,7 +79,7 @@ export default function RegisterForm({ nextPath }: { nextPath?: string } = {}) {
       // メールの確認を求めない設定のときは、そのままログインした状態になる
       if (data.session) {
         toast({ title: "登録しました" })
-        router.replace(nextPath ?? "/landing")
+        openAfterLogin(nextPath ?? "/landing")
         return
       }
 

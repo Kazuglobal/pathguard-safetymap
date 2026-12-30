@@ -52,6 +52,7 @@ vi.mock("@/components/ui/navigation-wrapper", () => ({
 }))
 
 vi.mock("@/components/ui/toaster", () => ({ Toaster: () => null }))
+vi.mock("@/components/auth/demo-notice", () => ({ DemoNotice: () => <div data-testid="demo-notice" /> }))
 vi.mock("@/components/notifications/push-permission-prompt", () => ({
   PushPermissionPrompt: () => <div data-testid="push-prompt" />,
 }))
@@ -101,6 +102,12 @@ describe("LayoutProvider のログイン状態", () => {
     await waitFor(() => expect(screen.getByTestId("nav")).toHaveAttribute("data-status", "authenticated"))
     await waitFor(() => expect(screen.getByTestId("nav")).toHaveAttribute("data-name", "さくらママ"))
     expect(fetchMock).toHaveBeenCalledWith("/api/profile", expect.objectContaining({ credentials: "same-origin" }))
+  })
+
+  it("どの画面でも、読み込みのあとにデモのお知らせを出せる", () => {
+    fakeSupabase.auth.getUser.mockReturnValue(new Promise(() => {}))
+    render(<LayoutProvider>本文</LayoutProvider>)
+    expect(screen.getByTestId("demo-notice")).toBeInTheDocument()
   })
 
   it("セッションが無ければ unauthenticated になり、プロフィールは取りに行かない", async () => {
