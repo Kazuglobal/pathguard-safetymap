@@ -174,4 +174,14 @@ describe('app/api/image/process D1 + R2 upload', () => {
     expect(mocks.imageInfo).not.toHaveBeenCalled()
     expect(mocks.r2Put).not.toHaveBeenCalled()
   })
+
+  it.each([
+    [{ success: false, reset: 1, daily: true }, '写真の保存は、きょうの分を使い切りました。'],
+    [{ success: false, reset: 1 }, 'いまは写真を保存できません。'],
+  ])('says whether the whole day is used up (%o)', async (rate, message) => {
+    mocks.rate.mockResolvedValue(rate)
+    const response = await POST(requestWith({ file: imageFile(), reportId: 'report-1' }))
+    expect(response.status).toBe(429)
+    await expect(response.json()).resolves.toEqual({ error: message })
+  })
 })

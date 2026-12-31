@@ -243,6 +243,32 @@ describe("DangerReportForm", () => {
     expect(screen.queryByTestId("accident-loading")).not.toBeInTheDocument()
   })
 
+  it.each([
+    ["保存できなかった枚数と理由を、完了画面に出したままにする", { count: 2, reason: "写真の保存は、きょうの分を使い切りました。" }],
+    ["全部保存できたら、何も出さない", null],
+  ])("%s", async (_name, unsavedImages) => {
+    const user = userEvent.setup()
+    render(
+      <DangerReportForm
+        onSubmit={vi.fn(async () => ({ reportId: "report-1", imageUrl: "/api/media/private/a.webp", unsavedImages }))}
+        onCancel={vi.fn()}
+        selectedLocation={[139.7004, 35.6595]}
+      />
+    )
+    await goToSendStep(user)
+    await user.type(screen.getByRole("textbox", { name: "この場所の名前" }), "角")
+    await user.click(screen.getByTestId("wizard-submit"))
+    expect(await screen.findByText("報告できたよ！")).toBeInTheDocument()
+    // 知らせ(トースト)は、このあとの AI 分析の知らせで消えるので、画面のほうに残す
+    expect(mocks.startVlmAnalysis).toHaveBeenCalled()
+
+    const notice = screen.queryByTestId("unsaved-images")
+    if (!unsavedImages) return expect(notice).not.toBeInTheDocument()
+    expect(notice).toHaveTextContent("しゃしん 2まいは ほぞんできなかったみたい")
+    expect(notice).toHaveTextContent("おくりなおさなくて だいじょうぶ")
+    expect(notice).toHaveTextContent("写真の保存は、きょうの分を使い切りました。")
+  })
+
   it("selected route context is shown and included in submit payload", async () => {
     const onSubmit = vi.fn(async () => ({ reportId: "report-456", imageUrl: null }))
     const user = userEvent.setup()

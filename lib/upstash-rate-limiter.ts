@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 
+import { MAX_PROCESSED_IMAGES } from '@/lib/danger-report/image-limits'
+
 /**
  * Upstash Redis ベースのサーバーレス対応分散レート制限
  *
@@ -256,7 +258,8 @@ const PAID_API_POLICY: Record<PaidApiKind, {
   ai: { perMinute: 10, daily: 30, dailyEnv: 'AI_DAILY_RATE_LIMIT' },
   mapbox: { perMinute: 60, daily: 300, dailyEnv: 'MAPBOX_DAILY_RATE_LIMIT' },
   'image-processing': {
-    perMinute: 10,
+    // 1 件の報告の写真(元の写真 1 枚と加工画像)を、続けて送り切れる数
+    perMinute: 1 + MAX_PROCESSED_IMAGES,
     daily: 50,
     dailyEnv: 'IMAGE_PROCESS_DAILY_RATE_LIMIT',
   },

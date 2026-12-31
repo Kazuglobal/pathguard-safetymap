@@ -48,6 +48,7 @@ import {
 } from "@/lib/disaster-scenario-prompts"
 import { FALLBACK_VIZ_PROMPT } from "@/lib/disaster-image-prompt-fallbacks"
 import { buildRegionConstraints } from "@/lib/danger-report/region-constraints"
+import type { UnsavedImages } from "@/hooks/use-danger-report-submit"
 import { useVlmAnalysis } from "@/hooks/use-vlm-analysis"
 import { VlmAnalysisPanel } from "./vlm-analysis-panel"
 import { SimulationQuickSummary } from "./simulation-quick-summary"
@@ -74,7 +75,11 @@ import {
 } from "@/lib/vlm-analysis"
 
 interface DangerReportFormProps {
-  onSubmit: (data: DangerReportSubmitPayload) => Promise<{ reportId: string; imageUrl: string | null }>
+  onSubmit: (data: DangerReportSubmitPayload) => Promise<{
+    reportId: string
+    imageUrl: string | null
+    unsavedImages?: UnsavedImages | null
+  }>
   onCancel: () => void
   selectedLocation: [number, number] | null
   locationSource?: "manual" | "gps" | null
@@ -325,6 +330,7 @@ export default function DangerReportForm({
   // Store submitted report info for VLM analysis
   const [submittedReportId, setSubmittedReportId] = useState<string | null>(null)
   const [submittedImageUrl, setSubmittedImageUrl] = useState<string | null>(null)
+  const [unsavedImages, setUnsavedImages] = useState<UnsavedImages | null>(null)
 
   const registerBlobUrl = (url: string) => {
     if (url.startsWith("blob:")) {
@@ -1197,6 +1203,7 @@ export default function DangerReportForm({
       // 作りかけの画像はもう報告に入らないので、残りを頼まない
       batch.stop()
       setManualAnalysisTriggered(false)
+      setUnsavedImages(result?.unsavedImages ?? null)
 
       // Validate result before using for VLM analysis
       if (result?.reportId && result?.imageUrl) {
@@ -1869,6 +1876,17 @@ export default function DangerReportForm({
                     </div>
                   )}
                 </div>
+
+                {/* 知らせ(トースト)は、このあとの AI 分析の知らせで消えるので、画面に残す */}
+                {unsavedImages && (
+                  <PaperCard tone="danger" className="p-3">
+                    <div className="text-[12.5px] font-bold leading-relaxed" style={{ color: C.danger }} data-testid="unsaved-images" role="status">
+                      <p>しゃしん {unsavedImages.count}まいは ほぞんできなかったみたい。</p>
+                      <p>ほうこくは とどいているから、おくりなおさなくて だいじょうぶ。</p>
+                      <p className="mt-1">理由: {unsavedImages.reason}</p>
+                    </div>
+                  </PaperCard>
+                )}
 
                 {simulationQuickSummary && (
                   <SimulationQuickSummary

@@ -5,6 +5,7 @@ import type { DangerReport, UserRoute } from "@/lib/types"
 import type { DangerReportSubmitPayload } from "@/components/danger-report/danger-report-form"
 import { useToast } from "@/components/ui/use-toast"
 import { isValidCoordinates } from "@/lib/coordinates"
+import { handleError } from "@/lib/error-handler"
 import { reverseGeocodeLocation } from "@/lib/map/reverse-geocode"
 import {
   buildFamilyShareAction,
@@ -24,6 +25,9 @@ export interface SubmittedReportState {
   processedImages: string[] // 複数画像に対応
 }
 
+/** 保存できなかった画像の枚数と、その理由 */
+export type UnsavedImages = { count: number; reason: string }
+
 interface UseDangerReportSubmitParams {
   supabase: any
   selectedLocation: [number, number] | null
@@ -37,7 +41,7 @@ interface UseDangerReportSubmitParams {
 
 /**
  * 危険レポート送信フロー（INSERT →（必要なら）画像処理API → ポイント付与 → プレビュー/ローカル状態更新）
- * を担うフック。挙動・戻り値（{ reportId, imageUrl }）は map-container.tsx から不変で抽出。
+ * を担うフック。
  * 返す関数は毎レンダー最新の引数を読むクロージャで、従来のインライン実装と等価。
  */
 export function useDangerReportSubmit({
@@ -52,7 +56,7 @@ export function useDangerReportSubmit({
   const handleReportSubmit = async (
     reportData: DangerReportSubmitPayload & { imageFile?: File | null },
     options?: { suppressPreview?: boolean; suppressSuccessToast?: boolean }
-  ): Promise<{ reportId: string; imageUrl: string | null }> => {
+  ): Promise<{ reportId: string; imageUrl: string | null; unsavedImages: UnsavedImages | null }> => {
     if (!supabase || !selectedLocation) { // Check supabase and selectedLocation
       toast({ title: "エラー", description: "地図上で位置を選択してください。", variant: "destructive" });
       throw new Error("地図上で位置を選択してください。");
@@ -78,9 +82,12 @@ export function useDangerReportSubmit({
     const originalFileToUpload =
       (originalImageFile instanceof File ? originalImageFile : null)
       ?? (legacyImageFile instanceof File ? legacyImageFile : null);
-    const processedFilesToUpload = (processedImageFiles || []).filter(
-      (file): file is File => file instanceof File,
-    );
+    const imagesToUpload = [
+      ...(originalFileToUpload ? [{ file: originalFileToUpload, imageType: "original" as const }] : []),
+      ...(processedImageFiles || [])
+        .filter((file): file is File => file instanceof File)
+        .map((file) => ({ file, imageType: "processed" as const })),
+    ];
 
     try {
       const { data: { user } } = await supabase.auth.getUser();
@@ -125,7 +132,8 @@ export function useDangerReportSubmit({
 
       // 2. 画像があれば、画像処理 API を呼び出す（original / processed）
       let finalReportData = insertedData as DangerReport; // 型アサーション
-      if (newReportId && (originalFileToUpload || processedFilesToUpload.length > 0)) {
+      let unsavedImages: UnsavedImages | null = null;
+      if (newReportId && imagesToUpload.length > 0) {
         console.log(`Calling /api/image/process for report ID: ${newReportId}`);
 
         const uploadViaApi = async (file: File, imageType: "original" | "processed") => {
@@ -146,38 +154,37 @@ export function useDangerReportSubmit({
             data = {};
           }
           if (!response.ok) {
-            throw new Error(data.message || `画像処理APIエラー: status=${response.status}`);
+            const message = data.message || data.error || `画像処理APIエラー: status=${response.status}`;
+            throw Object.assign(new Error(message), { isLimited: response.status === 429 });
           }
           return data;
         };
 
-        try {
-          if (originalFileToUpload) {
-            const originalResult = await uploadViaApi(originalFileToUpload, "original");
-            finalReportData = {
-              ...finalReportData,
-              image_url: originalResult.imageUrl || finalReportData.image_url || null,
-            };
+        const reasons: string[] = [];
+        let failuresInARow = 0;
+        for (const { file, imageType } of imagesToUpload) {
+          try {
+            const saved = await uploadViaApi(file, imageType);
+            failuresInARow = 0;
+            finalReportData = imageType === "original"
+              ? { ...finalReportData, image_url: saved.imageUrl || finalReportData.image_url || null }
+              : { ...finalReportData, processed_image_urls: saved.updatedUrls || finalReportData.processed_image_urls || [] };
+          } catch (apiError: any) {
+            console.error("Error calling /api/image/process:", apiError);
+            reasons.push(handleError(apiError, "不明なエラー"));
+            failuresInARow += 1;
+            // 1 枚だけの失敗は飛ばして続ける。次のときは、残りも送らない。
+            // 元の写真が無い(確認する人が元の様子を見られない)/回数の上限/続けて 2 回失敗(通信や保存先の不調)
+            if (imageType === "original" || apiError.isLimited || failuresInARow === 2) break;
           }
+        }
 
-          for (const processedFile of processedFilesToUpload) {
-            const processedResult = await uploadViaApi(processedFile, "processed");
-            finalReportData = {
-              ...finalReportData,
-              processed_image_urls: processedResult.updatedUrls || finalReportData.processed_image_urls || [],
-            };
-          }
-
-          if (originalFileToUpload || processedFilesToUpload.length > 0) {
-            toast({ title: "画像処理完了", description: "画像がアップロード・処理されました。" });
-          }
-        } catch (apiError: any) {
-          console.error("Error calling /api/image/process:", apiError);
-          toast({
-            title: "画像処理エラー",
-            description: `レポートは保存されましたが、画像の処理に失敗しました: ${apiError.message || "不明なエラー"}`,
-            variant: "destructive",
-          });
+        // 保存できたのに返事だけ届かないことがあるので、失敗を数えず、サーバーが覚えている枚数から出す
+        const savedCount = (finalReportData.image_url ? 1 : 0) + (finalReportData.processed_image_urls?.length ?? 0);
+        if (savedCount < imagesToUpload.length) {
+          unsavedImages = { count: imagesToUpload.length - savedCount, reason: [...new Set(reasons)].join(" ") };
+        } else {
+          toast({ title: "画像処理完了", description: "画像がアップロード・処理されました。" });
         }
       } else {
         console.log("No image file provided or report ID missing, skipping image processing.");
@@ -197,7 +204,14 @@ export function useDangerReportSubmit({
 
 
       // 3. 後続処理 (トースト、プレビュー、ローカル状態更新)
-      if (!options?.suppressSuccessToast) {
+      if (unsavedImages) {
+        // 知らせは 1 件しか残らない。「報告完了」で上書きすると、写真が足りないことに気づけない
+        toast({
+          title: `画像${unsavedImages.count}枚を保存できませんでした`,
+          description: `報告は送信できました。保存できなかった理由: ${unsavedImages.reason}`,
+          variant: "destructive",
+        });
+      } else if (!options?.suppressSuccessToast) {
         toast({ title: "報告完了", description: "危険箇所報告が送信されました。承認されると地図に公開されます。" }); // 最終的な完了トースト
       }
 
@@ -245,6 +259,7 @@ export function useDangerReportSubmit({
       return {
         reportId: newReportId,
         imageUrl: finalReportData.image_url || finalReportData.processed_image_urls?.[0] || null,
+        unsavedImages,
       };
     } catch (error: any) {
       console.error("Error submitting report:", error);

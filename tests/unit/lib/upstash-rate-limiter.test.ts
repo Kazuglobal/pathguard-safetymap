@@ -383,7 +383,8 @@ describe("checkPaidApiRateLimit", () => {
   it.each([
     ["ai", 10],
     ["mapbox", 60],
-    ["image-processing", 10],
+    // 1 件の報告の写真(元の写真 1 枚 + 加工画像 20 枚まで)を、続けて送り切れる数
+    ["image-processing", 21],
   ] as const)("uses the %s minute limit", async (kind, perMinute) => {
     const { checkPaidApiRateLimit } = await import("@/lib/upstash-rate-limiter")
 
