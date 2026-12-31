@@ -176,6 +176,13 @@ const nextConfig = {
     },
   },
 
+  // Cloudflare serves the standalone index directly. Teach next dev the same path.
+  rewrites() {
+    return process.env.NODE_ENV === 'development'
+      ? [{ source: '/special/year-end', destination: '/special/year-end/index.html' }]
+      : []
+  },
+
   redirects() {
     return [
       {

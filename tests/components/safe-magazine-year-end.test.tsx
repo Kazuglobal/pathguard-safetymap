@@ -14,7 +14,8 @@ const pageProps = { params: Promise.resolve({ slug }) }
 describe("SAFE MAGAZINE 年末年始の番外編", () => {
   it("記事の前後から、ログインや本体の地図を経由せず独立した地図を開く", async () => {
     const doc = new DOMParser().parseFromString(renderToStaticMarkup(await ArticlePage(pageProps)), "text/html")
-    const links = [...doc.querySelectorAll('a[href="https://pathguardian-pr-376.globalbunny.workers.dev/accidents/year-end"]')]
+    const links = [...doc.querySelectorAll('a[href="/special/year-end/"]')]
+    expect(doc.body.innerHTML).not.toContain("workers.dev")
     expect(links).toHaveLength(2)
     const body = doc.querySelector("article")!
     expect(links[0].compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -44,6 +45,18 @@ describe("SAFE MAGAZINE 年末年始の番外編", () => {
     for (const { url } of article.contentImages!) {
       expect(existsSync(join(process.cwd(), "public", url))).toBe(true)
     }
+  })
+
+  it("番外編の地図は記事専用の独立した文書で、共有先にも公式URLを使う", () => {
+    const source = readFileSync(join(process.cwd(), "supplements/year-end/index.html"), "utf8")
+    const doc = new DOMParser().parseFromString(source, "text/html")
+    const target = new URL(article.featureLink!.href, "https://path-guardian.com").href
+    expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(target)
+    expect(doc.querySelector('meta[property="og:url"]')?.getAttribute("content")).toBe(target)
+    expect(doc.querySelector('meta[name="twitter:card"]')?.getAttribute("content")).toBe("summary_large_image")
+    expect(doc.querySelector("#map")).toBeTruthy()
+    expect(doc.querySelector("iframe, base, meta[http-equiv=refresh]")).toBeNull()
+    expect(source).not.toMatch(/workers\.dev|noindex|\/_next\//)
   })
 
   it("原稿・記事カード・集計値を揃える", () => {

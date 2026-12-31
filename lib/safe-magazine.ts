@@ -89,9 +89,9 @@ export const ARTICLES: SafeMagazineArticle[] = [
     category: "danger-ranking",
     tags: ["年末年始", "帰省", "人身事故", "市区町村", "警察庁"],
     featureLink: {
-      href: "https://pathguardian-pr-376.globalbunny.workers.dev/accidents/year-end",
+      href: "/special/year-end/",
       label: "年末年始の人身事故マップを開く",
-      note: "期間限定・登録不要。外部サイト（workers.dev）を別タブで開きます。",
+      note: "期間限定・登録不要。地図は別タブで開きます。",
     },
     contentImages: [
       {
