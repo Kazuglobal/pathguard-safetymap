@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => {
   const mockSetContext = vi.fn()
   const mockAddBreadcrumb = vi.fn()
   const mockCheckApiRateLimit = vi.fn()
+  const mockReserveReportAnalysis = vi.fn()
   const mockGetHazardGateMode = vi.fn()
   const mockQueryAndLogHazardGate = vi.fn()
   const mockFetchNearbyAccidentStats = vi.fn()
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => {
     mockSetContext,
     mockAddBreadcrumb,
     mockCheckApiRateLimit,
+    mockReserveReportAnalysis,
     mockGetHazardGateMode,
     mockQueryAndLogHazardGate,
     mockFetchNearbyAccidentStats,
@@ -49,6 +51,7 @@ vi.mock("@/lib/api-usage-logger", () => ({
 
 vi.mock("@/lib/upstash-rate-limiter", () => ({
   checkApiRateLimit: mocks.mockCheckApiRateLimit,
+  reserveReportAnalysis: mocks.mockReserveReportAnalysis,
   rateLimitedResponse: () =>
     Response.json({ error: "rate limited" }, { status: 429 }),
 }))
@@ -97,6 +100,7 @@ describe("app/api/gemini/generate-prompts route", () => {
       error: null,
     })
     mocks.mockCheckApiRateLimit.mockResolvedValue({ success: true })
+    mocks.mockReserveReportAnalysis.mockResolvedValue({ success: true })
     mocks.mockGetHazardGateMode.mockReturnValue("off")
     mocks.mockQueryAndLogHazardGate.mockResolvedValue({ kind: "outside" })
     mocks.mockFetchNearbyAccidentStats.mockResolvedValue(null)
@@ -107,6 +111,40 @@ describe("app/api/gemini/generate-prompts route", () => {
       vizPrompt: "prompt",
       simulationPrompts: {},
     })
+  })
+
+  const postJson = async (body: unknown) => {
+    const { POST } = await loadRoute()
+    return POST(new Request("http://localhost/api/gemini/generate-prompts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }) as any)
+  }
+
+  it("uses up one of the day's readings only when a photo is about to be sent to the AI", async () => {
+    expect((await postJson({})).status).toBe(400)
+    expect(mocks.mockReserveReportAnalysis).not.toHaveBeenCalled()
+
+    expect((await postJson({ imageBase64: "YWJj" })).status).toBe(200)
+    expect(mocks.mockReserveReportAnalysis).toHaveBeenCalledExactlyOnceWith("user-1", "simulation")
+    expect(mocks.mockGenerateDisasterPrompts).toHaveBeenCalledTimes(1)
+  })
+
+  it("goes on with the prepared prompts, still without a flood outside a flood zone, when the day's readings are used up", async () => {
+    mocks.mockReserveReportAnalysis.mockResolvedValue({ success: false, reset: 1, daily: true })
+    mocks.mockGetHazardGateMode.mockReturnValue("enforce")
+
+    const response = await postJson({ imageBase64: "YWJj", longitude: 139.7, latitude: 35.6 })
+    const body = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(body.success).toBe(false)
+    expect(body.prompts.vizPrompt).toEqual(expect.any(String))
+    expect(body.prompts.simulationPrompts.fire).toEqual(expect.any(String))
+    expect(body.prompts.simulationPrompts.flood).toBeNull()
+    expect(mocks.mockGenerateDisasterPrompts).not.toHaveBeenCalled()
+    expect(mocks.mockLogApiUsage).not.toHaveBeenCalled()
   })
 
   it("adds Sentry upload context before reading multipart image data", async () => {

@@ -12,6 +12,15 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   signInWithPassword: vi.fn(),
   onAuthStateChange: vi.fn(),
+  openAfterLogin: vi.fn(),
+  showDemoNotice: vi.fn(),
+  showDemoNoticeAfterLoad: vi.fn(),
+}))
+
+vi.mock("@/lib/auth/login-path", () => ({ openAfterLogin: mocks.openAfterLogin }))
+vi.mock("@/components/auth/demo-notice", () => ({
+  showDemoNotice: mocks.showDemoNotice,
+  showDemoNoticeAfterLoad: mocks.showDemoNoticeAfterLoad,
 }))
 
 vi.mock("next/navigation", () => ({
@@ -81,18 +90,33 @@ describe("LoginForm", () => {
     expect(mocks.refresh).not.toHaveBeenCalled()
     // デモログインは戻るボタンでログイン画面に戻らないよう replace で遷移する
     expect(mocks.replace).toHaveBeenCalledWith("/landing")
+    expect(mocks.showDemoNotice).toHaveBeenCalledTimes(1)
   })
 
-  it("respects explicit next=/map on demo login instead of forcing /landing", async () => {
+  // 地図のリンクからログインの画面に来た人は、ルーターで移そうとしても画面が動かない(lib/auth/login-path.ts)
+  it("respects explicit next=/map on demo login instead of forcing /landing, by loading the page anew", async () => {
     const user = userEvent.setup()
 
     render(<LoginForm nextPath="/map" hasExplicitNext />)
 
     await user.click(screen.getByRole("button", { name: "デモユーザーで試す" }))
 
-    await waitFor(() => {
-      expect(mocks.replace).toHaveBeenCalledWith("/map")
-    })
+    await waitFor(() => expect(mocks.openAfterLogin).toHaveBeenCalledExactlyOnceWith("/map"))
+    expect(mocks.replace).not.toHaveBeenCalled()
+    // いまの画面のお知らせは読み込みで消えるので、移った先で「共用なので自分の情報を入れない」と伝える
+    expect(mocks.showDemoNoticeAfterLoad.mock.invocationCallOrder[0]).toBeLessThan(mocks.openAfterLogin.mock.invocationCallOrder[0])
+  })
+
+  it("自分のアカウントのログインも、ページごと読み込んで目的の画面へ移る", async () => {
+    const user = userEvent.setup()
+    render(<LoginForm nextPath="/routes" hasExplicitNext />)
+
+    await user.type(screen.getByLabelText("メールアドレス"), "parent@example.com")
+    await user.type(document.getElementById("password") as HTMLInputElement, "password1")
+    await user.click(screen.getByRole("button", { name: "ログイン" }))
+
+    await waitFor(() => expect(mocks.openAfterLogin).toHaveBeenCalledExactlyOnceWith("/routes"))
+    expect(mocks.replace).not.toHaveBeenCalled()
   })
 
   it("デモの説明(登録不要・何が見られるか・データは見本・共用なので自分の情報を入れない)を出す(項目3)", () => {
@@ -132,5 +156,6 @@ describe("LoginForm", () => {
     expect(alert).toHaveTextContent("メールアドレスまたはパスワードが正しくありません。")
     expect(alert).not.toHaveTextContent("Invalid")
     expect(mocks.replace).not.toHaveBeenCalled()
+    expect(mocks.openAfterLogin).not.toHaveBeenCalled()
   })
 })

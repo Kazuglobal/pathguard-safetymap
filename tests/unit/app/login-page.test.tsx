@@ -16,6 +16,7 @@ vi.mock("@/components/auth/login-form", () => ({
 }))
 
 import LoginPage from "@/app/login/page"
+import { DEMO_ACCOUNT_EMAIL } from "@/lib/auth/demo-account"
 import { PRODUCT_FACTS } from "@/lib/product-facts"
 
 const renderPage = async (params: Record<string, string>) => {
@@ -33,6 +34,15 @@ describe("ログイン画面", () => {
     mockGetUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null })
 
     await expect(renderPage({ next: "/routes" })).rejects.toThrow("NEXT_REDIRECT:/routes")
+  })
+
+  it("デモを試している人には、ログアウトしなくてもログインの画面を出す(自分のアカウントへ切り替えられる)", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: "demo", email: DEMO_ACCOUNT_EMAIL } }, error: null })
+
+    await renderPage({ next: "/routes" })
+
+    expect(mockRedirect).not.toHaveBeenCalled()
+    expect(screen.getByTestId("login-form")).toHaveAttribute("data-next", "/routes")
   })
 
   it("確かめられないとき(通信エラー)は戻さずフォームを出す(行ったり来たりのリダイレクトを防ぐ)", async () => {

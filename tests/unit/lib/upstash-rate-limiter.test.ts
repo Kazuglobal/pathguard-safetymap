@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   slidingWindow: vi.fn(() => ({ kind: "sliding-window" })),
   limit: vi.fn(async () => ({ success: true, reset: Date.now() + 1_000 })),
   eval: vi.fn(async () => [1, 1]),
+  mget: vi.fn(async (): Promise<(number | null)[]> => []),
   prefixes: [] as string[],
   redisOptions: [] as Array<{ url: string; token: string }>,
   moduleError: null as Error | null,
@@ -27,6 +28,7 @@ vi.mock("@upstash/ratelimit", () => ({
 vi.mock("@upstash/redis", () => ({
   Redis: class FakeRedis {
     eval = mocks.eval
+    mget = mocks.mget
     constructor(options: { url: string; token: string }) {
       mocks.redisOptions.push(options)
     }
@@ -403,6 +405,7 @@ describe("checkPaidApiRateLimit", () => {
       api.checkApiRateLimit('mapbox-matrix:u'), api.checkApiRateLimit('mapbox-directions:u'),
       api.checkApiRateLimit('mapbox-tilequery:u'), api.checkPaidApiRateLimit('mapbox', 'u'),
       api.checkGeminiRateLimit('u'), api.checkHazardAnalysisUploadRateLimit('u'),
+      api.checkReportAnalysisRateLimit('u'), api.reserveReportAnalysis('u'),
       api.checkPaidApiRateLimit('ai', 'u'), api.reserveModerationBudget(1),
       api.checkPaidApiRateLimit('image-processing', 'u'), api.checkImageGenerationRateLimit('u'),
     ])
@@ -580,5 +583,115 @@ describe("checkPaidApiRateLimit", () => {
     await expect(checkPaidApiRateLimit("ai", "user-1")).resolves.toEqual({ success: false, unavailable: true })
     expect(consoleError.mock.calls.map(([line]) => String(line)).join("\n")).toContain("NOPERM")
     consoleError.mockRestore()
+  })
+})
+
+describe("AI analysis of a report's photo", () => {
+  const MIDNIGHT = Date.parse("2026-09-04T15:00:00Z") // 日本時間の 0 時
+  beforeEach(() => {
+    vi.resetModules()
+    vi.clearAllMocks()
+    mocks.limit.mockReset().mockImplementation(async () => ({ success: true, reset: Date.now() + 1_000 }))
+    mocks.eval.mockReset().mockImplementation(async () => [1, 0])
+    mocks.prefixes.length = 0
+    mocks.moduleError = null
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://example.invalid")
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token")
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-09-04T01:00:00Z"))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it("checks the pace (10 a minute) without using up the day's analyses or the app-wide budget", async () => {
+    vi.stubEnv("GLOBAL_AI_DAY_UNITS", "500")
+    const { checkReportAnalysisRateLimit } = await import("@/lib/upstash-rate-limiter")
+    await expect(checkReportAnalysisRateLimit("user-1")).resolves.toEqual({ success: true })
+    expect(mocks.slidingWindow).toHaveBeenCalledWith(10, "60 s")
+    expect(mocks.limit).toHaveBeenCalledExactlyOnceWith("vlm-analyze:user-1")
+    expect(mocks.eval).not.toHaveBeenCalled()
+  })
+
+  it("allows as many analyses a day as reports can be made (50), apart from the 30 that report moderation draws on", async () => {
+    vi.stubEnv("GLOBAL_AI_DAY_UNITS", "500")
+    const { reserveReportAnalysis } = await import("@/lib/upstash-rate-limiter")
+    await expect(reserveReportAnalysis("user-1")).resolves.toEqual({ success: true })
+    expect(mocks.eval.mock.calls[0].slice(1)).toEqual([
+      ["production:paid:daily:report-analysis:2026-09-04:user-1", "production:shared:ai:DAY:2026-09-04"],
+      ["1", "50", String(MIDNIGHT), "500", String(MIDNIGHT)],
+    ])
+  })
+
+  it("counts reading the photo for the what-if pictures apart, so every report can still have its analysis", async () => {
+    const { reserveReportAnalysis } = await import("@/lib/upstash-rate-limiter")
+    await reserveReportAnalysis("user-1", "simulation")
+    expect(mocks.eval.mock.calls[0].slice(1)).toEqual([
+      ["production:paid:daily:report-simulation:2026-09-04:user-1"],
+      ["1", "50", String(MIDNIGHT)],
+    ])
+  })
+
+  it("can be lowered but not raised by a setting", async () => {
+    const { reserveReportAnalysis } = await import("@/lib/upstash-rate-limiter")
+    for (const setting of ["5", "500", "bad"]) {
+      vi.stubEnv("REPORT_ANALYSIS_DAILY_RATE_LIMIT", setting)
+      await reserveReportAnalysis("user-1")
+    }
+    expect(mocks.eval.mock.calls.map((call) => call[2][1])).toEqual(["5", "50", "50"])
+  })
+
+  it("says that the person's own day is used up only when that is what stopped it", async () => {
+    vi.stubEnv("GLOBAL_AI_DAY_UNITS", "500")
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const { reserveReportAnalysis } = await import("@/lib/upstash-rate-limiter")
+    mocks.eval.mockResolvedValueOnce([0, 1]).mockResolvedValueOnce([0, 2]).mockRejectedValueOnce(new Error("down"))
+    await expect(reserveReportAnalysis("user-1")).resolves.toEqual({ success: false, reset: MIDNIGHT, daily: true })
+    await expect(reserveReportAnalysis("user-1")).resolves.toEqual({ success: false, reset: MIDNIGHT })
+    await expect(reserveReportAnalysis("user-1")).resolves.toEqual({ success: false, unavailable: true })
+  })
+})
+
+describe("the note that 80% of a budget has been used", () => {
+  const down = new Error("down")
+  // 早く戻る順: 全体の 1 分(1000) → 本人の 1 日(30) → 全体の 1 日(1000) → 全体の 1 か月(1000)。
+  // 数える文が返すのは、届いた枠のうち、いちばん早く戻る 1 つ。残りは、足したあとの数を読み直して見つける
+  it.each([
+    ["one app-wide budget reaches it", 1, 3, [1, 1, 800, 1], "DAY"],
+    ["it is passed in one step", 3, 3, [3, 3, 802, 3], "DAY"],
+    ["two app-wide budgets reach it at once", 1, 3, [1, 1, 800, 800], "DAY,MONTH"],
+    ["the person's own day reaches it at the same time", 1, 2, [1, 24, 800, 1], "user,DAY"],
+    ["another budget had reached it before", 1, 3, [1, 1, 800, 900], "DAY"],
+    ["only the person's own day reaches it", 1, 2, [1, 24, 1, 1], null],
+    ["the totals cannot be read again", 1, 3, down, "DAY"],
+    ["nothing reaches it", 1, 0, null, null],
+  ])("when %s", async (_name, cost, first, totals, label) => {
+    vi.resetModules()
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://example.invalid")
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token")
+    for (const period of ["MINUTE", "DAY", "MONTH"]) vi.stubEnv(`GLOBAL_AI_${period}_UNITS`, "1000")
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-09-04T01:00:00Z"))
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    try {
+      mocks.limit.mockReset().mockImplementation(async () => ({ success: true, reset: Date.now() + 1_000 }))
+      mocks.eval.mockReset().mockResolvedValueOnce([1, 0, first])
+      mocks.mget.mockReset().mockImplementation(async () => {
+        if (totals instanceof Error) throw totals
+        return totals ?? []
+      })
+      const { checkPaidApiRateLimit } = await import("@/lib/upstash-rate-limiter")
+      await expect(checkPaidApiRateLimit("ai", "user-1", cost)).resolves.toEqual({ success: true })
+      expect(warn.mock.calls).toEqual(label ? [["[budget] 80% reached", { kind: "ai", label }]] : [])
+      // 届いた枠が無いとき(ほとんどの場合)は、読み直さない
+      if (first) expect(mocks.mget).toHaveBeenCalledExactlyOnceWith(...mocks.eval.mock.calls[0][1])
+      else expect(mocks.mget).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllEnvs()
+      warn.mockRestore()
+    }
   })
 })

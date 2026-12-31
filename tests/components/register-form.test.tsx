@@ -2,20 +2,26 @@ import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import RegisterForm from "@/components/auth/register-form"
+import { DEMO_ACCOUNT_EMAIL } from "@/lib/auth/demo-account"
 import { DUPLICATE_EMAIL_MESSAGE, RATE_LIMIT_MESSAGE } from "@/lib/auth/error-messages"
 import { PRODUCT_FACTS } from "@/lib/product-facts"
 
 const mocks = vi.hoisted(() => ({
   signUp: vi.fn(),
   resend: vi.fn(),
+  getSession: vi.fn(),
+  signOut: vi.fn(),
   push: vi.fn(),
-  replace: vi.fn(),
+  openAfterLogin: vi.fn(),
   toast: vi.fn(),
 }))
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }))
+vi.mock("@/lib/auth/login-path", () => ({ openAfterLogin: mocks.openAfterLogin }))
 vi.mock("@/components/providers/supabase-provider", () => ({
-  useSupabase: () => ({ supabase: { auth: { signUp: mocks.signUp, resend: mocks.resend } } }),
+  useSupabase: () => ({
+    supabase: { auth: { signUp: mocks.signUp, resend: mocks.resend, getSession: mocks.getSession, signOut: mocks.signOut } },
+  }),
 }))
 vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }))
 vi.mock("@/components/auth/social-login-buttons", () => ({ SocialLoginButtons: () => null }))
@@ -31,7 +37,11 @@ async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>, email = "
 }
 
 describe("RegisterForm", () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.getSession.mockResolvedValue({ data: { session: null }, error: null })
+    mocks.signOut.mockResolvedValue({ error: null })
+  })
 
   it("shows live password requirements and focuses the first invalid field", async () => {
     const user = userEvent.setup()
@@ -86,6 +96,26 @@ describe("RegisterForm", () => {
     expect(mocks.push).not.toHaveBeenCalled()
   })
 
+  it("デモを試していた端末では、登録を送る前にデモを終える(登録した人が、自分の情報を共用のデモに入れないように)", async () => {
+    mocks.getSession.mockResolvedValue({ data: { session: { user: { email: DEMO_ACCOUNT_EMAIL } } }, error: null })
+    mocks.signUp.mockResolvedValueOnce({ data: { user: { identities: [{ id: "identity" }] }, session: null }, error: null })
+    render(<RegisterForm />)
+    await fillAndSubmit(userEvent.setup())
+
+    expect(await screen.findByRole("heading", { name: "確認のメールを送りました" })).toBeInTheDocument()
+    expect(mocks.signOut).toHaveBeenCalledExactlyOnceWith({ scope: "local" })
+    // あとに終えると、確認のリンクに使う情報まで消える
+    expect(mocks.signOut.mock.invocationCallOrder[0]).toBeLessThan(mocks.signUp.mock.invocationCallOrder[0])
+  })
+
+  it("入力に直す所があるうちは、デモを終えない", async () => {
+    mocks.getSession.mockResolvedValue({ data: { session: { user: { email: DEMO_ACCOUNT_EMAIL } } }, error: null })
+    render(<RegisterForm />)
+    await userEvent.setup().click(screen.getByRole("button", { name: "登録する" }))
+
+    expect(mocks.signOut).not.toHaveBeenCalled()
+  })
+
   it("確認メールは、少し待ってからもう一度送れる(送れなかった理由も日本語で出す)", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
@@ -135,7 +165,7 @@ describe("RegisterForm", () => {
     render(<RegisterForm />)
     await fillAndSubmit(user)
 
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/landing"))
+    await waitFor(() => expect(mocks.openAfterLogin).toHaveBeenCalledWith("/landing"))
     expect(screen.queryByTestId("register-mail-sent")).not.toBeInTheDocument()
   })
 

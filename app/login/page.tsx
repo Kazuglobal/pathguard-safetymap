@@ -2,6 +2,7 @@ import { redirect } from "next/navigation"
 import { createServerClient } from "@/lib/supabase-server"
 import LoginForm from "@/components/auth/login-form"
 import { AuthShell } from "@/components/auth/auth-shell"
+import { isDemoAccountEmail } from "@/lib/auth/demo-account"
 import { getSafeNextPath } from "@/lib/auth/safe-next"
 import { tankenTokens } from "@/lib/design/tanken"
 import type { Metadata } from "next"
@@ -50,7 +51,8 @@ export default async function LoginPage({
     console.error("Error getting user:", userError.message)
   }
 
-  if (user) {
+  // デモを試している人は、自分のアカウントに切り替えられるように移さない(登録の画面の「ログイン」からも来る)
+  if (user && !isDemoAccountEmail(user.email)) {
     redirect(nextPath)
   }
 

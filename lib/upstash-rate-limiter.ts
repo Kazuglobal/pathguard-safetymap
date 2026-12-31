@@ -331,7 +331,7 @@ async function checkSharedBudget(kind: string, cost = 1, personal?: Window): Pro
       BUDGET_SCRIPT, windows.map(w => w.key),
       [String(cost), ...windows.flatMap(w => [String(w.limit), String(w.reset)])],
     )
-    const label = warning && windows[warning - 1]?.label
+    const label = warning && await labelsReached(redis, windows, cost, warning)
     if (label && label !== 'user') console.warn('[budget] 80% reached', { kind, label })
     if (Number(allowed) === 1) return { success: true }
     const full = windows[index - 1] ?? windows[0]
@@ -339,6 +339,22 @@ async function checkSharedBudget(kind: string, cost = 1, personal?: Window): Pro
   } catch (error) {
     return upstashFailure(`paid:daily:${kind}`, error, true)
   }
+}
+
+/**
+ * この 1 回で 80% に届いた枠の名前。数える文が返すのは 1 つ(first)だけなので、届いた枠があったときだけ、いまの数を読み直す。
+ * 記録のためだけなので、読めなければ、分かっている 1 つを返す。
+ */
+async function labelsReached(redis: InstanceType<UpstashModules['Redis']>, windows: Window[], cost: number, first: number): Promise<string> {
+  let totals: (number | null)[] = []
+  try {
+    totals = await redis.mget<(number | null)[]>(...windows.map(w => w.key))
+  } catch {
+    // 上限の働きには影響しない
+  }
+  return windows
+    .filter((w, i) => i === first - 1 || (Number(totals[i]) >= w.limit * 0.8 && Number(totals[i]) - cost < w.limit * 0.8))
+    .map(w => w.label).join()
 }
 
 function jstDailyWindow(now: number): { date: string; reset: number } {
@@ -418,6 +434,32 @@ function boundedPositiveInteger(
   const parsed = Number(raw)
   if (!Number.isInteger(parsed) || parsed < 1) return fallback
   return Math.min(parsed, maximum)
+}
+
+/** 報告は 1 人 1 日 50 件まで作れる(D1 の report_create_quota)。どの報告も 1 回は解析できる数にする。 */
+const REPORT_ANALYSIS_DAILY = 50
+
+/** 報告写真の AI 解析: 1 人 1 分 10 回。報告と写真を読み込む前に確かめる。1 日の枠は reserveReportAnalysis で引く。 */
+export async function checkReportAnalysisRateLimit(userId: string): Promise<RateLimitResult> {
+  return localBudgetRejection('ai') ?? checkLimit('gemini', `vlm-analyze:${userId}`, 10, 60, { requireBackend: true })
+}
+
+/**
+ * 報告写真を AI に読ませる枠を 1 回ぶん取り置く。写真の分析と、もしも画像の文づくり(simulation)は別々に、
+ * それぞれ 1 人 1 日 50 回まで(日本時間の 0 時に戻る)。
+ * AI に送る写真がそろってから呼ぶ(報告や写真が無くて断る送信では減らさない)。
+ * 報告の審査も使う 'ai' の 1 日の枠とは分ける(解析を使った人が、報告を出せなくならないように)。
+ */
+export async function reserveReportAnalysis(
+  userId: string,
+  purpose: 'analysis' | 'simulation' = 'analysis',
+): Promise<RateLimitResult> {
+  const { date, reset } = jstDailyWindow(Date.now())
+  return checkSharedBudget('ai', 1, {
+    key: rateLimitPrefix(`paid:daily:report-${purpose}:${date}:${userId}`),
+    limit: boundedPositiveInteger(process.env.REPORT_ANALYSIS_DAILY_RATE_LIMIT, REPORT_ANALYSIS_DAILY, REPORT_ANALYSIS_DAILY),
+    reset, label: 'user',
+  })
 }
 
 /** 高コスト画像生成: 一括生成（最大14件）を完走できる既定20リクエスト/5分 */

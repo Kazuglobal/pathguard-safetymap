@@ -22,6 +22,7 @@ import { getServiceActor } from '@/lib/auth/service-actor'
 import {
   checkApiRateLimit,
   rateLimitedResponse,
+  reserveReportAnalysis,
 } from "@/lib/upstash-rate-limiter"
 import { appendSystemAFloodTruth } from "@/lib/system-a-simulation"
 import { fetchNearbyAccidentStats } from "@/lib/traffic-accident/server"
@@ -184,6 +185,16 @@ export async function POST(req: NextRequest) {
       } catch (error) {
         console.error("[generate-prompts] Accident enrichment failed", error)
       }
+    }
+
+    // 使い切っても断らず、AI を呼ばずに用意した文で続ける(断ると、画面が浸水区域を確かめずに浸水の絵を作る)
+    const quota = await reserveReportAnalysis(user.id, "simulation")
+    if (!quota.success) {
+      return NextResponse.json({
+        success: false,
+        prompts: applyFloodGateToPrompts(fallbackPrompts(), gateMode, floodVerdict),
+        warning: "いまは AI で文を作れないため、用意した文を使います。",
+      })
     }
 
     try {

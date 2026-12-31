@@ -3,9 +3,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { NavigationWrapper } from "@/components/ui/navigation-wrapper"
+import { DemoNotice } from "@/components/auth/demo-notice"
 import { AuthContextProvider, type AuthStatus } from "@/components/providers/auth-context"
 import { isProtectedPath } from "@/lib/auth/protected-paths"
 import { LOGGED_OUT_PATH, loginPathFor } from "@/lib/auth/login-path"
+import { signOut } from "@/lib/auth/sign-out"
 import { getDisplayName } from "@/lib/user-display-name"
 import { shouldShowFloatingPrompts, shouldShowPushPrompts } from "@/lib/navigation-visibility"
 import { clearAllLocalRouteGeometry, clearOtherUsersLocalRouteGeometry } from "@/lib/route-local-geometry"
@@ -161,7 +163,7 @@ function LayoutProviderInner({ children }: LayoutProviderInnerProps) {
     logoutInFlightRef.current = true
     setIsLoggingOut(true)
     try {
-      await supabase.auth.signOut()
+      await signOut(supabase)
       // この端末に残した通学路の元の線(自宅・学校の位置)も消す
       clearAllLocalRouteGeometry()
       router.replace(LOGGED_OUT_PATH)
@@ -191,6 +193,7 @@ function LayoutProviderInner({ children }: LayoutProviderInnerProps) {
         {children}
       </NavigationWrapper>
       <Toaster />
+      <DemoNotice />
       <ServiceWorkerRegistrar />
       {user && <AppOnboardingGate />}
       {user && shouldShowPushPrompts(pathname) && <PushPermissionPrompt />}
