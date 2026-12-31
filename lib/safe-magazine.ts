@@ -24,6 +24,7 @@ export interface SafeMagazineArticle {
     id: string
     url: string
     description: string
+    fullSizeLabel?: string
   }>
 }
 
@@ -78,10 +79,10 @@ export const ARTICLES: SafeMagazineArticle[] = [
   {
     id: "2026-12-31-year-end-accident-map",
     slug: "year-end-accident-map",
-    title: "【番外編】年末年始の人身事故マップで帰省先を調べよう",
+    title: "【番外編】帰省先を調べよう。年末年始の人身事故マップ",
     excerpt: "全国の人身事故は、通常期と比べて年末は3.1%増、年始は26.8%減。帰省先のまちではどうでしょうか。PathGuardianの番外編として、過去6回の年末年始を市区町村ごとに調べられる地図を作りました。",
     categoryLabel: "危険度情報",
-    categoryColor: "#F97316",
+    categoryColor: "#B54708",
     categoryIcon: "BarChart2",
     publishedDate: "2026-12-31",
     thumbnailUrl: "/images/safe-magazine/thumbnails/year-end-accident-map.jpg",
@@ -93,8 +94,18 @@ export const ARTICLES: SafeMagazineArticle[] = [
       note: "期間限定・登録不要。外部サイト（workers.dev）を別タブで開きます。",
     },
     contentImages: [
-      { id: "december", url: "/images/safe-magazine/articles/year-end-accident-map/december.jpg", description: "年末（12月25〜31日）は、47都道府県のうち33都道府県で人身事故の1日平均が通常期を上回りました。" },
-      { id: "january", url: "/images/safe-magazine/articles/year-end-accident-map/january.jpg", description: "年始（1月1〜7日）に通常期を上回ったのは青森県だけで、差はわずか0.1%でした。" },
+      {
+        id: "december",
+        url: "/images/safe-magazine/articles/year-end-accident-map/december.jpg",
+        description: "年末（12月25〜31日）は、47都道府県のうち33都道府県で人身事故の1日平均が通常期を上回りました。",
+        fullSizeLabel: "年末の全国図を大きく見る",
+      },
+      {
+        id: "january",
+        url: "/images/safe-magazine/articles/year-end-accident-map/january.jpg",
+        description: "年始（1月1〜7日）に通常期を上回ったのは青森県だけで、差はわずか0.1%でした。",
+        fullSizeLabel: "年始の全国図を大きく見る",
+      },
     ],
     keyPoints: [
       "全国で過去6回の年末年始に起きた人身事故は、計84日間で62,496件でした。",
@@ -146,7 +157,11 @@ export const ARTICLES: SafeMagazineArticle[] = [
 
 件数の少ない地域では、数件の違いで割合が大きく動きます。市区町村の増減率の地図では、通常期のペースで対象日数に換算して5件未満になる場合は「少数」、通常期が0件の場合は「比較不可」と表示します。
 
-**地図は過去の件数を地域ごとにまとめたものです。** 交通量や天候の違いは調整していません。移動1回あたりの危険度や、個々の交差点の状況、今年の事故の発生は、この数字からは判断できません。`,
+**地図は過去の件数を地域ごとにまとめたものです。** 交通量や天候の違いは調整していません。移動1回あたりの危険度や、個々の交差点の状況、今年の事故の発生は、この数字からは判断できません。
+
+### 年末と年始の全国図を見比べる
+
+下の2枚は、地図で「年末」と「年始」を選んだときの全国図です。通常期からの増減率を都道府県ごとに示しています。お住まいの地域と帰省先で、色や数字はどう変わるでしょうか。`,
   },
   {
     id: "2026-12-26-crosswalk-pedestrian-priority-5years",

@@ -35,7 +35,7 @@ function FeatureLink({ link }: { link: NonNullable<SafeMagazineArticle["featureL
         {link.label}
         <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
       </a>
-      <p className="mt-2 text-sm leading-6 text-gray-600">{link.note}</p>
+      <p className="mt-2 text-balance text-sm leading-6 text-gray-600">{link.note}</p>
     </div>
   )
 }
@@ -95,12 +95,12 @@ export function ArticleContent({ article }: ArticleContentProps) {
 
         <ArticleByline section="safe-magazine" />
         {/* タイトル */}
-        <h1 className="text-2xl md:text-3xl font-bold text-gray-900 leading-tight mb-4">
+        <h1 className={`md:text-3xl font-bold text-gray-900 leading-tight mb-4 ${article.featureLink ? "text-balance text-[22px] min-[360px]:text-2xl" : "text-2xl"}`}>
           {article.title}
         </h1>
 
         {/* 概要 */}
-        <p className="text-base text-gray-600 leading-relaxed mb-6">
+        <p className="clear-both text-base text-gray-600 leading-relaxed mb-6">
           {article.excerpt}
         </p>
 
@@ -208,7 +208,7 @@ export function ArticleContent({ article }: ArticleContentProps) {
         <div className="max-w-3xl mx-auto px-4 pb-8">
           <div className="grid gap-6">
             {article.contentImages.map((image) => (
-              <figure key={image.id} className="rounded-xl overflow-hidden border border-gray-200 bg-gray-50">
+              <figure key={image.id} className="relative rounded-xl overflow-hidden border border-gray-200 bg-gray-50">
                 <div className="relative w-full aspect-[4/3]">
                   <Image
                     src={image.url}
@@ -220,6 +220,18 @@ export function ArticleContent({ article }: ArticleContentProps) {
                 </div>
                 <figcaption className="px-4 py-3 bg-gray-50 text-sm text-gray-600 text-center border-t border-gray-200">
                   {image.description}
+                  {image.fullSizeLabel && (
+                    <a
+                      href={image.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1 flex min-h-11 items-center justify-center gap-1 font-bold text-emerald-800 underline underline-offset-4 after:absolute after:inset-0"
+                    >
+                      {image.fullSizeLabel}
+                      <span className="sr-only">（別タブで開きます）</span>
+                      <ExternalLink aria-hidden="true" className="size-4" />
+                    </a>
+                  )}
                 </figcaption>
               </figure>
             ))}

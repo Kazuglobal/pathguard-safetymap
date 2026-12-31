@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 import ArticlePage, { generateMetadata } from "@/app/safe-magazine/[slug]/page"
 import { getLandingSafeMagazinePreview } from "@/lib/landing-safe-magazine-preview"
 import { getArticleBySlug } from "@/lib/safe-magazine"
+import { absoluteUrl } from "@/lib/seo"
 
 const slug = "year-end-accident-map"
 const article = getArticleBySlug(slug)!
@@ -25,16 +26,19 @@ describe("SAFE MAGAZINE 年末年始の番外編", () => {
       expect(link.parentElement?.textContent).toContain("期間限定")
     }
     expect(doc.querySelector('a[href^="/accidents"]')).toBeNull()
+    const maps = [...doc.querySelectorAll("figure a")]
+    expect(maps.map((link) => link.getAttribute("href"))).toEqual(article.contentImages!.map((image) => image.url))
+    expect(maps.every((link) => link.textContent?.includes("大きく見る"))).toBe(true)
   })
 
-  it("共有先は公式ドメインの記事で、専用の表紙と全国図2枚がある", async () => {
+  it("共有先は掲載サイトの記事で、専用の表紙と全国図2枚がある", async () => {
     const metadata = await generateMetadata(pageProps)
-    const url = `https://path-guardian.com/safe-magazine/${slug}`
+    const url = absoluteUrl(`/safe-magazine/${slug}`)
     expect(metadata.alternates?.canonical).toBe(url)
     expect(metadata.openGraph?.url).toBe(url)
     expect(metadata.twitter).toMatchObject({
       card: "summary_large_image",
-      images: [`https://path-guardian.com${article.thumbnailUrl}`],
+      images: [absoluteUrl(article.thumbnailUrl!)],
     })
     expect(article.contentImages?.map(({ id }) => id)).toEqual(["december", "january"])
     for (const { url } of article.contentImages!) {

@@ -14,10 +14,10 @@ const LANDING_SAFE_MAGAZINE_PREVIEW_ITEMS: LandingSafeMagazinePreviewItem[] = [
   {
     id: "2026-12-31-year-end-accident-map",
     slug: "year-end-accident-map",
-    title: "【番外編】年末年始の人身事故マップで帰省先を調べよう",
+    title: "【番外編】帰省先を調べよう。年末年始の人身事故マップ",
     excerpt: "全国の人身事故は、通常期と比べて年末は3.1%増、年始は26.8%減。帰省先のまちではどうでしょうか。PathGuardianの番外編として、過去6回の年末年始を市区町村ごとに調べられる地図を作りました。",
     categoryLabel: "危険度情報",
-    categoryColor: "#F97316",
+    categoryColor: "#B54708",
     categoryIcon: "BarChart2",
     publishedDate: "2026-12-31",
     thumbnailUrl: "/images/safe-magazine/thumbnails/year-end-accident-map.jpg",
