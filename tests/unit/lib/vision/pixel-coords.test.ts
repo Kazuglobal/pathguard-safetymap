@@ -36,4 +36,10 @@ describe("pixelPointToNormalized", () => {
     expect(pixelPointToNormalized([1], SIZE)).toBeNull()
     expect(pixelPointToNormalized([-1, 3], SIZE)).toBeNull()
   })
+  it("clamps an overflowing point by default, and rejects it when a limit is given (coordinates of another image)", () => {
+    const over = [SIZE.width * 1.01, SIZE.height * 1.5]
+    expect(pixelPointToNormalized(over, SIZE)).toEqual({ x: 1, y: 1 })
+    expect(pixelPointToNormalized(over, SIZE, 0.02)).toBeNull()
+    expect(pixelPointToNormalized([SIZE.width * 1.01, 0], SIZE, 0.02)).toEqual({ x: 1, y: 0 })
+  })
 })

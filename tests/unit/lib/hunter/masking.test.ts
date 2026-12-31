@@ -5,6 +5,7 @@ import {
   expandRegion,
   faceToBlurRegion,
   buildBlurRegions,
+  calculateMaskedOutputSize,
   type DetectedFace,
 } from "@/lib/media/masking"
 
@@ -168,5 +169,11 @@ describe("buildBlurRegions", () => {
     const faces: DetectedFace[] = [{ x: 0.4, y: 0.4, width: 0.1, height: 0.1, score: 0.5 }]
     const result = buildBlurRegions(faces, { uncertainThreshold: 0.7, uncertainMargin: 0.2 })
     expect(result[0].x).toBeCloseTo(0.2)
+  })
+})
+
+describe("calculateMaskedOutputSize (報告の写真。きけんハンターは hunterPhotoSize)", () => {
+  it("shrinks a large phone photo to a 1600px long edge before upload", () => {
+    expect(calculateMaskedOutputSize(4032, 3024)).toEqual({ width: 1600, height: 1200 })
   })
 })

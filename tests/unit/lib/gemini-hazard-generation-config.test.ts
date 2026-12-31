@@ -78,4 +78,34 @@ describe("callGeminiVision generationConfig", () => {
       responseSchema: { type: "OBJECT" },
     })
   })
+
+  it("sends labelled zoomed images after the photo and before the prompt, never inside generationConfig", async () => {
+    const fetchSpy = mockFetchOnce()
+    await callGeminiVision(IMAGE_DATA_URL, "prompt text", {
+      responseMimeType: "application/json",
+      extraImages: [{ label: "2枚目: 候補1のまわりを拡大", dataUrl: "data:image/webp;base64,CROP" }],
+    })
+    const body = JSON.parse(String((fetchSpy.mock.calls[0][1] as RequestInit).body))
+    expect(body.contents[0].parts.map((p: any) => p.text ?? p.inlineData.mimeType)).toEqual([
+      "1枚目: 写真全体", "image/png", "2枚目: 候補1のまわりを拡大", "image/webp", "prompt text",
+    ])
+    expect(body.generationConfig).toEqual({ responseMimeType: "application/json" })
+  })
+
+  it("sends thinkingLevel only to Gemini 3 or later (older models reject it with a 400)", async () => {
+    const levelFor = async (model: string) => {
+      vi.stubEnv("GEMINI_VISION_MODEL", model)
+      const fetchSpy = mockFetchOnce()
+      await callGeminiVision(IMAGE_DATA_URL, "prompt text", { thinkingLevel: "LOW" })
+      const body = JSON.parse(String((fetchSpy.mock.calls.at(-1)![1] as RequestInit).body))
+      return body.generationConfig.thinkingConfig
+    }
+    try {
+      // 本番の窓口(Vertex)の公式の値は大文字。小文字を受け付けるとは書かれていない
+      expect(await levelFor("gemini-3.5-flash")).toEqual({ thinkingLevel: "LOW" })
+      expect(await levelFor("gemini-2.5-flash")).toBeUndefined()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })

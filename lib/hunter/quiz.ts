@@ -1,14 +1,13 @@
 // =============================================
-// きけんハンター AIクイズモード ロジック
-// 専用ハンターAIが各危険ポイントに同梱した「設問・妥当な誤答・解説」を、
-// 写真連動の良問(HunterQuizItem)へ変換し、サーバ再採点と整合させる。
-// 固定テンプレ依存(写真非連動)は撤去し、ガイド用バンクへ降格した。
+// きけんハンター クイズモード ロジック
+// 写真で見つかった危険(場所と種類)と、種類ごとの確かめた問題(quiz-bank.ts)から、
+// 写真連動のクイズ(HunterQuizItem)を作り、サーバ再採点と整合させる。
 // =============================================
 
 import { kidAccidentLabel } from "./accident-context"
 import { buildRotatedChoices } from "./quiz-choices"
 import { SPATIAL_TAP_MARGIN, tapWithinRegion } from "./spatial-hit"
-import type { RawAiQuiz } from "@/lib/hunter/ai-schema"
+import type { KidQuiz } from "@/lib/hunter/quiz-bank"
 import type {
   HunterAccidentSummary,
   HunterHazard,
@@ -65,15 +64,16 @@ function themeFor(hazard: HunterHazard): string | null {
 }
 
 /**
- * 専用ハンターAI由来の危険ポイント(hazards)と、その同梱クイズ素材(materials)から
- * 写真連動のクイズを生成する。materials[i] は hazards[i] に対応する。
+ * 見つかった危険(hazards)と、その種類の問題(quizzes)から写真連動のクイズを生成する。
+ * quizzes[i] は hazards[i] に対応する。
  * - 高信頼&適度な大きさの点だけ place(写真タップ)へ昇格(誤審を抑止)。
- * - それ以外は同じ点の choice(4択)へ。各点は必ず choice 素材を持つ。
- * - 変化をつけるため place は最大 ceil(max/2) 件。
+ *   同じ名前の危険がほかにもある写真では聞かない(正しいほうを押しても、もう片方だと不正解になる)。
+ * - それ以外は同じ点の choice(4択)へ。
+ * - 変化をつけるため place は最大 ceil(max/2) 件。同じ問題文は 2 回出さない(同じ種類が 3 つある写真)。
  */
-export function buildQuizItemsFromAi(
+export function buildPhotoQuiz(
   hazards: readonly HunterHazard[],
-  materials: readonly RawAiQuiz[],
+  quizzes: readonly KidQuiz[],
   accident?: HunterAccidentSummary,
   max: number = MAX_QUIZ,
 ): HunterQuizItem[] {
@@ -82,15 +82,16 @@ export function buildQuizItemsFromAi(
   const items: HunterQuizItem[] = []
   let placeCount = 0
 
-  const count = Math.min(hazards.length, materials.length, limit)
-  for (let i = 0; i < count; i += 1) {
+  const count = Math.min(hazards.length, quizzes.length)
+  for (let i = 0; i < count && items.length < limit; i += 1) {
     const hazard = hazards[i]
-    const material = materials[i]
+    const quiz = quizzes[i]
     const theme = themeFor(hazard)
     // 事故の一言は 1 問目にだけ添える(3 問連続で同じ文が並ぶと解説の情報量が下がる)。
-    const reality = i === 0 && accident ? realityLine(accident) : ""
+    const reality = items.length === 0 && accident ? realityLine(accident) : ""
 
-    if (isPlaceEligible(hazard) && placeCount < placeBudget) {
+    const isOnlyOne = hazards.filter((h) => h.type === hazard.type).length === 1
+    if (isOnlyOne && isPlaceEligible(hazard) && placeCount < placeBudget) {
       placeCount += 1
       items.push({
         id: `q-place-${i}`,
@@ -105,17 +106,19 @@ export function buildQuizItemsFromAi(
       continue
     }
 
+    if (items.some((item) => item.question === quiz.question)) continue
+
     // seed は hazard.id(= `${sessionId}-${i}` を含む)を使い、正解の表示位置が
     // 写真・セッションをまたいで固定化されない(記憶で解けない)ようにする。
-    const { choices, correctChoiceId } = buildRotatedChoices(material.choices, hazard.id)
+    const { choices, correctChoiceId } = buildRotatedChoices(quiz.choices, hazard.id)
     items.push({
       id: `q-choice-${i}`,
       kind: "choice",
       theme,
-      question: material.question,
+      question: quiz.question,
       choices,
       correctChoiceId,
-      explanation: withReality(material.explanation, reality),
+      explanation: withReality(quiz.explanation, reality),
       accidentLink: hazard.accidentLink ?? null,
     })
   }

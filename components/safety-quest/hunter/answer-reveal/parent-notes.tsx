@@ -12,7 +12,7 @@ import {
   formatAccidentYearWindow,
 } from "@/lib/accident-stats-year-window"
 import type { RevealItem } from "@/lib/hunter/reveal"
-import type { HunterAccidentSummary } from "@/lib/hunter/types"
+import type { HunterAccidentSummary, HunterScene, HunterSidewalk } from "@/lib/hunter/types"
 
 import { RubyText } from "../ruby-text"
 import { tokens } from "../theme"
@@ -74,6 +74,12 @@ export function ParentDetail({ item, accident }: { item: RevealItem; accident: H
           <dd className="font-bold">{item.evidence}</dd>
         </div>
       ) : null}
+      {item.onSite ? (
+        <div>
+          <dt className="font-black" style={{ color: C.inkSoft }}>実際の道で確かめること</dt>
+          <dd className="font-bold">{item.onSite}</dd>
+        </div>
+      ) : null}
       {item.severity ? (
         <div>
           <dt className="font-black" style={{ color: C.inkSoft }}>危険の度合い(AIの判定)</dt>
@@ -92,6 +98,37 @@ export function ParentDetail({ item, accident }: { item: RevealItem; accident: H
           <dd className="font-bold">{nearby}</dd>
         </div>
       ) : null}
+    </dl>
+  )
+}
+
+const SIDEWALK_LABEL: Record<HunterSidewalk, string | null> = {
+  separated: "車道と分かれた歩道があります",
+  narrow: "歩道はありますが、せまい道です",
+  none: "歩道のない道です",
+  unknown: null,
+}
+
+/** 道のようすを大人向けの短い文にする。はっきりしないことは書かない。何も無ければ null。 */
+export function sceneLine(scene: HunterScene | null): string | null {
+  if (!scene) return null
+  const signal = scene.signal === null ? null : scene.signal ? "信号機が写っています" : "この写真に信号機は写っていません"
+  const facts = [SIDEWALK_LABEL[scene.sidewalk], signal].filter((f): f is string => f !== null).map((f) => `${f}。`)
+  const text = [scene.detail, ...facts].filter(Boolean).join("")
+  return text || null
+}
+
+/** 写真全体の道のようす(全体の画面で、おうちの人むけスイッチを入れたときだけ)。 */
+export function ParentScene({ scene }: { scene: HunterScene | null }) {
+  const text = sceneLine(scene)
+  if (!text) return null
+  return (
+    <dl
+      className="rounded-[14px] border px-3.5 py-3 text-[13px] leading-relaxed"
+      style={{ borderColor: "rgba(67,57,43,.12)", background: C.paper, color: C.ink }}
+    >
+      <dt className="font-black" style={{ color: C.inkSoft }}>この道のようす(AIが写真から読みとったこと)</dt>
+      <dd className="font-bold">{text}</dd>
     </dl>
   )
 }

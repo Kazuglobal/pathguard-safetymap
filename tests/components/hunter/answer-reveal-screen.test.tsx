@@ -1,17 +1,23 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
-vi.mock("framer-motion", () => ({
-  motion: new Proxy({}, { get: (_t, tag) => ({ children, initial, animate, exit, transition, ...p }: any) => {
-    const Tag = String(tag) as any
-    return <Tag {...p}>{children}</Tag>
-  } }),
-  AnimatePresence: ({ children }: any) => <>{children}</>,
-  useReducedMotion: () => true,
-}))
+vi.mock("framer-motion", () => {
+  // 本物と同じく、同じタグには毎回同じ部品を返す(描画のたびに作り直すと、押す直前にボタンが差し替わる)
+  const parts = new Map<string, any>()
+  const partFor = (Tag: any) => {
+    const part = parts.get(Tag) ?? (({ children, initial, animate, exit, transition, ...p }: any) => <Tag {...p}>{children}</Tag>)
+    parts.set(Tag, part)
+    return part
+  }
+  return {
+    motion: new Proxy({}, { get: (_t, tag) => partFor(String(tag)) }),
+    AnimatePresence: ({ children }: any) => <>{children}</>,
+    useReducedMotion: () => true,
+  }
+})
 
 import { AnswerRevealScreen } from "@/components/safety-quest/hunter/answer-reveal/answer-reveal-screen"
-import { accidentLine } from "@/components/safety-quest/hunter/answer-reveal/parent-notes"
+import { accidentLine, sceneLine } from "@/components/safety-quest/hunter/answer-reveal/parent-notes"
 import { buildRevealItems, buildSafeRevealItems } from "@/lib/hunter/reveal"
 import type { HunterAccidentSummary, HunterHazard } from "@/lib/hunter/types"
 
@@ -165,5 +171,28 @@ describe("AnswerRevealScreen — あんぜん さがし", () => {
     expect(screen.getByText("くるまから まもって くれるよ。")).toBeInTheDocument()
     expect(screen.queryByText("つぎに すること")).toBeNull()
     expect(screen.getByRole("button", { name: "つぎの くふう" })).toBeInTheDocument()
+  })
+})
+
+describe("おうちの人むけ: 道のようす・実際の道で確かめること", () => {
+  const scene = { sidewalk: "none" as const, signal: false, detail: "住宅街のせまい直線の道。" }
+  const items = buildRevealItems(hazards, [], [{ hazardId: "a", evidence: "左の塀で先が見えない", onSite: "子どもの目の高さで、左の道が見えるか確かめる" }])
+
+  it("スイッチを入れたときだけ出し、確かめることはその危険のカードに出す", () => {
+    render(<AnswerRevealScreen imageUrl="x.jpg" items={items} accident={accident} scene={scene} doneLabel="けっかを みる" onDone={vi.fn()} />)
+    expect(screen.queryByText(/この道のようす/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("switch"))
+    expect(screen.getByText("住宅街のせまい直線の道。歩道のない道です。この写真に信号機は写っていません。")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "1ばんから みる" }))
+    expect(screen.getByText("実際の道で確かめること")).toBeInTheDocument()
+    expect(screen.getByText("子どもの目の高さで、左の道が見えるか確かめる")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "つぎの きけん" }))
+    expect(screen.queryByText("実際の道で確かめること")).not.toBeInTheDocument()
+  })
+
+  it("はっきりしないことは書かず、何も無ければ欄ごと出さない", () => {
+    expect(sceneLine({ sidewalk: "unknown", signal: null, detail: null })).toBeNull()
+    expect(sceneLine(null)).toBeNull()
+    expect(sceneLine({ sidewalk: "separated", signal: null, detail: null })).toBe("車道と分かれた歩道があります。")
   })
 })

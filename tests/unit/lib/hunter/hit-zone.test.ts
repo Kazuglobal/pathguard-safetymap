@@ -156,6 +156,33 @@ describe("fitHitZones", () => {
     }
   })
 
+  it("always finds the danger whose marker was tapped, even when hit zones overlap (otherwise the child is asked about another danger)", () => {
+    const r = rng(20261225)
+    let overlapping = 0
+    for (let photo = 0; photo < 500; photo += 1) {
+      const count = 2 + Math.floor(r() * (MAX_HAZARDS - 1))
+      const regions = Array.from({ length: count }, () => randomRegion(r))
+      const zones = fitHitZones(regions.map((region) => ({ region, focus: { x: r(), y: r() } })))
+      const hazards = regions.map((region, i) =>
+        hazard(`p${photo}-${i}`, region, {
+          hitRegion: zones[i].hitRegion, focusPoint: zones[i].focusPoint,
+          severity: (["high", "medium", "low"] as const)[Math.floor(r() * 3)], confidence: 0.5 + r() / 2,
+        }),
+      )
+      for (const h of hazards) {
+        const tap = h.focusPoint!
+        if (hazards.filter((o) => contains(o.hitRegion!, tap)).length > 1) overlapping += 1
+        expect(judgeTap(tap, hazards, new Set()).hazardId).toBe(h.id)
+        // ほかを全部見つけたあとでも、自分の点を押せば必ず見つかる
+        expect(judgeTap(tap, hazards, new Set(hazards.filter((o) => o !== h).map((o) => o.id)))).toMatchObject({ result: "hit", hazardId: h.id })
+        // 見つけた点をもう一度押しても、重なった別の危険は当たらない
+        expect(judgeTap(tap, hazards, new Set([h.id]))).toMatchObject({ alreadyFound: true })
+      }
+    }
+    // 重なりが実際に起きている(空回りのテストではない)
+    expect(overlapping).toBeGreaterThan(100)
+  })
+
   it("keeps a random tap's chance of hitting anything at or under 25% (Monte Carlo through judgeTap)", () => {
     const r = rng(7)
     let taps = 0

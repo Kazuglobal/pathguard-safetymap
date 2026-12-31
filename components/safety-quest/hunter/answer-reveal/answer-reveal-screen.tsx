@@ -11,11 +11,11 @@ import { useEffect, useRef, useState, type RefObject } from "react"
 import { Eye } from "lucide-react"
 
 import { countReveal, type RevealItem } from "@/lib/hunter/reveal"
-import type { HunterAccidentSummary } from "@/lib/hunter/types"
+import type { HunterAccidentSummary, HunterScene } from "@/lib/hunter/types"
 
 import { RubyText } from "../ruby-text"
 import { BottomBar, PaperPanel, PrimaryCTA, SpeechBubble, tokens } from "../theme"
-import { ParentDisclaimer, ParentToggle } from "./parent-notes"
+import { ParentDisclaimer, ParentScene, ParentToggle } from "./parent-notes"
 import { RevealCard } from "./reveal-card"
 import { RevealPhoto } from "./reveal-photo"
 import { REVEAL_COPY, STATUS_STYLE, type RevealVariant } from "./reveal-status"
@@ -28,13 +28,15 @@ export interface AnswerRevealScreenProps {
   items: readonly RevealItem[]
   variant?: RevealVariant
   accident: HunterAccidentSummary | null
+  /** 道のようす(おうちの人むけ)。きろくの再プレイ・安全の工夫では無い。 */
+  scene?: HunterScene | null
   /** 下のボタンのことば(遊んだ直後=「けっかを みる」/ 結果から開いた=「けっかに もどる」)。 */
   doneLabel: string
   onDone: () => void
 }
 
 export function AnswerRevealScreen(props: AnswerRevealScreenProps) {
-  const { imageUrl, items, variant = "danger", accident, doneLabel, onDone } = props
+  const { imageUrl, items, variant = "danger", accident, scene = null, doneLabel, onDone } = props
   const copy = REVEAL_COPY[variant]
   const counts = countReveal(items)
   const [selected, setSelected] = useState<number | null>(null)
@@ -81,7 +83,10 @@ export function AnswerRevealScreen(props: AnswerRevealScreenProps) {
         </div>
 
         {selected === null ? (
-          <Overview text={copy.overview(items.length)} onStart={() => go(0)} headingRef={overviewHeadingRef} />
+          <>
+            <Overview text={copy.overview(items.length)} onStart={() => go(0)} headingRef={overviewHeadingRef} />
+            {parentMode ? <ParentScene scene={scene} /> : null}
+          </>
         ) : (
           <>
             <RevealCard

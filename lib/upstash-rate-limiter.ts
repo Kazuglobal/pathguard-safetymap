@@ -242,6 +242,11 @@ export async function checkGeminiRateLimit(identifier: string): Promise<RateLimi
   return result.success ? checkSharedBudget('ai') : result
 }
 
+/** きけんハンターの写真解析: 1 人 1 分 10 枚。写真を読み込む前に確かめる。1 日の枠は reserveHunterAnalysis で引く。 */
+export async function checkHunterAnalyzeRateLimit(userId: string): Promise<RateLimitResult> {
+  return localBudgetRejection('ai') ?? checkLimit('gemini', `hunter-analyze:${userId}`, 10, 60, { requireBackend: true })
+}
+
 /** 両方の写真解析ルートで共有する、ボディ読込前の20リクエスト/分。 */
 export async function checkHazardAnalysisUploadRateLimit(userId: string): Promise<RateLimitResult> {
   const blocked = localBudgetRejection('ai')
@@ -285,6 +290,23 @@ return {1, 0, warning}
 
 type Window = { key: string; limit: number; reset: number; label: string }
 
+/**
+ * 設定が無くても効かせる上限。きけんハンターの写真の切り出しは Cloudflare Images の変換を使う。
+ * 無料プランの変換は月 5,000 回までで、使い切ると投稿写真の加工まで失敗する(エラー 9422)ので、取り分を決めておく。
+ */
+const DEFAULT_SHARED_UNITS: Readonly<Record<string, string>> = { GLOBAL_HUNTER_CROP_MONTH_UNITS: '2000' }
+/** 1 人が 1 日に切り出せる枚数(写真 20 枚ほど)。1 人で全員の 1 か月分を使い切らないため。 */
+const HUNTER_CROP_USER_DAILY = 120
+/** 1 人が 1 日に解析できる写真の枚数。HUNTER_ANALYZE_DAILY_RATE_LIMIT で変えられる。 */
+const HUNTER_ANALYZE_USER_DAILY = '20'
+/** 共用のデモのアカウント(lib/auth/demo-account.ts)は、来た人みんなで分けるので 5 人ぶんにする。 */
+const HUNTER_ANALYZE_DEMO_PEOPLE = 5
+
+/** 上限の設定を読む。0 は停止。数として読めない値も停止にする(上限が外れたまま動かない)。 */
+function unitLimit(raw: string): number {
+  return /^\d+$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : 0
+}
+
 function sharedWindows(kind: string, now: number): Window[] {
   const { date, reset } = jstDailyWindow(now)
   const local = new Date(now + JST_OFFSET_MS)
@@ -295,11 +317,10 @@ function sharedWindows(kind: string, now: number): Window[] {
     ['DAY', date, reset],
     ['MONTH', date.slice(0, 7), monthReset],
   ] as const) {
-    const raw = process.env[`GLOBAL_${kind.toUpperCase().replaceAll('-', '_')}_${label}_UNITS`]
+    const name = `GLOBAL_${kind.toUpperCase().replaceAll('-', '_')}_${label}_UNITS`
+    const raw = process.env[name] ?? DEFAULT_SHARED_UNITS[name]
     if (raw === undefined) continue
-    // Zero is an emergency stop. Invalid configured values also fail closed.
-    const limit = /^\d+$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : 0
-    windows.push({ label, limit, reset: expiry, key: rateLimitPrefix(`shared:${kind}:${label}:${period}`) })
+    windows.push({ label, limit: unitLimit(raw), reset: expiry, key: rateLimitPrefix(`shared:${kind}:${label}:${period}`) })
   }
   return windows
 }
@@ -316,6 +337,37 @@ export function reserveModerationBudget(cost: number) {
   return checkSharedBudget('ai', cost)
 }
 
+/**
+ * きけんハンターの写真の切り出しを count 枚ぶん取り置く。投稿写真の加工(image-processing)の枠は減らさない。
+ * 使い切ったら切り出しだけをやめる(解析は写真全体で続ける)。
+ */
+export async function reserveHunterCrops(count: number, userId: string): Promise<RateLimitResult> {
+  const { date, reset } = jstDailyWindow(Date.now())
+  return localBudgetRejection('image-processing') ?? checkSharedBudget('hunter-crop', count, {
+    key: rateLimitPrefix(`paid:daily:hunter-crop:${date}:${userId}`),
+    limit: HUNTER_CROP_USER_DAILY, reset, label: 'user',
+  })
+}
+
+/**
+ * きけんハンターの写真解析の枠を 1 枚ぶん取り置く。1 人 1 日 20 枚まで(日本時間の 0 時に戻る)。
+ * 入力の確認で断る送信で 1 枚減らないよう、本文を確かめてから呼ぶ。
+ * cost は 1 枚の解析で AI を呼ぶ回数。アプリ全体の上限(GLOBAL_AI_*)からは cost を引き、1 人の枚数は 1 枚と数える。
+ */
+export async function reserveHunterAnalysis(
+  userId: string,
+  cost: number,
+  { demo = false }: { demo?: boolean } = {},
+): Promise<RateLimitResult> {
+  const { date, reset } = jstDailyWindow(Date.now())
+  const photos = unitLimit(process.env.HUNTER_ANALYZE_DAILY_RATE_LIMIT ?? HUNTER_ANALYZE_USER_DAILY)
+  return checkSharedBudget('ai', cost, {
+    key: rateLimitPrefix(`paid:daily:hunter-analyze:${date}:${userId}`),
+    limit: photos * (demo ? HUNTER_ANALYZE_DEMO_PEOPLE : 1) * cost, reset, label: 'user',
+  })
+}
+
+/** personal は 1 人の 1 日の枠。全体の枠と一緒に確かめてから、まとめて引く。 */
 async function checkSharedBudget(kind: string, cost = 1, personal?: Window): Promise<RateLimitResult> {
   const shared = sharedWindows(kind, Date.now())
   const windows = personal ? [personal, ...shared].sort((a, b) => a.reset - b.reset) : shared

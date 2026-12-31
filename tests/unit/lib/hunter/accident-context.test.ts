@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { AccidentStats } from "@/lib/traffic-accident-data";
 import {
   buildAccidentSummary,
-  buildAccidentPromptContext,
   childRiskHint,
   extractAccidentThemes,
   kidAccidentLabel,
@@ -284,51 +283,6 @@ describe("buildAccidentSummary", () => {
   });
 });
 
-describe("buildAccidentPromptContext", () => {
-  it("returns empty string for null", () => {
-    expect(buildAccidentPromptContext(null)).toBe("");
-  });
-
-  it("returns empty string when there are 0 accidents", () => {
-    expect(
-      buildAccidentPromptContext(makeStats({ total_accidents: 0 })),
-    ).toBe("");
-  });
-
-  it("includes accident counts and top type names when data exists", () => {
-    const context = buildAccidentPromptContext(
-      makeStats({
-        total_accidents: 12,
-        child_involved: 4,
-        risk_score: 60,
-        by_accident_type: { 出会い頭: 6, 追突: 4, 右折時: 2 },
-      }),
-    );
-    expect(context).not.toBe("");
-    expect(context).toContain("12");
-    expect(context).toContain("4");
-    expect(context).toContain("出会い頭");
-    expect(context).toContain("追突");
-  });
-
-  it("includes the peak time slot when present", () => {
-    const context = buildAccidentPromptContext(
-      makeStats({
-        total_accidents: 5,
-        risk_score: 40,
-        by_accident_type: { 出会い頭: 5 },
-        time_analysis: {
-          by_hour: {},
-          by_month: {},
-          peak_hour: 8,
-          peak_month: null,
-        },
-      }),
-    );
-    expect(context).toContain("朝の通学時間 (7-9時)");
-  });
-});
-
 describe("childRiskHint", () => {
   it("is action-oriented and never uses the blunt '非常に危険' label", () => {
     for (const score of [0, 10, 30, 50, 80, 100]) {
@@ -375,22 +329,5 @@ describe("extractAccidentThemes", () => {
       2,
     );
     expect(themes).toEqual(["追突", "出会い頭"]);
-  });
-});
-
-describe("buildAccidentPromptContext with hotspots", () => {
-  it("mentions the nearby accident hotspot with data-only numbers", () => {
-    const context = buildAccidentPromptContext(
-      makeStats({
-        total_accidents: 5,
-        search_params: { latitude: 35, longitude: 139, radius_meters: 300, years: 5 },
-        hotspots: [{
-  id: 1, latitude: 35, longitude: 139, radiusMeters: 30, minYear: 2021, maxYear: 2025,
-  accidentCount: 12, fatalCount: 0, pedestrianCount: 3, youngCount: 0,
-  byYear: {}, byClass: { 車両相互: 9, 人対車両: 3 }, peakHour: 8, nationalRank: 42, distanceMeters: 85,
-}],
-      }),
-    );
-    expect(context).toContain("半径300m以内に事故多発地点が1か所（最大: 半径30m以内で12件・主に車両相互・85m先）。");
   });
 });

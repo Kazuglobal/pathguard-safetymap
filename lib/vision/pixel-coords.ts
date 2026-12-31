@@ -53,9 +53,18 @@ export function pixelBoxToRegion(value: unknown, size: ImageSize): NormalizedReg
   return { x: x0 / size.width, y: y0 / size.height, w: (x1 - x0) / size.width, h: (y1 - y0) / size.height }
 }
 
-/** [x, y](ピクセル)→ 正規化の点。 */
-export function pixelPointToNormalized(value: unknown, size: ImageSize): { x: number; y: number } | null {
+/**
+ * [x, y](ピクセル)→ 正規化の点。
+ * maxOverflow を渡すと、画像の大きさをその割合より大きくはみ出た点は null にする
+ * (画像を何枚も見せたとき、別の画像の座標で答えた点を端へ寄せて使わないため)。
+ */
+export function pixelPointToNormalized(
+  value: unknown,
+  size: ImageSize,
+  maxOverflow: number = Infinity,
+): { x: number; y: number } | null {
   const nums = numberList(value, 2)
   if (!nums || nums.some((n) => n < 0)) return null
+  if (nums[0] > size.width * (1 + maxOverflow) || nums[1] > size.height * (1 + maxOverflow)) return null
   return { x: clamp(nums[0], size.width) / size.width, y: clamp(nums[1], size.height) / size.height }
 }

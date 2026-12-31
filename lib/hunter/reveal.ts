@@ -45,6 +45,8 @@ export interface RevealItem {
   readonly accidentLink: string | null
   /** おうちの人むけの根拠(検証済み)。無ければ null。 */
   readonly evidence: string | null
+  /** おうちの人むけ: 実際の道で確かめるとよいこと(検証済み)。無ければ null。 */
+  readonly onSite: string | null
 }
 
 export interface RevealCounts {
@@ -66,7 +68,7 @@ export function buildRevealItems(
   notes: readonly HunterParentNote[] = [],
 ): RevealItem[] {
   const byId = new Map(discoveries.map((d) => [d.hazardId, d]))
-  const noteById = new Map(notes.map((n) => [n.hazardId, n.evidence]))
+  const noteById = new Map(notes.map((n) => [n.hazardId, n]))
   return hazards.map((hazard, i) => ({
     number: i + 1,
     id: hazard.id,
@@ -79,7 +81,8 @@ export function buildRevealItems(
     action: hazard.safeAction || null,
     severity: hazard.severity,
     accidentLink: hazard.accidentLink ?? null,
-    evidence: noteById.get(hazard.id) ?? null,
+    evidence: noteById.get(hazard.id)?.evidence ?? null,
+    onSite: noteById.get(hazard.id)?.onSite ?? null,
   }))
 }
 
@@ -102,6 +105,7 @@ export function buildSafeRevealItems(
     severity: null,
     accidentLink: null,
     evidence: null,
+    onSite: null,
   }))
 }
 

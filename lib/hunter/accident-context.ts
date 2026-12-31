@@ -1,13 +1,12 @@
 // =============================================
 // きけんハンター 事故統計 → コンテキスト変換 (純粋ロジック)
-// 事故統計を ①UI「気をつけるカード」サマリ ②Gemini注入用プロンプト文字列
-// ③(将来用) 出題テーマ に変換する。React/IO/副作用なし。イミュータブル。
+// 事故統計を ①UI「気をつけるカード」サマリ(AI へ渡す事故のヒントの元にもなる)
+// ②(将来用) 出題テーマ に変換する。React/IO/副作用なし。イミュータブル。
 // =============================================
 
 // 重要: traffic-accident-data は "use client" のため、runtime値はimportせず型のみimportする。
 import type { AccidentStats } from "@/lib/traffic-accident-data";
 import type { HunterAccidentSummary } from "@/lib/hunter/types";
-import { hotspotPromptLine } from "@/lib/traffic-accident/hotspot-presentation";
 
 /** リスクレベルの表示メタ情報 (本モジュール内で自前定義)。 */
 interface RiskLevelMeta {
@@ -164,39 +163,6 @@ export function buildAccidentSummary(
     peakTimeSlot,
     kidMessage: buildKidMessage(childInvolved, riskMeta.label),
   };
-}
-
-/**
- * Gemini 注入用の日本語コンテキストブロックを生成する。
- * データ無し (null / 0件) のときは空文字を返す。
- */
-export function buildAccidentPromptContext(stats: AccidentStats | null): string {
-  if (!hasAccidentData(stats)) {
-    return "";
-  }
-
-  const topTypes = sortAccidentTypesByCount(stats.by_accident_type).slice(0, 3);
-  const peakTimeSlot = resolvePeakTimeSlot(stats.time_analysis.peak_hour);
-
-  const lines: string[] = ["【この地点の過去の事故傾向】"];
-  lines.push(
-    `この付近では過去に事故が${stats.total_accidents}件（うち子ども関与${stats.child_involved}件）記録されています。`,
-  );
-  if (topTypes.length > 0) {
-    lines.push(`多い事故タイプ: ${topTypes.join("、")}。`);
-  }
-  if (peakTimeSlot !== null) {
-    lines.push(`事故が多い時間帯: ${peakTimeSlot}。`);
-  }
-  const hotspotLine = hotspotPromptLine(stats.hotspots, stats.search_params.radius_meters, stats.hotspot_count);
-  if (hotspotLine !== null) {
-    lines.push(`${hotspotLine}。`);
-  }
-  lines.push(
-    "写真の中で、この傾向に関連する危険（出会い頭→見通しの悪い角、飛び出し→物かげからの飛び出し地点 など）を優先的に、正確なbboxで検出してください。",
-  );
-
-  return lines.join("");
 }
 
 /**
