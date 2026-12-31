@@ -48,7 +48,12 @@ Technical specifications:
 `
 
 // 記事ごとの画像設定（高品質プロンプト）
-const ARTICLE_IMAGES: ImageConfig[] = [
+const ARTICLE_IMAGES: Array<ImageConfig | { articleSlug: string; title: string; source: "map" }> = [
+  {
+    articleSlug: "year-end-accident-map",
+    title: "年末年始の人身事故マップ",
+    source: "map",
+  },
   {
     articleId: "2026-12-26-crosswalk-pedestrian-priority-5years",
     articleSlug: "crosswalk-pedestrian-priority-5years",
@@ -2151,6 +2156,11 @@ async function generateAllImages() {
 
     // Generate thumbnail (skip if exists unless --force)
     const thumbnailPath = path.join(basePath, "thumbnails", `${config.articleSlug}.jpg`)
+    // 地図の図版と表紙は実際の画面から作成する。--force でも生成画像に置き換えない。
+    if ("source" in config) {
+      console.log(`⊘ Skipped (map): ${config.articleSlug}`)
+      continue
+    }
     if (!forceRegenerate && fs.existsSync(thumbnailPath)) {
       console.log(`⊘ Skipped (exists): ${path.basename(thumbnailPath)}`)
     } else {

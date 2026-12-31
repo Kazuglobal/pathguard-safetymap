@@ -23,6 +23,23 @@ interface ArticleContentProps {
   article: SafeMagazineArticle
 }
 
+function FeatureLink({ link }: { link: NonNullable<SafeMagazineArticle["featureLink"]> }) {
+  return (
+    <div className="clear-both mb-6 text-center">
+      <a
+        href={link.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-800 px-3 py-3 text-base font-bold text-white transition-colors hover:bg-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-800"
+      >
+        {link.label}
+        <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
+      </a>
+      <p className="mt-2 text-sm leading-6 text-gray-600">{link.note}</p>
+    </div>
+  )
+}
+
 export function ArticleContent({ article }: ArticleContentProps) {
   const category = CATEGORIES[article.category as CategoryKey]
   const IconComponent = category ? CATEGORY_ICONS[category.icon as keyof typeof CATEGORY_ICONS] : null
@@ -48,7 +65,7 @@ export function ArticleContent({ article }: ArticleContentProps) {
       </header>
 
       {/* サムネイル画像 */}
-      {article.thumbnailUrl && (
+      {article.thumbnailUrl && !article.featureLink && (
         <div className="relative w-full aspect-[16/9] bg-gray-100">
           <EditorialCover src={article.thumbnailUrl} alt={article.title} hero />
         </div>
@@ -56,6 +73,11 @@ export function ArticleContent({ article }: ArticleContentProps) {
 
       {/* 記事ヘッダー */}
       <div className="max-w-3xl mx-auto px-4 py-6">
+        {article.thumbnailUrl && article.featureLink && (
+          <div className="relative mb-5 aspect-[16/9] overflow-hidden rounded-2xl md:float-right md:ml-6 md:w-2/5">
+            <EditorialCover src={article.thumbnailUrl} alt="" hero sizes="(min-width: 768px) 295px, calc(100vw - 32px)" />
+          </div>
+        )}
         {/* カテゴリーと日付 */}
         <div className="flex items-center gap-3 mb-4">
           <div
@@ -81,6 +103,8 @@ export function ArticleContent({ article }: ArticleContentProps) {
         <p className="text-base text-gray-600 leading-relaxed mb-6">
           {article.excerpt}
         </p>
+
+        {article.featureLink && <FeatureLink link={article.featureLink} />}
 
         {/* タグ */}
         <div className="flex items-center gap-2 flex-wrap mb-6">
@@ -205,6 +229,7 @@ export function ArticleContent({ article }: ArticleContentProps) {
 
       {/* 出典 */}
       <div className="max-w-3xl mx-auto px-4 pb-8">
+        {article.featureLink && <FeatureLink link={article.featureLink} />}
         <div className="bg-gray-50 rounded-xl p-5 border border-gray-100">
           <h2 className="flex items-center gap-2 text-base font-bold text-gray-700 mb-3">
             <ExternalLink className="w-5 h-5" />
