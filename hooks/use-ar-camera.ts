@@ -6,6 +6,8 @@ import {
   createARError,
   CAMERA_IDEAL_WIDTH,
   CAMERA_IDEAL_HEIGHT,
+  FOV_MIN,
+  FOV_MAX,
 } from "@/lib/ar-constants"
 
 export interface UseARCameraReturn {
@@ -27,6 +29,7 @@ interface UseARCameraInput {
 export function useARCamera({ enabled = true }: UseARCameraInput = {}): UseARCameraReturn {
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
+  const requestId = useRef(0)
   const [isCameraActive, setIsCameraActive] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [loadingStep, setLoadingStep] = useState<string>("カメラを初期化しています...")
@@ -35,14 +38,20 @@ export function useARCamera({ enabled = true }: UseARCameraInput = {}): UseARCam
   const [error, setError] = useState<ARError | null>(null)
 
   const stopCamera = useCallback(() => {
+    // 許可ダイアログを開いたまま閉じた場合も、遅れて返った映像は使わない。
+    requestId.current++
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop())
       streamRef.current = null
     }
+    if (videoRef.current) videoRef.current.srcObject = null
     setIsCameraActive(false)
   }, [])
 
   const initCamera = useCallback(async () => {
+    if (document.hidden) return
+    stopCamera()
+    const id = requestId.current
     setIsLoading(true)
     setError(null)
     setLoadingStep("カメラを初期化しています...")
@@ -62,52 +71,51 @@ export function useARCamera({ enabled = true }: UseARCameraInput = {}): UseARCam
         },
       })
 
-      if (videoRef.current) {
+      if (id !== requestId.current || !videoRef.current || document.hidden) {
+        stream.getTracks().forEach(track => track.stop())
+        return
+      }
+      // 再生準備中に例外が発生しても、このストリームを確実に停止する。
+      try {
         videoRef.current.srcObject = stream
-        streamRef.current = stream
-        setIsCameraActive(true)
-        setCameraPermission(true)
+      } catch (error) {
+        stream.getTracks().forEach(track => track.stop())
+        throw error
+      }
+      streamRef.current = stream
+      setIsCameraActive(true)
+      setCameraPermission(true)
 
-        try {
-          const videoTrack = stream.getVideoTracks()[0]
-          const capabilities = videoTrack.getCapabilities?.() as MediaTrackCapabilities & {
-            fieldOfView?: { min: number; max: number }
-          }
-          if (capabilities?.fieldOfView) {
-            setEstimatedFov(
-              (capabilities.fieldOfView.min + capabilities.fieldOfView.max) / 2
-            )
-          }
-        } catch {
-          // 視野角取得に失敗してもデフォルト値を使用
+      try {
+        const track = stream.getVideoTracks()[0]
+        const settings = track?.getSettings?.() as MediaTrackSettings & { fieldOfView?: number }
+        const capabilities = track?.getCapabilities?.() as MediaTrackCapabilities & {
+          fieldOfView?: { min: number; max: number }
         }
-
-        setError(null)
+        const range = capabilities?.fieldOfView
+        // 可変範囲の中点は実際の画角とは限らない。現在値か固定値が分かる場合だけ使う。
+        const fov = settings?.fieldOfView ?? (range && range.min === range.max ? range.min : null)
+        if (Number.isFinite(fov) && fov >= FOV_MIN && fov <= FOV_MAX) setEstimatedFov(fov)
+      } catch {
+        // 視野角が不明なら設定中の値を維持する。
       }
     } catch (err) {
+      if (id !== requestId.current) return
       const cameraErr = err as Error & { name?: string }
 
-      if (cameraErr.name === "NotAllowedError" || cameraErr.name === "PermissionDeniedError") {
-        setError(createARError("camera_denied"))
-      } else if (cameraErr.name === "NotFoundError" || cameraErr.name === "DevicesNotFoundError") {
-        setError(createARError("camera_unavailable"))
-      } else if (cameraErr.name === "NotReadableError" || cameraErr.name === "TrackStartError") {
-        setError(createARError("camera_unavailable"))
-      } else {
-        setError(createARError("unknown", `カメラエラー: ${cameraErr.message}`))
-      }
+      const denied = cameraErr?.name === "NotAllowedError" || cameraErr?.name === "PermissionDeniedError"
+      setError(createARError(denied ? "camera_denied" : "camera_unavailable"))
+      setCameraPermission(false)
       setIsCameraActive(false)
     } finally {
-      setIsLoading(false)
+      if (id === requestId.current) setIsLoading(false)
     }
-  }, [])
+  }, [stopCamera])
 
   const retry = useCallback(() => {
     if (!enabled) return
-    stopCamera()
-    setIsCameraActive(false)
     initCamera()
-  }, [enabled, stopCamera, initCamera])
+  }, [enabled, initCamera])
 
   useEffect(() => {
     if (!enabled) {

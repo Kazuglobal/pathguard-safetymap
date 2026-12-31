@@ -1154,7 +1154,8 @@ describe('MapContainer characterization', () => {
       })
 
       // AR は地図で取った報告をそのまま使うので、集計のままだと近くの公開報告が AR から消える
-      expect(screen.getByTestId('ar-view')).toBeInTheDocument()
+      // 横持ちで地図の上に共通ナビが出ても、ARの閉じるボタンを隠さない。
+      expect(screen.getByTestId('ar-view').parentElement).toBe(document.body)
       expect(h.captured.arView.mode.kind).toBe('nearby')
       expect(h.captured.dangerReportsArgs.overview).toBe(false)
 

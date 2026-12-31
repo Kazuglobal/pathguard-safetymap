@@ -5,6 +5,7 @@ import { fetchAccidentFeatures, type AccidentGeoJSON, type AccidentHeatmapFilter
 import { arAccidentBounds, shouldRefreshARPoint, AR_ACCIDENT_FETCH_MOVE_M,
   AR_HAZARD_FETCH_MOVE_M, AR_HAZARD_FETCH_INTERVAL_MS, type ARPoint } from '@/lib/ar-risk-data'
 import type { HazardPointResult } from '@/lib/hazard-point'
+import { getARSafetySuppression } from '@/lib/ar-safety'
 
 export function useARRiskData({ enabled, point, distance, filters }: {
   enabled: boolean; point: ARPoint | null; distance: number; filters: AccidentHeatmapFilters
@@ -13,11 +14,12 @@ export function useARRiskData({ enabled, point, distance, filters }: {
   const [accidentError, setAccidentError] = useState<string | null>(null)
   const [hazards, setHazards] = useState<HazardPointResult | null>(null)
   const [hazardError, setHazardError] = useState<string | null>(null)
+  const [hazardRetryAt, setHazardRetryAt] = useState<number | null>(null)
   const [revision, setRevision] = useState(0)
   const [visible, setVisible] = useState(() => typeof document === 'undefined' || !document.hidden)
   const active = enabled && visible
   const lastAccident = useRef<{ point: ARPoint; key: string } | null>(null)
-  const lastHazard = useRef<{ point: ARPoint; time: number } | null>(null)
+  const lastHazard = useRef<{ point: ARPoint; time: number; lowAccuracy: boolean } | null>(null)
   const accidentRequest = useRef<AbortController | null>(null)
   const hazardRequest = useRef<AbortController | null>(null)
   const stableVerdict = useRef<{ key: string; hits: number } | null>(null)
@@ -25,6 +27,7 @@ export function useARRiskData({ enabled, point, distance, filters }: {
   const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const latitude = point?.lat
   const longitude = point?.lon
+  const { isLocationAccuracyLow } = getARSafetySuppression(point)
 
   useEffect(() => {
     if (!active || latitude === undefined || longitude === undefined) return
@@ -45,17 +48,26 @@ export function useARRiskData({ enabled, point, distance, filters }: {
   }, [active, latitude, longitude, key, revision])
 
   useEffect(() => {
-    if (!active || latitude === undefined || longitude === undefined) return
+    if (hazardRetryAt === null) return
+    const timer = setTimeout(() => setHazardRetryAt(null), Math.max(0, hazardRetryAt - Date.now()))
+    return () => clearTimeout(timer)
+  }, [hazardRetryAt])
+
+  useEffect(() => {
+    if (!active || latitude === undefined || longitude === undefined || hazardRetryAt !== null) return
     const center = { lat: latitude, lon: longitude }
     const previous = lastHazard.current
-    if (previous && !shouldRefreshARPoint(previous.point, center, AR_HAZARD_FETCH_MOVE_M)) return
+    // 概算位置から精度が回復したら、移動が50m未満でも別の区域の可能性がある。
+    // 前の地点で得た一致回数は引き継がず、新しい位置で2回判定する。
+    const accuracyRecovered = previous?.lowAccuracy && !isLocationAccuracyLow
+    if (previous && !accuracyRecovered && !shouldRefreshARPoint(previous.point, center, AR_HAZARD_FETCH_MOVE_M)) return
+    if (previous) stableVerdict.current = null
     // Hide the old location's water immediately, even while throttling the next lookup.
     setHazards(null)
     if (confirmTimer.current) clearTimeout(confirmTimer.current)
     hazardRequest.current?.abort()
     const wait = previous ? AR_HAZARD_FETCH_INTERVAL_MS - (Date.now() - previous.time) : 0
     if (wait > 0) {
-      stableVerdict.current = null
       confirmTimer.current = setTimeout(() => {
         lastHazard.current = null
         setRevision(value => value + 1)
@@ -64,11 +76,21 @@ export function useARRiskData({ enabled, point, distance, filters }: {
     }
     const controller = new AbortController()
     hazardRequest.current = controller
-    lastHazard.current = { point: center, time: Date.now() }
+    lastHazard.current = { point: center, time: Date.now(), lowAccuracy: isLocationAccuracyLow }
     setHazardError(null)
     const query = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude) })
     void fetch(`/api/hazard/point-risks?${query}`, { credentials: 'same-origin', signal: controller.signal })
       .then(async response => {
+        if (controller.signal.aborted) return
+        if (response.status === 429) {
+          // このAPIの Retry-After は秒数。位置やタブを切り替えても待機中は再送しない。
+          const seconds = Number(response.headers.get('Retry-After'))
+          const waitMs = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 60_000
+          stableVerdict.current = null
+          setHazardRetryAt(Date.now() + waitMs)
+          setHazardError('浸水想定の取得回数が上限に達しました。')
+          return
+        }
         if (!response.ok) throw new Error('lookup failed')
         const data = await response.json() as HazardPointResult
         if (controller.signal.aborted) return
@@ -94,7 +116,7 @@ export function useARRiskData({ enabled, point, distance, filters }: {
         }
       })
       .catch(() => { if (!controller.signal.aborted) { setHazards(null); setHazardError('浸水想定を確認できません。時間をおいて再試行してください。') } })
-  }, [active, latitude, longitude, revision])
+  }, [active, latitude, longitude, isLocationAccuracyLow, revision, hazardRetryAt])
 
   useEffect(() => {
     if (active) return
@@ -118,7 +140,11 @@ export function useARRiskData({ enabled, point, distance, filters }: {
     lastAccident.current = null; lastHazard.current = null
   }, [])
 
-  return { accidents, accidentError, hazards, hazardError, retry: () => {
-    lastAccident.current = null; lastHazard.current = null; setRevision(value => value + 1)
+  return { accidents, accidentError, hazards, hazardError, hazardRetryAt, retry: () => {
+    // 片方だけ失敗したときは、取得済みのもう一方を消さない。
+    if (hazardRetryAt !== null && !accidentError) return
+    if (accidentError || !hazardError) lastAccident.current = null
+    if (hazardRetryAt === null && (hazardError || !accidentError)) lastHazard.current = null
+    setRevision(value => value + 1)
   } }
 }

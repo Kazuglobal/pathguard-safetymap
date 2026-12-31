@@ -142,3 +142,97 @@
 .ar-depth-guide-caveat span{display:block}
 .ar-depth-visual{bottom:300px;transform:scale(.75);transform-origin:bottom center}.ar-inundation-sheet{padding:12px 18px;max-height:50%}.ar-depth-heading strong{font-size:26px}.ar-depth-notice{font-size:12px;margin-top:8px;padding-top:8px}.ar-depth-source{font-size:12px}}
 @media(prefers-reduced-motion:reduce){.ar-depth-water{animation:none}}
+
+/* カメラ上部は切り替えと測定状況を一か所にまとめ、左右は画角外の案内に空ける。 */
+.ar-view-header button { width: 44px; height: 44px; border-radius: 50%; }
+.ar-view-tabs { box-shadow: 0 2px 12px #1f1c1640; }
+.ar-tracking {
+  position: absolute;
+  top: 128px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  z-index: 25;
+  border-radius: 16px;
+  padding: 8px 14px;
+  background: #241f19db;
+  color: white;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 700;
+  box-shadow: 0 2px 10px #1f1c1626;
+}
+.ar-tracking-row, .ar-tracking-route {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.ar-tracking-route { margin-top: 4px; padding-top: 4px; border-top: 1px solid #ffffff40; }
+.ar-tracking button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  background: #fffdf7;
+  color: #18624d;
+  border-radius: 24px;
+}
+/* 画角外の3方向は一列にそろえ、同じ位置をタップしたときに別の事故を選ばないようにする。 */
+.ar-accident-markers { --edge-top: max(168px, 22%); }
+.ar-accident-edge { top: var(--edge-top); bottom: auto; }
+.ar-accident-edge--back { top: calc(var(--edge-top) + 5px); }
+.ar-pin-limit { position: absolute; visibility: hidden; height: calc(var(--edge-top) + 156px); }
+.ar-tracking:has(.ar-tracking-route) ~ div .ar-accident-markers { --edge-top: max(194px, 22%); }
+.ar-accident-pin[aria-pressed=true] .ar-accident-pin-chip { background: #b9470e; border-color: #fffdf7; }
+.ar-risk-cta { background: #117758; }
+.ar-risk-fallback { padding: 6px 10px; margin: 6px 0; border-radius: 12px; background: #f5eedf; }
+.ar-risk-hazard-row button { color: #07677e; }
+.ar-risk-hazard-row button:disabled { color: #746855; }
+@media (max-height:720px) {
+  .ar-accident-edge { top: var(--edge-top); min-height: 44px; padding: 4px 6px; }
+  .ar-accident-edge>span { display: grid; grid-template-columns: auto auto; column-gap: 2px; }
+  .ar-accident-edge small { grid-column: 1/-1; }
+  .ar-accident-pin-stem { height: 10px; }
+  .ar-pin-limit { height: calc(var(--edge-top) + 116px); }
+  .ar-accident-pin-chip { font-size: 13px; padding-inline: 8px; }
+}
+@media (max-height:520px) and (min-width:640px) {
+  .ar-view-tabs { top: 4px; z-index: 41; box-shadow: none; }
+  .ar-tracking { top: 68px; left: auto; right: 12px; transform: none; max-width: 32%; }
+  .ar-tracking-row { gap: 6px; }
+  .ar-tracking-row span { padding-left: 4px; }
+  .ar-location-message { top: 68px; max-height: calc(100dvh - 80px); }
+  .ar-accident-edge--back { top: 68px; left: 12%; transform: none; }
+  .ar-accident-edge { font-size: 11px; }
+  .ar-accident-edge--left, .ar-accident-edge--right { top: 32%; }
+  .ar-pin-limit { height: 42%; }
+  /* 横持ちでシートが正面のピンを隠さないよう、映像・投影面・照準を同じ幅にする。 */
+  [data-ar-report] { --report-width: clamp(310px, 46vw, 410px); }
+  [data-ar-report] .ar-camera-plane { width: calc(100% - var(--report-width)); }
+  [data-ar-report] .ar-report-frame {
+    left: auto;
+    top: 60px;
+    width: var(--report-width);
+    padding: 0;
+    background: #fffdf7;
+  }
+  [data-ar-report] .ar-report-frame > [data-guide="ar-report-sheet"] {
+    max-height: 100%;
+    border-radius: 0;
+    border: 0;
+    box-shadow: none;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  [data-ar-report] .ar-tracking {
+    left: calc((100% - var(--report-width)) / 2);
+    right: auto;
+    transform: translateX(-50%);
+    max-width: calc(100% - var(--report-width) - 16px);
+  }
+}

@@ -1,7 +1,7 @@
 import { calculateBearing, calculateDistance } from '@/lib/ar-utils'
 import type { AccidentFeature, AccidentHeatmapFilters, ViewportBounds } from '@/lib/traffic-accident-heatmap'
 
-export interface ARPoint { lat: number; lon: number }
+export interface ARPoint { lat: number; lon: number; accuracy?: number }
 export interface ARAccident {
   feature: AccidentFeature
   distance: number

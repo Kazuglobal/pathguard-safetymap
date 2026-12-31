@@ -6,6 +6,7 @@ import { Droplets, Waves, Pause, Play, RotateCw, Info, ArrowLeft, ChevronDown, C
 import type { HazardType } from '@/lib/types'
 import {
   hazardDepthLabel,
+  hazardDepthValue,
   HAZARD_LEARNING_NOTICE,
   HAZARD_LEARNING_TITLE,
   HAZARD_WATER_SCENE_NOTICE,
@@ -160,9 +161,9 @@ export function ARInundationOverlay({
         <span>{mark.depthMeters}m・{mark.shortLabel}</span>
       </div>)}
       <div className={`ar-depth-ruler ${rulerTight ? 'ar-depth-ruler--tight' : ''}`} style={{ height: upper - lower, bottom: lower, borderTop: openUpper ? 'none' : undefined }}>
-        <span className="ar-depth-endpoint ar-depth-endpoint--top">{openUpper ? '上限なし' : `${zone?.depthMaxMeters?.toFixed(1)}m`}</span>
+        <span className="ar-depth-endpoint ar-depth-endpoint--top">{zone?.depthMaxMeters == null ? '上限なし' : `${hazardDepthValue(zone.depthMaxMeters)}m`}</span>
         <span className="ar-depth-range">{zone && hazardDepthLabel(zone)}<small>の範囲</small></span>
-        {zone?.depthMinMeters !== null && <span className="ar-depth-endpoint ar-depth-endpoint--bottom">{zone?.depthMinMeters?.toFixed(1)}m</span>}
+        {zone?.depthMinMeters != null && <span className="ar-depth-endpoint ar-depth-endpoint--bottom">{hazardDepthValue(zone.depthMinMeters)}m</span>}
       </div>
     </div>}
 

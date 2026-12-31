@@ -227,6 +227,12 @@ describe('depth gauge layout', () => {
     expect(waterLevelLabel(3, { openUpper: true, lowerMeters: 5 })).toBe('水面 3.0m')
     expect(waterLevelLabel(5, { openUpper: true, lowerMeters: 5 })).toBe('水面 5.0m以上')
   })
+  it('does not round a shallow water level to zero or announce a minimum before reaching it', () => {
+    const timeline = { openUpper: true, lowerMeters: 0.01 }
+    expect(waterLevelLabel(0.004, timeline)).toBe('水面 0.01m未満')
+    expect(waterLevelLabel(0.01, timeline)).toBe('水面 0.01m以上')
+    expect(waterLevelLabel(0.01, { ...timeline, openUpper: false })).toBe('水面 0.01m')
+  })
   it('places the water mark at the depth and stops at the top of the gauge', () => {
     expect(gaugeWaterMarkM(0, 10)).toBe(0)
     expect(gaugeWaterMarkM(7.3, 10)).toBe(7.3)
