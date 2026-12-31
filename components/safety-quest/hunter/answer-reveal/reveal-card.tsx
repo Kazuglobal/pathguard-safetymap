@@ -50,7 +50,7 @@ export function RevealCard({
   headingRef?: RefObject<HTMLHeadingElement | null>
   variant?: RevealVariant
 }) {
-  const startX = useRef<number | null>(null)
+  const start = useRef<{ x: number; y: number; id: number } | null>(null)
   const style = STATUS_STYLE[item.status]
   const copy = REVEAL_COPY[variant]
   const noun = NAV_NOUN[variant]
@@ -58,20 +58,27 @@ export function RevealCard({
   return (
     <div
       onPointerDown={(e) => {
-        startX.current = e.clientX
+        if (!e.isPrimary || e.button !== 0 || (e.target as Element).closest("button")) {
+          start.current = null
+          return
+        }
+        start.current = { x: e.clientX, y: e.clientY, id: e.pointerId }
+        e.currentTarget.setPointerCapture?.(e.pointerId)
       }}
+      onPointerCancel={() => { start.current = null }}
       onPointerUp={(e) => {
-        const from = startX.current
-        startX.current = null
-        if (from === null) return
-        const dx = e.clientX - from
+        const from = start.current
+        start.current = null
+        if (!from || from.id !== e.pointerId) return
+        const dx = e.clientX - from.x
+        if (Math.abs(dx) < Math.abs(e.clientY - from.y) * 1.5) return
         if (dx <= -SWIPE_PX && index < total - 1) onNext()
         else if (dx >= SWIPE_PX && index > 0) onPrev()
       }}
-      style={{ touchAction: "pan-y" }}
+      style={{ touchAction: "pan-y pinch-zoom" }}
     >
-      <PaperPanel className="px-4 py-4">
-        <div className="flex items-center gap-2.5">
+      <PaperPanel className="px-3 py-3 sm:px-4 sm:py-4">
+        <div className="flex flex-wrap items-center gap-2">
           <span
             aria-hidden="true"
             className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[16px] font-black"
@@ -82,7 +89,7 @@ export function RevealCard({
           <h3
             ref={headingRef}
             tabIndex={-1}
-            className="min-w-0 flex-1 text-[16.5px] font-black leading-snug outline-none"
+            className="min-w-[7em] flex-1 text-[16.5px] font-black leading-snug outline-none"
             style={{ color: C.ink }}
           >
             <RubyText text={item.title} />
@@ -99,18 +106,21 @@ export function RevealCard({
           {statusLine(item, copy)}
         </p>
 
-        {item.reason ? (
+        <Row icon={<Lightbulb className="h-4 w-4" aria-hidden="true" style={{ color: C.sunDeep }} />} title={variant === "danger" ? "この しゃしんから かんがえたこと" : "この しゃしんでは"}>
+          <RubyText text={item.detail} />
+        </Row>
+        {item.reason && item.reason !== item.detail ? (
           <Row icon={<HelpCircle className="h-4 w-4" aria-hidden="true" style={{ color: C.accent }} />} title={copy.reasonTitle}>
             <RubyText text={item.reason} />
           </Row>
         ) : null}
-        <Row icon={<Lightbulb className="h-4 w-4" aria-hidden="true" style={{ color: C.sunDeep }} />} title="この しゃしんでは">
-          <RubyText text={item.detail} />
-        </Row>
         {item.action ? (
-          <Row icon={<ShieldCheck className="h-4 w-4" aria-hidden="true" style={{ color: C.primary }} />} title="つぎに すること">
-            <RubyText text={item.action} />
-          </Row>
+          <div className="mt-3 rounded-2xl px-3 py-2.5" style={{ background: C.primarySoft, color: C.night }}>
+            <p className="flex items-center gap-1.5 text-[13px] font-black">
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" /> ここを とおるなら どうする？
+            </p>
+            <p className="mt-1 text-[16px] font-black leading-relaxed"><RubyText text={item.action} /></p>
+          </div>
         ) : null}
 
         {parentMode ? <ParentDetail item={item} accident={accident} /> : null}

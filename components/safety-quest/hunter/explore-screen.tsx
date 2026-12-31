@@ -28,7 +28,7 @@ import { ExploreCanvas } from "./explore-canvas"
 import { MagnifierMeter } from "./magnifier-meter"
 import { ReasonSheet } from "./reason-sheet"
 import { RubyText } from "./ruby-text"
-import { BottomBar, Mascot, PrimaryCTA, tokens } from "./theme"
+import { BottomBar, Mascot, PrimaryCTA, SpeechBubble, tokens } from "./theme"
 
 const C = tokens.color
 
@@ -143,7 +143,16 @@ function BelowPhoto(props: ExploreScreenProps) {
   if (lastFound && !needsReason(lastFound)) {
     return <ReasonSheet {...sheetContent(lastFound)} mode="info" />
   }
-  return accident ? <CareCard accident={accident} compact /> : null
+  if (accident) return <CareCard accident={accident} compact />
+  if (props.busy || props.outOfMagnifiers || props.remaining === 0) return null
+  // 位置情報のない写真でも、正解を先に明かさず、歩く人の目線で考えられるように。
+  return (
+    <SpeechBubble mood="think" className="mt-2">
+      {props.lastOutcome
+        ? "レンズで みるだけなら、むしめがねは へらないよ。ゆっくり みてね。"
+        : "この みちを あるくと したら、どこで たちどまる？"}
+    </SpeechBubble>
+  )
 }
 
 /** 危険 → 3択・学びのカードに出す中身。 */
