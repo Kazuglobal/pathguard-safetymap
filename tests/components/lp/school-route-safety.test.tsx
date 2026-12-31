@@ -142,6 +142,7 @@ it("記入例と紙の記入欄を同じガイドに置き、名前や住所を�
   expect(handout?.textContent).toContain("点検シートと記入例")
   expect(handout?.textContent).toContain("PDF")
   expect(readFileSync(`public${pdf}`).subarray(0, 5).toString()).toBe("%PDF-")
+  expect(sitemap().filter(entry => entry.url === absoluteUrl(pdf))).toMatchObject([{ lastModified: "2026-12-30" }])
   expect(page.querySelector("form, input:not([type=checkbox]), textarea")).toBeNull()
   const paper = page.querySelector("#paper-map table")!
   expect(paper.querySelectorAll("tbody tr")).toHaveLength(3)

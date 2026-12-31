@@ -122,6 +122,8 @@ export interface StaticSitemapPage {
   priority: number
 }
 
+export const SCHOOL_ROUTE_WORKSHEET_PATH = "/data/lp/school-route-map-worksheet.pdf"
+
 // 内容を改訂した日だけ変更する。ビルド日を更新日として送信しない。
 export const SCHOOL_ROUTE_GUIDE_UPDATED = "2026-12-30"
 export const ACCIDENT_MAP_UPDATED = "2026-12-29"
@@ -131,6 +133,8 @@ export const ACCIDENT_REPORT_UPDATED = "2026-12-30"
 export const STATIC_SITEMAP_PAGES: readonly StaticSitemapPage[] = [
   { path: "/lp", changeFrequency: "weekly", priority: 1 },
   { path: "/lp/school-route-safety", image: MAP_FIGURES["/lp/school-route-safety"].url, lastModified: SCHOOL_ROUTE_GUIDE_UPDATED, changeFrequency: "monthly", priority: 0.9 },
+  // ガイドの改訂日とは別に、用紙の内容を変更した日を記載する。
+  { path: SCHOOL_ROUTE_WORKSHEET_PATH, lastModified: "2026-12-30", changeFrequency: "yearly", priority: 0.5 },
   { path: "/school-route-news", changeFrequency: "daily", priority: 0.9 },
   { path: "/safe-magazine", changeFrequency: "weekly", priority: 0.8 },
   { path: "/landing", changeFrequency: "daily", priority: 0.7 },
