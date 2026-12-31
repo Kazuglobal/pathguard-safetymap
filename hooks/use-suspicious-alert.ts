@@ -16,6 +16,7 @@ import type { DangerReport } from "@/lib/types"
 import type { DangerReportSubmitPayload } from "@/components/danger-report/danger-report-form"
 import type { SuspiciousAlertFormPayload } from "@/components/danger-report/suspicious-alert-form"
 import type { useToast } from "@/components/ui/use-toast"
+import type { UnsavedImages } from "@/hooks/use-danger-report-submit"
 import { isValidCoordinates } from "@/lib/coordinates"
 import {
   SUSPICIOUS_DANGER_TYPE,
@@ -40,7 +41,7 @@ interface UseSuspiciousAlertParams {
   submitDangerReport: (
     reportData: DangerReportSubmitPayload & { imageFile?: File | null },
     options?: { suppressPreview?: boolean; suppressSuccessToast?: boolean },
-  ) => Promise<{ reportId: string; imageUrl: string | null }>
+  ) => Promise<{ reportId: string; imageUrl: string | null; unsavedImages: UnsavedImages | null }>
   toast: ReturnType<typeof useToast>["toast"]
 }
 
@@ -185,16 +186,20 @@ export function useSuspiciousAlert({
         originalImageFile: payload.originalImageFile ?? null,
       }
 
-      const { reportId } = await submitDangerReport(reportPayload, {
+      const { reportId, unsavedImages } = await submitDangerReport(reportPayload, {
         suppressPreview: true,
         suppressSuccessToast: true,
       })
+      // 知らせは 1 件しか残らないので、写真を保存できなかったことは、最後の知らせに書き足す
+      const photoNote = unsavedImages ? "写真は保存できませんでした。" : ""
 
+      // アラートはもう届いている。ここでつながらなくても、自動審査の失敗と同じに扱う
+      // (フォームを開いたままにすると、同じアラートをもう一度送れてしまう)
       const moderationResponse = await fetch("/api/suspicious-alert/moderate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reportId }),
-      })
+      }).catch(() => Response.error())
 
       type ModerationResponseBody = {
         mode?: "off" | "shadow" | "live"
@@ -213,7 +218,7 @@ export function useSuspiciousAlert({
         console.error("AI一次審査に失敗しました:", moderationBody.error ?? moderationResponse.statusText)
         toast({
           title: "アラートを受け付けました",
-          description: "自動審査に失敗したため、内容確認のうえ公開されます（あなたの地図には表示中）。",
+          description: `${photoNote}自動審査に失敗したため、内容確認のうえ公開されます（あなたの地図には表示中）。`,
         })
       } else if (moderationOutcome === "published" && moderationBody.report) {
         setPendingReports((prev) => prev.filter((r) => r.id !== reportId))
@@ -223,7 +228,7 @@ export function useSuspiciousAlert({
         ])
         toast({
           title: "アラートを地図に公開しました",
-          description: "危険エリアを全員の地図に表示しています。",
+          description: `${photoNote}危険エリアを全員の地図に表示しています。`,
         })
       } else {
         if (moderationBody.mode === "live" && moderationBody.report) {
@@ -233,7 +238,7 @@ export function useSuspiciousAlert({
         }
         toast({
           title: "アラートを受け付けました",
-          description: "現在確認中です。公開後に全員の地図へ反映されます（あなたの地図には表示中）。",
+          description: `${photoNote}現在確認中です。公開後に全員の地図へ反映されます（あなたの地図には表示中）。`,
         })
       }
 

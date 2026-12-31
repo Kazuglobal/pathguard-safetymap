@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => {
   const mockReadFileWithSentryContext = vi.fn(async () => new ArrayBuffer(4))
   const mockVerifyOrRegenerate = vi.fn()
   const mockCheckImageRateLimit = vi.fn()
+  const mockReserveImageGeneration = vi.fn()
   const mockGetHazardGateMode = vi.fn()
   const mockGetHazardGateMessage = vi.fn()
   const mockQueryAndLogHazardGate = vi.fn()
@@ -32,6 +33,7 @@ const mocks = vi.hoisted(() => {
     mockReadFileWithSentryContext,
     mockVerifyOrRegenerate,
     mockCheckImageRateLimit,
+    mockReserveImageGeneration,
     mockGetHazardGateMode,
     mockGetHazardGateMessage,
     mockQueryAndLogHazardGate,
@@ -71,8 +73,9 @@ vi.mock("@/lib/api-cost-calculator", () => ({
 
 vi.mock("@/lib/upstash-rate-limiter", () => ({
   checkImageGenerationRateLimit: mocks.mockCheckImageRateLimit,
-  rateLimitedResponse: () =>
-    Response.json({ error: "rate limited" }, { status: 429 }),
+  reserveImageGeneration: mocks.mockReserveImageGeneration,
+  rateLimitedResponse: (_reset?: number, message = "rate limited") =>
+    Response.json({ error: message }, { status: 429 }),
 }))
 
 vi.mock("@/lib/hazard-zone-gate", () => ({
@@ -144,6 +147,7 @@ describe("app/api/gemini/generate-image route", () => {
       error: null,
     })
     mocks.mockCheckImageRateLimit.mockResolvedValue({ success: true })
+    mocks.mockReserveImageGeneration.mockResolvedValue({ success: true })
     mocks.mockGetHazardGateMode.mockReturnValue("off")
     mocks.mockGetHazardGateMessage.mockImplementation(
       (verdict: { kind: string }) => `gate:${verdict.kind}`,
@@ -295,6 +299,45 @@ describe("app/api/gemini/generate-image route", () => {
       "generate-image:user-1",
     )
     expect(mocks.mockGenerateImage).not.toHaveBeenCalled()
+  })
+
+  describe("1 人 1 日の枚数", () => {
+    const post = async (fields: Record<string, string>) => {
+      const { POST } = await loadRoute()
+      const form = new FormData()
+      for (const [name, value] of Object.entries(fields)) form.append(name, value)
+      return (await POST(new Request("http://localhost/api/gemini/generate-image", { method: "POST", body: form }) as any)) as Response
+    }
+
+    it("AI で作る直前に 1 枚と数える。入力の確認で断ったときは数えない", async () => {
+      expect((await post({ prompt: " " })).status).toBe(400)
+      expect((await post({ prompt: "x", situation: "accident" })).status).toBe(400)
+      expect((await post({ prompt: "x", situation: "accident", longitude: "139.7", latitude: "35.6" })).status).toBe(422)
+      mocks.mockGetHazardGateMode.mockReturnValue("enforce")
+      expect((await post({ prompt: "x", situation: "flood", longitude: "139.7", latitude: "35.6" })).status).toBe(422)
+      expect(mocks.mockReserveImageGeneration).not.toHaveBeenCalled()
+
+      mocks.mockGetHazardGateMode.mockReturnValue("off")
+      expect((await post({ prompt: "x" })).status).toBe(200)
+      expect(mocks.mockReserveImageGeneration).toHaveBeenCalledExactlyOnceWith("user-1")
+      expect((await post({ prompt: "x", textInImage: "true" })).status).toBe(200)
+      expect(mocks.mockReserveImageGeneration).toHaveBeenCalledTimes(2)
+    })
+
+    it.each([
+      ["きょうの分を使い切ったら、あした使えることを伝える", { success: false, reset: 1, daily: true }, /きょうの分を使い切りました。あした/],
+      ["ほかの理由で止まったら、あしたとは言わない", { success: false, reset: 1 }, /rate limited/],
+    ])("%s(どちらの作り方でも、作らない)", async (_name, quota, message) => {
+      mocks.mockReserveImageGeneration.mockResolvedValue(quota)
+      for (const fields of [{ prompt: "x" }, { prompt: "x", textInImage: "true" }]) {
+        const res = await post(fields as unknown as Record<string, string>)
+        expect(res.status).toBe(429)
+        expect((await res.json()).error).toMatch(message)
+      }
+      expect(mocks.mockGenerateImage).not.toHaveBeenCalled()
+      expect(mocks.mockGenerateImageWithOpenAI).not.toHaveBeenCalled()
+      expect(mocks.mockLogApiUsage).not.toHaveBeenCalled()
+    })
   })
 
   it("evaluates and logs a flood request in log mode without blocking generation", async () => {
@@ -829,6 +872,8 @@ describe("app/api/gemini/generate-image route", () => {
 
     expect(res.status).toBe(200)
     expect(mocks.mockGenerateImage).toHaveBeenCalledTimes(2)
+    // 作り直しても、1 日の枚数は 1 枚と数える
+    expect(mocks.mockReserveImageGeneration).toHaveBeenCalledTimes(1)
     const regenPrompt: string = mocks.mockGenerateImage.mock.calls[1][0].prompt
     const baseIdx = regenPrompt.indexOf("test prompt")
     const guardIdx = regenPrompt.indexOf(SCENE_PRESERVATION_GUARD_SUFFIX)

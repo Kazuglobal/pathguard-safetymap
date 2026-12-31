@@ -88,6 +88,60 @@ describe("checkImageGenerationRateLimit", () => {
     expect(mocks.limit).toHaveBeenCalledWith("hazard-image:user-1")
   })
 
+  it("checks the pace without using up the day's pictures or the app-wide budget", async () => {
+    vi.stubEnv("GLOBAL_IMAGE_GENERATION_DAY_UNITS", "500")
+    const { checkImageGenerationRateLimit } = await import("@/lib/upstash-rate-limiter")
+    await expect(checkImageGenerationRateLimit("generate-image:user-1")).resolves.toEqual({ success: true })
+    expect(mocks.eval).not.toHaveBeenCalled()
+  })
+
+  describe("how many pictures one person can make in a day", () => {
+    const MIDNIGHT = Date.parse("2026-09-04T15:00:00Z") // 日本時間の 0 時
+    beforeEach(() => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date("2026-09-04T01:00:00Z"))
+    })
+    afterEach(() => vi.useRealTimers())
+
+    it("allows 40, counted together for both ways of making pictures, along with the app-wide budget", async () => {
+      vi.stubEnv("GLOBAL_IMAGE_GENERATION_DAY_UNITS", "500")
+      const { reserveImageGeneration } = await import("@/lib/upstash-rate-limiter")
+      await expect(reserveImageGeneration("user-1")).resolves.toEqual({ success: true })
+      expect(mocks.eval.mock.calls[0].slice(1)).toEqual([
+        ["production:paid:daily:image-generation:2026-09-04:user-1", "production:shared:image-generation:DAY:2026-09-04"],
+        ["1", "40", String(MIDNIGHT), "500", String(MIDNIGHT)],
+      ])
+    })
+
+    it("follows the setting up to 200, and falls back to 40 when it cannot be read", async () => {
+      const { reserveImageGeneration } = await import("@/lib/upstash-rate-limiter")
+      for (const setting of ["10", "150", "5000", "0", "たくさん"]) {
+        vi.stubEnv("IMAGE_GENERATION_DAILY_RATE_LIMIT", setting)
+        await reserveImageGeneration("user-1")
+      }
+      expect(mocks.eval.mock.calls.map((call) => call[2][1])).toEqual(["10", "150", "200", "40", "40"])
+    })
+
+    it("stops before asking Redis when the app-wide budget is 0, and does not promise tomorrow", async () => {
+      vi.stubEnv("GLOBAL_IMAGE_GENERATION_DAY_UNITS", "0")
+      const { checkImageGenerationRateLimit, reserveImageGeneration } = await import("@/lib/upstash-rate-limiter")
+      await expect(checkImageGenerationRateLimit("generate-image:user-1")).resolves.toEqual({ success: false, reset: MIDNIGHT })
+      await expect(reserveImageGeneration("user-1")).resolves.toEqual({ success: false, reset: MIDNIGHT })
+      expect(mocks.limit).not.toHaveBeenCalled()
+      expect(mocks.eval).not.toHaveBeenCalled()
+    })
+
+    it("says that the person's own day is used up only when that is what stopped it", async () => {
+      vi.stubEnv("GLOBAL_IMAGE_GENERATION_DAY_UNITS", "500")
+      vi.spyOn(console, "error").mockImplementation(() => undefined)
+      const { reserveImageGeneration } = await import("@/lib/upstash-rate-limiter")
+      mocks.eval.mockResolvedValueOnce([0, 1]).mockResolvedValueOnce([0, 2]).mockRejectedValueOnce(new Error("down"))
+      await expect(reserveImageGeneration("user-1")).resolves.toEqual({ success: false, reset: MIDNIGHT, daily: true })
+      await expect(reserveImageGeneration("user-1")).resolves.toEqual({ success: false, reset: MIDNIGHT })
+      await expect(reserveImageGeneration("user-1")).resolves.toEqual({ success: false, unavailable: true })
+    })
+  })
+
   it("isolates a preview namespace when sharing a Redis database", async () => {
     process.env.RATE_LIMIT_NAMESPACE = "preview:pr-190"
     const { checkImageGenerationRateLimit } = await import(
@@ -329,7 +383,8 @@ describe("checkPaidApiRateLimit", () => {
   it.each([
     ["ai", 10],
     ["mapbox", 60],
-    ["image-processing", 10],
+    // 1 件の報告の写真(元の写真 1 枚 + 加工画像 20 枚まで)を、続けて送り切れる数
+    ["image-processing", 21],
   ] as const)("uses the %s minute limit", async (kind, perMinute) => {
     const { checkPaidApiRateLimit } = await import("@/lib/upstash-rate-limiter")
 
@@ -438,6 +493,7 @@ describe("checkPaidApiRateLimit", () => {
     await expect(checkPaidApiRateLimit("ai", "user-1")).resolves.toEqual({
       success: false,
       reset: Date.parse("2026-09-04T15:00:00.000Z"),
+      daily: true,
     })
   })
 

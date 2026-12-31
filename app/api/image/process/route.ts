@@ -1,6 +1,7 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 
 import { getActor } from '@/lib/auth/actor'
+import { MAX_PROCESSED_IMAGES } from '@/lib/danger-report/image-limits'
 import { AuthzError } from '@/lib/db/authz'
 import {
   getDangerReportForImageUpdate,
@@ -13,7 +14,6 @@ export const runtime = 'nodejs'
 
 const MAX_REQUEST_SIZE = 25 * 1024 * 1024
 const MAX_FILE_SIZE = 20 * 1024 * 1024
-const MAX_PROCESSED_IMAGES = 20
 const KEY_SEGMENT = /^[A-Za-z0-9_-]{1,128}$/
 const ALLOWED_IMAGE_TYPES = new Map([
   ['image/jpeg', new Set(['jpg', 'jpeg'])],
@@ -113,7 +113,7 @@ export async function POST(request: Request) {
       }
     }
     const rate = await checkPaidApiRateLimit('image-processing', actor.id)
-    if (!rate.success) return rateLimitedResponse(rate.reset)
+    if (!rate.success) return rateLimitedResponse(rate.reset, rate.daily ? '写真の保存は、きょうの分を使い切りました。' : 'いまは写真を保存できません。')
     const cloudflare = getCloudflareContext()
     const env = cloudflare.env as unknown as {
       IMAGES: ImagesBindingLike

@@ -21,9 +21,11 @@ import {
 } from "@/lib/hazard-zone-gate"
 import { actorFromUser } from '@/lib/auth/actor'
 import { getServiceActor } from '@/lib/auth/service-actor'
+import { IMAGE_DAILY_LIMIT_MESSAGE } from "@/lib/image-generation-limit"
 import {
   checkImageGenerationRateLimit,
   rateLimitedResponse,
+  reserveImageGeneration,
 } from "@/lib/upstash-rate-limiter"
 import { appendSystemAFloodTruth } from "@/lib/system-a-simulation"
 import { fetchNearbyAccidentStats } from "@/lib/traffic-accident/server"
@@ -245,6 +247,9 @@ export async function POST(req: NextRequest) {
       imageBase64 = buf.toString("base64")
       imageMimeType = file.type || "image/png"
     }
+
+    const quota = await reserveImageGeneration(user.id)
+    if (!quota.success) return rateLimitedResponse(quota.reset, quota.daily ? IMAGE_DAILY_LIMIT_MESSAGE : undefined)
 
     // ---- GPT Image 2 併用パス(日本語テキスト入り素材専用) ----
     // CJK文字描画は GPT Image 2 が最も正確なため、textInImage=true のときだけ OpenAI へ。
