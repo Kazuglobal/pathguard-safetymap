@@ -51,8 +51,8 @@ describe('processed report attachments', () => {
     const savedButNoAnswer = (save: () => void) => { save(); return offline() }
     afterEach(() => vi.unstubAllGlobals())
 
-    /** 元の写真 1 枚と加工画像 3 枚を送る。answers は、何枚目をどう断るか(書かなければ保存できる) */
-    const send = async (answers: Record<number, (save: () => void) => Response | Promise<Response>>) => {
+    /** 元の写真 1 枚と加工画像(ふつうは 3 枚)を送る。answers は、何枚目をどう断るか(書かなければ保存できる) */
+    const send = async (answers: Record<number, (save: () => void) => Response | Promise<Response>>, processedNames = ['a.png', 'b.png', 'c.png']) => {
       const sent: string[] = []
       const saved: string[] = []
       const toast = vi.fn()
@@ -77,7 +77,7 @@ describe('processed report attachments', () => {
       const response = await result.current({
         title: '交差点', danger_type: 'other', danger_level: 1,
         originalImageFile: file('photo.png'),
-        processedImageFiles: ['a.png', 'b.png', 'c.png'].map(file),
+        processedImageFiles: processedNames.map(file),
       })
       const preview = setSubmittedReport.mock.calls[0][0]
       // 知らせは 1 件しか残らないので、最後の 1 件が利用者に見える
@@ -114,23 +114,24 @@ describe('processed report attachments', () => {
       expect(response.unsavedImages).toEqual({ count: 4, reason: '壊れた画像です' })
     })
 
-    it('回数の上限で断られたら、残りは送らない。ちがう理由は、どちらも伝える', async () => {
-      const { sent, response, images } = await send({ 2: broken, 3: refused })
-      expect(sent).toEqual(['photo.png', 'a.png', 'b.png'])
+    it('回数の上限で断られたら、残りは送らない', async () => {
+      const { sent, response, images } = await send({ 2: refused })
+      expect(sent).toEqual(['photo.png', 'a.png'])
       expect(images).toEqual([original])
-      expect(response.unsavedImages).toEqual({ count: 3, reason: '壊れた画像です きょうの分を使い切りました。' })
+      expect(response.unsavedImages).toEqual({ count: 3, reason: 'きょうの分を使い切りました。' })
     })
 
-    it('続けて 2 回失敗したら、残りは送らない', async () => {
-      const { sent, response } = await send({ 2: broken, 3: broken })
+    it('続けて 2 回失敗したら、残りは送らない。ちがう理由は、どちらも伝える', async () => {
+      const { sent, response } = await send({ 2: broken, 3: offline })
       expect(sent).toEqual(['photo.png', 'a.png', 'b.png'])
-      expect(response.unsavedImages).toEqual({ count: 3, reason: '壊れた画像です' })
+      expect(response.unsavedImages).toEqual({ count: 3, reason: expect.stringMatching(/^壊れた画像です ネットワークエラー/) })
     })
 
     it('あいだに 1 枚保存できていれば、2 回失敗しても続ける', async () => {
-      const { sent, response } = await send({ 2: broken, 4: broken })
-      expect(sent).toHaveLength(4)
-      expect(response.unsavedImages).toMatchObject({ count: 2 })
+      const { sent, response, images } = await send({ 2: broken, 4: broken }, ['a.png', 'b.png', 'c.png', 'd.png'])
+      expect(sent).toEqual(['photo.png', 'a.png', 'b.png', 'c.png', 'd.png'])
+      expect(images).toEqual([original, 'b.png', 'd.png'])
+      expect(response.unsavedImages).toEqual({ count: 2, reason: '壊れた画像です' })
     })
 
     it('保存はできていて返事だけ届かなかった画像は、保存できなかったと数えない', async () => {
