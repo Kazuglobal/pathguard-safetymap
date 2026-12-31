@@ -3,7 +3,15 @@ import { FileText, MapPinned } from "lucide-react"
 import { BRAND } from "@/lib/brand"
 import { INSPECTION_REPORTS } from "@/lib/accidents/school-route-inspections"
 import { SCHOOL_ROUTE_SOURCES } from "@/lib/accidents/school-route-sources"
-import { SCHOOL_ROUTE_GUIDE_UPDATED, absoluteUrl, breadcrumbList, jsonLdString, primaryImageOfPage, publicPageMetadata } from "@/lib/seo"
+import {
+  SCHOOL_ROUTE_GUIDE_UPDATED,
+  SCHOOL_ROUTE_WORKSHEET_PATH,
+  absoluteUrl,
+  breadcrumbList,
+  jsonLdString,
+  primaryImageOfPage,
+  publicPageMetadata,
+} from "@/lib/seo"
 import { InspectionStatus, inspectionDataset } from "./inspection-status"
 import { MapExample } from "./map-example"
 import { LocalMaps } from "./local-maps"
@@ -65,7 +73,7 @@ export default function SchoolRouteSafetyPage() {
             <PrintSheet />
           </div>
           <noscript><p>ブラウザーの印刷メニューから点検シートを印刷できます。</p></noscript>
-          <a href="/data/lp/school-route-map-worksheet.pdf" type="application/pdf" className="inline-flex min-h-11 items-center gap-2 text-forest-strong">
+          <a href={SCHOOL_ROUTE_WORKSHEET_PATH} type="application/pdf" className="inline-flex min-h-11 items-center gap-2 text-forest-strong">
             <FileText aria-hidden="true" size={18} className="shrink-0" />
             A4の点検シートと記入例（PDF）
           </a>
