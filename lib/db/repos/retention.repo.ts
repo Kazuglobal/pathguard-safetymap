@@ -23,14 +23,16 @@ export interface ExpiredReport {
 export function createRetentionRepo(db: AppDb) {
   return {
     /**
-     * 保持期間を過ぎた報告。非公開のまま(審査待ち・却下)は作成から90日、公開中は承認から2年、
-     * 解決済みは解決(最後の更新)から90日。デモ用サンプル(公開しない見本)は消さない
+     * 保持期間を過ぎた報告。非公開のまま(審査待ち・却下)は作成から90日、公開したあとで非公開に戻ったものは
+     * 戻った日から90日、公開中は承認から2年、解決済みは解決(最後の更新)から90日。
+     * デモ用サンプル(公開しない見本)は消さない
      */
     async listExpiredReports(actor: Actor, now: Date): Promise<ExpiredReport[]> {
       requireService(actor)
       const unpublishedCutoff = retentionCutoff(now, RETENTION_DAYS.unpublishedReport)
       const publishedCutoff = retentionCutoff(now, RETENTION_DAYS.publishedReport)
       const resolvedCutoff = retentionCutoff(now, RETENTION_DAYS.resolvedReport)
+      const unpublishedSince = sql<string>`coalesce(${dangerReports.unpublishedAt}, ${dangerReports.createdAt})`
       const approvedAt = sql<string>`coalesce(${dangerReports.humanApprovedAt}, ${dangerReports.aiModerationCheckedAt}, ${dangerReports.createdAt})`
       const rows = await db.select({
         id: dangerReports.id,
@@ -40,7 +42,7 @@ export function createRetentionRepo(db: AppDb) {
       }).from(dangerReports).where(and(
         or(isNull(dangerReports.aiModerationReason), ne(dangerReports.aiModerationReason, DEMO_SAMPLE_MODERATION_REASON)),
         or(
-          and(inArray(dangerReports.status, ['pending', 'rejected']), lt(dangerReports.createdAt, unpublishedCutoff)),
+          and(inArray(dangerReports.status, ['pending', 'rejected']), lt(unpublishedSince, unpublishedCutoff)),
           and(inArray(dangerReports.status, ['approved', 'published']), lt(approvedAt, publishedCutoff)),
           and(eq(dangerReports.status, 'resolved'), lt(dangerReports.updatedAt, resolvedCutoff)),
         ),

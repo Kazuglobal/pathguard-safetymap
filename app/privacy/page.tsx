@@ -17,6 +17,7 @@ const years = (days: number) => (days % 365 === 0 ? `${days / 365}年` : `${days
 /** 保持期間の表(値は lib/retention/policy.ts と同じ。毎日自動で消します) */
 const RETENTION_ROWS: ReadonlyArray<[string, string]> = [
   ["非公開のまま(審査中・却下)の報告と写真", `作成から${RETENTION_DAYS.unpublishedReport}日`],
+  ["公開したあとで非公開に戻った報告と写真", `非公開に戻った日から${RETENTION_DAYS.unpublishedReport}日`],
   ["公開中の報告・写真・コメント", `公開から${years(RETENTION_DAYS.publishedReport)}(解決済みは解決から${RETENTION_DAYS.resolvedReport}日)`],
   ["通学路・お子さまの登録", "退会するまで(自宅と学校の前の道は保存しません)"],
   ["通知の購読", `届かなくなったらすぐ。${RETENTION_DAYS.staleSubscription}日、更新も配信もなければ削除`],
@@ -27,7 +28,7 @@ const RETENTION_ROWS: ReadonlyArray<[string, string]> = [
 
 export default function PrivacyPage() {
   return (
-    <LegalPageShell title="プライバシーポリシー" updatedAt="2026年12月28日">
+    <LegalPageShell title="プライバシーポリシー" updatedAt="2027年1月2日">
       <LegalSection title="1. 基本の考え方">
         <p>
           PathGuardian(通学路みまもりアプリ)は、通学路の安全を見守るために必要な情報だけを預かり、
@@ -204,6 +205,7 @@ export default function PrivacyPage() {
 
       <LegalSection title="13. 改定の履歴" id="revisions">
         <ul className="list-disc space-y-1 pl-5">
+          <li>2027年1月2日: 公開したあとで非公開に戻った報告と写真の保存の期間(非公開に戻った日から90日)を追記しました。</li>
           <li>2026年12月28日: 運営団体の名称と団体紹介へのリンクを明記しました。</li>
           <li>2026年11月18日: 外部のサービスと AI の書き方を、役割で示す形に改めました(名前を書いていない事業者は、お問い合わせいただければお答えします)。</li>
           <li>2026年11月17日: 運営者、安全管理のためにしていること、開示などのご請求の方法を追記しました。</li>

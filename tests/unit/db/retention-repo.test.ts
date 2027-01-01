@@ -1,10 +1,11 @@
 // @vitest-environment node
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { DEMO_SAMPLE_MODERATION_REASON } from '@/lib/admin-report-moderation-queue'
 import type { Actor } from '@/lib/db/authz'
 import type { AppDb } from '@/lib/db/client'
 import { D1_MAX_BOUND_PARAMETERS } from '@/lib/db/d1-limits'
+import { createDangerReportsRepo } from '@/lib/db/repos/danger-reports.repo'
 import { createRetentionRepo } from '@/lib/db/repos/retention.repo'
 import { createTestDatabase, type TestDatabase } from '@/lib/db/testing'
 import { isExpiredBackupKey, retentionCutoff } from '@/lib/retention/policy'
@@ -56,6 +57,77 @@ describe('保持期間を過ぎたデータ(UIUX改装 項目60)', () => {
     // 期限切れで消しても、投稿者が得たポイントは減らさない
     expect(database.sqlite.prepare("select points from user_points where user_id = 'owner'").get()).toEqual({ points: 100 })
     expect(database.sqlite.prepare('select count(*) as n from danger_reports').get()).toEqual({ n: 4 })
+  })
+
+  describe('いちど公開したあとで、非公開に戻った報告', () => {
+    const admin: Actor = { kind: 'user', id: 'admin', email: null, isAdmin: true }
+    const owner: Actor = { kind: 'user', id: 'owner', email: null, isAdmin: false }
+    const reports = () => createDangerReportsRepo(database.db as unknown as AppDb)
+    const addPhoto = (id: string) => reports().setImages(owner, id, { processedImageKeys: [`danger-reports/owner/${id}/m-new.webp`] })
+    /** NOW から days 日後の掃除で消える報告 */
+    const expiredIn = async (days: number) => (await createRetentionRepo(database.db as unknown as AppDb)
+      .listExpiredReports(service, new Date(daysAgo(-days)))).map((report) => report.id).sort()
+
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: NOW }) })
+    afterEach(() => { vi.useRealTimers() })
+
+    it.each([
+      ['approved', 'pending'], ['published', 'pending'], ['resolved', 'pending'],
+      ['approved', 'rejected'], ['published', 'rejected'], ['resolved', 'rejected'],
+    ])('運営が隠した(%s → %s)古い報告は、翌朝には消さず、隠した日から90日で消す', async (from, to) => {
+      addReport('old', from, { createdAt: daysAgo(400), humanApprovedAt: daysAgo(390) })
+      await reports().updateStatus(admin, 'old', to)
+
+      expect(await expiredIn(1)).toEqual([])
+      expect(await expiredIn(89)).toEqual([])
+      expect(await expiredIn(91)).toEqual(['old'])
+    })
+
+    it.each(['approved', 'published', 'resolved'])('投稿した人が写真を足して審査に戻った(%s から)古い報告も、戻った日から90日で消す', async (from) => {
+      addReport('old', from, { createdAt: daysAgo(400) })
+      expect((await addPhoto('old')).status).toBe('pending')
+
+      expect(await expiredIn(1)).toEqual([])
+      expect(await expiredIn(89)).toEqual([])
+      expect(await expiredIn(91)).toEqual(['old'])
+    })
+
+    it('いちども公開していない報告は、却下しても写真を足しても、作成から90日のまま', async () => {
+      addReport('rejected', 'pending', { createdAt: daysAgo(89) })
+      addReport('photo', 'pending', { createdAt: daysAgo(89) })
+      await reports().updateStatus(admin, 'rejected', 'rejected')
+      await addPhoto('photo')
+
+      expect(await expiredIn(0)).toEqual([])
+      expect(await expiredIn(2)).toEqual(['photo', 'rejected'])
+    })
+
+    it('隠したあとで却下に変えたり写真を足したりしても、数え直さない', async () => {
+      addReport('old', 'published', { createdAt: daysAgo(400) })
+      database.sqlite.prepare("update danger_reports set ai_moderation_status = 'approved' where id = 'old'").run()
+      vi.setSystemTime(new Date(daysAgo(60)))
+      await reports().updateStatus(admin, 'old', 'pending')
+      vi.setSystemTime(NOW)
+      await reports().updateStatus(admin, 'old', 'rejected')
+      // AI が前に承認した報告なので、写真を足すと審査中に戻る。それでも、公開をやめた日は変わらない
+      expect((await addPhoto('old')).status).toBe('pending')
+
+      expect(await expiredIn(29)).toEqual([])
+      expect(await expiredIn(31)).toEqual(['old'])
+    })
+
+    it('公開し直してからまた隠したら、あとで隠した日から数える', async () => {
+      addReport('old', 'published', { createdAt: daysAgo(400) })
+      vi.setSystemTime(new Date(daysAgo(60)))
+      await reports().updateStatus(admin, 'old', 'rejected')
+      vi.setSystemTime(new Date(daysAgo(30)))
+      await reports().updateStatus(admin, 'old', 'published')
+      vi.setSystemTime(NOW)
+      await reports().updateStatus(admin, 'old', 'pending')
+
+      expect(await expiredIn(89)).toEqual([])
+      expect(await expiredIn(91)).toEqual(['old'])
+    })
   })
 
   it('180日、更新も配信もない通知の購読を消す(配信が続いている購読は残す)', async () => {

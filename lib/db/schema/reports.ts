@@ -44,6 +44,8 @@ export const dangerReports = sqliteTable('danger_reports', {
   pushNotifiedAt: text('push_notified_at'),
   /** 運営(人)が公開を承認した時刻。AI 承認と並んで通知のゲートに使う(項目59) */
   humanApprovedAt: text('human_approved_at'),
+  /** 公開していた報告が最後に非公開に戻った時刻。保持期間をここから数える(いちども公開していなければ null) */
+  unpublishedAt: text('unpublished_at'),
   /** image_key の写真が端末でぼかし済み(加工済み)か。既存の写真は false=公開画面に出さない(項目57) */
   imageMasked: integer('image_masked', { mode: 'boolean' }).notNull().default(false),
   aiModerationStatus: text('ai_moderation_status'),
