@@ -54,8 +54,8 @@ export default function AdminReportsPage() {
           // 公開するときは、このカードに出ている写真がいまの写真と同じかをサーバーが確かめる
           body: JSON.stringify({ reportId, newStatus, seenPhotos: shown ? reportPhotoUrls(shown) : [] }),
         })
+        const data = await response.json()
         if (!response.ok) {
-          const data = await response.json()
           if (response.status === 409 && data.report) {
             replaceReport({ ...data.report, photos_changed: true })
             toast({ title: "状態は変えていません", description: data.error, variant: "destructive" })
@@ -63,7 +63,17 @@ export default function AdminReportsPage() {
           }
           throw new Error(data.error ?? "更新に失敗しました")
         }
-        replaceReport({ status: newStatus, photos_changed: false })
+        // 審査中に戻すと AI の判定も変わることがあるので、審査の結果はサーバーの答えに合わせる(タブと件数も変わる)。
+        // 写真はカードに出したもののままにする。変わっていれば、次に公開するときにサーバーが止めて知らせる
+        const updated: AdminModerationReport = data.report
+        replaceReport({
+          status: updated.status,
+          ai_moderation_status: updated.ai_moderation_status,
+          ai_moderation_reason: updated.ai_moderation_reason,
+          ai_moderation_score: updated.ai_moderation_score,
+          ai_moderation_checked_at: updated.ai_moderation_checked_at,
+          photos_changed: false,
+        })
         toast({ title: "ステータスを更新しました", duration: 2000 })
       } catch (error) {
         toast({

@@ -48,9 +48,9 @@ export async function PATCH(request: NextRequest) {
     }
 
     const seen = Array.isArray(seenPhotos) ? seenPhotos.filter((url): url is string => typeof url === 'string') : []
-    await updateReportStatus(reportId, newStatus as AllowedStatus, seen)
+    const report = await updateReportStatus(reportId, newStatus as AllowedStatus, seen)
 
-    return NextResponse.json({ success: true })
+    return NextResponse.json({ success: true, report })
   } catch (err) {
     if (err instanceof UnseenReportPhotosError) {
       return NextResponse.json(

@@ -16,17 +16,20 @@ import { UnseenReportPhotosError } from '@/lib/admin-reports-service'
 
 const patch = (body: unknown) => PATCH(new Request('http://localhost/api/admin/reports', { method: 'PATCH', body: JSON.stringify(body) }) as never)
 
+const updated = { id: 'r-1', status: 'approved', ai_moderation_status: 'needs_review' }
+
 describe('PATCH /api/admin/reports', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.verify.mockResolvedValue({ authorized: true })
-    mocks.update.mockResolvedValue(undefined)
+    mocks.update.mockResolvedValue(updated)
   })
 
-  it('passes on the photos that the reviewer saw', async () => {
+  it('passes on the photos that the reviewer saw, and answers with the changed report', async () => {
     const response = await patch({ reportId: 'r-1', newStatus: 'approved', seenPhotos: ['/a.webp', '/b.webp'] })
     expect(response.status).toBe(200)
     expect(mocks.update).toHaveBeenCalledWith('r-1', 'approved', ['/a.webp', '/b.webp'])
+    await expect(response.json()).resolves.toEqual({ success: true, report: updated })
   })
 
   it.each([undefined, null, 'x', { 0: '/a.webp' }, [1, null]])('treats an unreadable list as nothing seen (%j)', async (seenPhotos) => {

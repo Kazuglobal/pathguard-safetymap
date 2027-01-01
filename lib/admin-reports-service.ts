@@ -58,18 +58,19 @@ export class UnseenReportPhotosError extends Error {
 }
 
 /**
- * 審査の結果を記録する。ほかの人にも見える状態にするときは、いまの写真が全部 seenPhotos(審査した人の画面に
- * 出ていた写真)にあることを確かめる。隠すほう(審査中・却下)は、いつでもできる。
+ * 審査の結果を記録し、記録したあとの報告を返す。ほかの人にも見える状態にするときは、いまの写真が全部
+ * seenPhotos(審査した人の画面に出ていた写真)にあることを確かめる。隠すほう(審査中・却下)は、いつでもできる。
  */
 export async function updateReportStatus(
   reportId: string,
   status: 'pending' | 'approved' | 'published' | 'resolved' | 'rejected',
   seenPhotos: readonly string[] = [],
-): Promise<void> {
+): Promise<ReturnType<typeof toDangerReportJson>> {
   const actor = await requireAdminActor()
   if (!(PUBLIC_DANGER_REPORT_STATUSES as readonly string[]).includes(status)) {
-    await updateDangerReportStatus(actor, reportId, status)
-    return
+    const updated = await updateDangerReportStatus(actor, reportId, status)
+    if (!updated) throw new Error('Danger report not found')
+    return toDangerReportJson(updated)
   }
   // 確かめてから書くまでのあいだに報告が変わったら、読み直して確かめ直す
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -77,7 +78,8 @@ export async function updateReportStatus(
     if (!current) throw new Error('Danger report not found')
     const report = toDangerReportJson(current)
     if (reportPhotoUrls(report).some((url) => !seenPhotos.includes(url))) throw new UnseenReportPhotosError(report)
-    if (await updateDangerReportStatus(actor, reportId, status, current.updatedAt)) return
+    const updated = await updateDangerReportStatus(actor, reportId, status, current.updatedAt)
+    if (updated) return toDangerReportJson(updated)
   }
   throw new Error('報告が続けて変わったため、更新できませんでした。もう一度お試しください。')
 }

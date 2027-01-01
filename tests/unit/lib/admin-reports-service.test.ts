@@ -143,6 +143,14 @@ describe('a report is published only with the photos that the reviewer saw', () 
     expect(status()).toBe('pending')
   })
 
+  it('returns the report as it is after the change, so that the screen can show it', async () => {
+    await expect(updateReportStatus('r-1', 'approved', [url('m-original'), url('m-a'), url('m-b')]))
+      .resolves.toMatchObject({ id: 'r-1', status: 'approved', processed_image_urls: [url('m-a'), url('m-b')] })
+    // AI がまだ見ていない報告を審査中に戻すと、人の確認に回る
+    await expect(updateReportStatus('r-1', 'pending'))
+      .resolves.toMatchObject({ id: 'r-1', status: 'pending', ai_moderation_status: 'needs_review' })
+  })
+
   it('notices a photo that is added between the check and the update', async () => {
     state.afterRead = () => setPhotos('m-original', ['m-a', 'm-b', 'm-just-now'])
     await expect(updateReportStatus('r-1', 'approved', [url('m-original'), url('m-a'), url('m-b')])).rejects.toBeInstanceOf(UnseenReportPhotosError)
