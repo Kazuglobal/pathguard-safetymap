@@ -67,6 +67,6 @@ describe("審査カードの写真のぼかし直し(UIUX改装 項目57)", () =
 
     rerender(<ReportModerationCard report={report({ image_masked: true })} updating={false} onStatusChange={vi.fn()} />)
     expect(screen.queryByRole("button", { name: "写真をぼかし直す" })).not.toBeInTheDocument()
-    expect(screen.getByAltText("報告の写真(管理者だけに表示)")).toBeInTheDocument()
+    expect(screen.getByAltText("報告の写真")).toBeInTheDocument()
   })
 })
