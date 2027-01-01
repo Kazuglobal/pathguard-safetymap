@@ -341,9 +341,15 @@ export function createDangerReportsRepo(db: AppDb) {
           ? { humanApprovedAt: sql<string | null>`case when ${dangerReports.status} in ('approved', 'published', 'resolved') then ${dangerReports.humanApprovedAt} else ${now} end` }
           : {}
         : { humanApprovedAt: null }
+      // 運営(管理者)が審査中に戻した報告は、人が判断する。AI の判定がまだのままにすると、AI の審査
+      // (moderation-sweep)が拾って、また公開することがある
+      const leaveToPeople = status === 'pending' && actor.kind === 'user' && actor.isAdmin
+        ? { aiModerationStatus: sql<string | null>`case when ${dangerReports.aiModerationStatus} is null or ${dangerReports.aiModerationStatus} = 'pending' then 'needs_review' else ${dangerReports.aiModerationStatus} end` }
+        : {}
       const [row] = await db.update(dangerReports).set({
         status,
         ...humanApprovedAt,
+        ...leaveToPeople,
         ...(!keepsNotificationState ? { pushNotifiedAt: null } : {}),
         updatedAt: now,
       })

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { Actor } from '@/lib/db/authz'
 import type { AppDb } from '@/lib/db/client'
+import { createDangerModerationD1 } from '@/lib/danger-report-moderation-d1'
 import { createDangerReportsRepo } from '@/lib/db/repos/danger-reports.repo'
 import { dangerReports, reportImages } from '@/lib/db/schema'
 import { createTestDatabase, type TestDatabase } from '@/lib/db/testing'
@@ -118,6 +119,36 @@ describe('danger reports D1 repository', () => {
     const updated = await repo.updateStatus({ ...owner, isAdmin: true }, report.id, 'rejected')
 
     expect(updated).toMatchObject({ status: 'rejected', pushNotifiedAt: null })
+  })
+
+  describe('when an administrator puts a report back to pending', () => {
+    const admin: Actor = { ...owner, id: 'admin', isAdmin: true }
+    const hide = async (aiModerationStatus: string | null) => {
+      const db = database.db as unknown as AppDb
+      await database.db.insert(dangerReports).values({
+        id: 'hidden', userId: owner.id, title: '報告', dangerType: 'traffic', dangerLevel: 3, latitude: 35, longitude: 139,
+        status: 'approved', aiModerationStatus, createdAt: '2026-01-01T00:00:00.000Z',
+      })
+      const updated = await createDangerReportsRepo(db).updateStatus(admin, 'hidden', 'pending')
+      const queued = await createDangerModerationD1(db).listForSweep({ kind: 'service' } as Actor, { mode: 'live', cutoff: '2030-01-01T00:00:00.000Z', limit: 10 })
+      return { status: updated?.status, ai: updated?.aiModerationStatus, queued: queued.map(({ id }) => id) }
+    }
+
+    it.each([null, 'pending'])('leaves it to people, not to the automatic review, when that had not decided yet (%s)', async (before) => {
+      await expect(hide(before)).resolves.toEqual({ status: 'pending', ai: 'needs_review', queued: [] })
+    })
+
+    it.each(['approved', 'needs_review', 'escalated'])('keeps the earlier automatic verdict (%s)', async (before) => {
+      await expect(hide(before)).resolves.toEqual({ status: 'pending', ai: before, queued: [] })
+    })
+
+    it('does not touch the automatic verdict when the report is approved or rejected', async () => {
+      const repo = createDangerReportsRepo(database.db as unknown as AppDb)
+      const report = await repo.create(owner, { title: 'test', dangerType: 'other', dangerLevel: 1, latitude: 35, longitude: 139 })
+      for (const status of ['approved', 'rejected']) {
+        expect(await repo.updateStatus(admin, report.id, status)).toMatchObject({ status, aiModerationStatus: null })
+      }
+    })
   })
 
   it('deletes the row and returns every persisted media key', async () => {
