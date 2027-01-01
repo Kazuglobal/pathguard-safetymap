@@ -325,7 +325,8 @@ export function createDangerReportsRepo(db: AppDb) {
       return updated ?? null
     },
 
-    async updateStatus(actor: Actor, reportId: string, status: string) {
+    /** ifUpdatedAt を渡すと、報告がその時のままの場合だけ変える。変わっていたら何もせず null を返す */
+    async updateStatus(actor: Actor, reportId: string, status: string, ifUpdatedAt?: string) {
       if (!['pending', 'approved', 'published', 'resolved', 'rejected'].includes(status)) {
         throw new RangeError('Invalid report status')
       }
@@ -340,15 +341,24 @@ export function createDangerReportsRepo(db: AppDb) {
           ? { humanApprovedAt: sql<string | null>`case when ${dangerReports.status} in ('approved', 'published', 'resolved') then ${dangerReports.humanApprovedAt} else ${now} end` }
           : {}
         : { humanApprovedAt: null }
+      // 運営(管理者)が審査中に戻した報告は、人が判断する。AI の判定がまだのままにすると、AI の審査
+      // (moderation-sweep)が拾って、また公開することがある
+      const leaveToPeople = status === 'pending' && actor.kind === 'user' && actor.isAdmin
+        ? { aiModerationStatus: sql<string | null>`case when ${dangerReports.aiModerationStatus} is null or ${dangerReports.aiModerationStatus} = 'pending' then 'needs_review' else ${dangerReports.aiModerationStatus} end` }
+        : {}
       const [row] = await db.update(dangerReports).set({
         status,
         ...humanApprovedAt,
+        ...leaveToPeople,
         ...(!keepsNotificationState ? { pushNotifiedAt: null } : {}),
         updatedAt: now,
       })
-        .where(eq(dangerReports.id, reportId)).returning()
-      if (!row) throw new Error('Danger report not found')
-      return row
+        .where(and(
+          eq(dangerReports.id, reportId),
+          ifUpdatedAt === undefined ? undefined : eq(dangerReports.updatedAt, ifUpdatedAt),
+        )).returning()
+      if (!row && ifUpdatedAt === undefined) throw new Error('Danger report not found')
+      return row ?? null
     },
 
     async delete(actor: Actor, reportId: string) {
@@ -420,6 +430,6 @@ export function deleteDangerReport(actor: Actor, reportId: string) {
   return createDangerReportsRepo(getDb()).delete(actor, reportId)
 }
 
-export function updateDangerReportStatus(actor: Actor, reportId: string, status: string) {
-  return createDangerReportsRepo(getDb()).updateStatus(actor, reportId, status)
+export function updateDangerReportStatus(actor: Actor, reportId: string, status: string, ifUpdatedAt?: string) {
+  return createDangerReportsRepo(getDb()).updateStatus(actor, reportId, status, ifUpdatedAt)
 }

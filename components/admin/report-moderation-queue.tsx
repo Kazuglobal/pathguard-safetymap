@@ -51,14 +51,17 @@ export function ReportModerationQueue(props: {
   const { reports, updatingIds, onStatusChange, onRemasked } = props
   const [activeQueue, setActiveQueue] =
     useState<ModerationQueue>("escalated")
-  const [auditSample, setAuditSample] =
-    useState<AdminModerationReport[] | null>(null)
+  // 選んだ報告の id だけを持つ(報告そのものを写して持つと、状態や写真が変わっても古いまま出る)
+  const [auditIds, setAuditIds] = useState<string[] | null>(null)
   const counts = useMemo(() => countModerationQueues(reports), [reports])
 
   const visibleReports = useMemo(() => {
-    if (activeQueue === "approved" && auditSample) return auditSample
+    if (activeQueue === "approved" && auditIds) {
+      const byId = new Map(reports.map((report) => [report.id, report]))
+      return auditIds.flatMap((id) => byId.get(id) ?? [])
+    }
     return filterModerationQueue(reports, activeQueue)
-  }, [activeQueue, auditSample, reports])
+  }, [activeQueue, auditIds, reports])
 
   return (
     <Tabs
@@ -89,17 +92,17 @@ export function ReportModerationQueue(props: {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setAuditSample(sampleApprovedReports(reports))}
+                onClick={() => setAuditIds(sampleApprovedReports(reports).map((report) => report.id))}
               >
                 <Shuffle className="mr-1.5 h-4 w-4" aria-hidden="true" />
                 ランダム10件を表示
               </Button>
-              {auditSample && (
+              {auditIds && (
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={() => setAuditSample(null)}
+                  onClick={() => setAuditIds(null)}
                 >
                   全件表示に戻す
                 </Button>

@@ -41,11 +41,21 @@ export interface AdminModerationReport {
   processed_image_urls?: string[]
   /** 前の作りの、1 枚だけの加工画像 */
   processed_image_url?: string | null
+  /** 一覧を開いたあとに写真が変わり、公開を止められた(画面だけで使う印) */
+  photos_changed?: boolean
   /**
    * 投稿者がデモ・テストアカウント(lib/leaderboard-exclusions.ts の判定)か。
    * サーバー(lib/admin-reports-service.ts)が付ける。メールアドレス自体は画面に渡さない。
    */
   owner_excluded?: boolean
+}
+
+/** 審査のカードに出す写真(元の写真、加工画像の順。同じ写真は 1 回)。公開するときは、これを全部見たことを確かめる */
+export function reportPhotoUrls(
+  report: Pick<AdminModerationReport, "image_url" | "processed_image_url" | "processed_image_urls">,
+): string[] {
+  const urls = [report.image_url, report.processed_image_url, ...(report.processed_image_urls ?? [])]
+  return [...new Set(urls.filter((url): url is string => Boolean(url)))]
 }
 
 /**

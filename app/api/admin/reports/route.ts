@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyAdminRequest } from '@/lib/admin-auth'
-import { getReportsWithProfiles, updateReportStatus } from '@/lib/admin-reports-service'
+import { getReportsWithProfiles, UnseenReportPhotosError, updateReportStatus } from '@/lib/admin-reports-service'
 
 export async function GET() {
   try {
@@ -38,7 +38,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { reportId, newStatus } = body as { reportId?: string; newStatus?: string }
+    const { reportId, newStatus, seenPhotos } = body as { reportId?: string; newStatus?: string; seenPhotos?: unknown }
 
     if (!reportId || typeof reportId !== 'string') {
       return NextResponse.json({ error: 'reportId が必要です' }, { status: 400 })
@@ -47,10 +47,17 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: '無効なステータスです' }, { status: 400 })
     }
 
-    await updateReportStatus(reportId, newStatus as AllowedStatus)
+    const seen = Array.isArray(seenPhotos) ? seenPhotos.filter((url): url is string => typeof url === 'string') : []
+    const report = await updateReportStatus(reportId, newStatus as AllowedStatus, seen)
 
-    return NextResponse.json({ success: true })
+    return NextResponse.json({ success: true, report })
   } catch (err) {
+    if (err instanceof UnseenReportPhotosError) {
+      return NextResponse.json(
+        { error: '一覧を開いたあとに、写真が変わりました。写真を確かめてから、もう一度選んでください。', report: err.report },
+        { status: 409 },
+      )
+    }
     const message = err instanceof Error ? err.message : 'ステータス更新に失敗しました'
     return NextResponse.json({ error: message }, { status: 500 })
   }

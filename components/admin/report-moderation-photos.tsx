@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import type { AdminModerationReport } from "@/lib/admin-report-moderation-queue"
+import { reportPhotoUrls, type AdminModerationReport } from "@/lib/admin-report-moderation-queue"
 import { isMaskedMediaKey } from "@/lib/media/url"
 import { cn } from "@/lib/utils"
 
@@ -29,9 +29,7 @@ export function ReportModerationPhotos({
   const original: Photo[] = report.image_url
     ? [{ url: report.image_url, label: "元の写真", alt: "報告の写真" }]
     : []
-  const processedUrls = [report.processed_image_url, ...(report.processed_image_urls ?? [])]
-    .filter((url): url is string => Boolean(url))
-  const processed: Photo[] = [...new Set(processedUrls)].map((url, index) => {
+  const processed: Photo[] = reportPhotoUrls({ ...report, image_url: null }).map((url, index) => {
     const label = `加工画像 ${index + 1}`
     return { url, label, alt: label }
   })

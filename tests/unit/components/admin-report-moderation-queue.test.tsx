@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
@@ -71,6 +71,25 @@ describe("ReportModerationQueue", () => {
     await user.click(auditButton)
 
     expect(screen.getAllByTestId("admin-report-card")).toHaveLength(10)
+  })
+
+  it("keeps the sampled cards up to date after their status changes", async () => {
+    const user = userEvent.setup()
+    const approved = Array.from({ length: 3 }, (_, index) => ({ ...report(`a-${index}`, "approved"), status: "approved" }))
+    const queue = (reports: AdminModerationReport[]) => (
+      <ReportModerationQueue reports={reports} updatingIds={new Set()} onStatusChange={vi.fn()} />
+    )
+    const { rerender } = render(queue(approved))
+    await user.click(screen.getByRole("tab", { name: /AI承認済み3件/ }))
+    await user.click(screen.getByRole("button", { name: "ランダム10件を表示" }))
+    const order = () => screen.getAllByTestId("admin-report-card").map((card) => within(card).getByRole("heading").textContent)
+    const before = order()
+
+    rerender(queue(approved.map((item) => (item.id === "a-1" ? { ...item, status: "rejected" } : item))))
+    const changed = screen.getAllByTestId("admin-report-card").find((card) => card.textContent?.includes("報告 a-1"))!
+    expect(within(changed).getByRole("button", { name: "報告 a-1の公開ステータス" })).toHaveTextContent("rejected")
+    // 並びは選び直さない
+    expect(order()).toEqual(before)
   })
 
   it("shows a meaningful empty state for an empty queue", () => {

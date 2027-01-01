@@ -40,7 +40,7 @@ describe("審査カードの写真", () => {
   })
 
   it("前の作りの 1 枚だけの加工画像も出し、同じ画像は 2 回出さない", () => {
-    show({ processed_image_url: url("m-old"), processed_image_urls: [url("m-old"), url("m-new")] })
+    show({ processed_image_url: url("m-old"), processed_image_urls: [url("m-new"), url("m-new")] })
     expect(screen.getByText("加工画像 2枚")).toBeInTheDocument()
     expect(pictures().slice(1)).toEqual([[url("m-old"), "加工画像 1"], [url("m-new"), "加工画像 2"]])
   })
