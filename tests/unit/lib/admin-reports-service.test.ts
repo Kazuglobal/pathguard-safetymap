@@ -48,6 +48,14 @@ describe('admin reports service marks demo/test owners without exposing emails',
     expect(reports.find((report) => report.id === 'r-real')?.profiles).toEqual({ display_name: '保護者' })
   })
 
+  it('sends every processed picture, so that the reviewer can see all of them before publishing', async () => {
+    const keys = ['m-a', 'm-b', 'before-masking'].map((name) => `danger-reports/real/r-real/${name}.webp`)
+    database.sqlite.prepare("update danger_reports set processed_image_keys = ? where id = 'r-real'").run(JSON.stringify(keys))
+    const report = (await getReportsWithProfiles()).find(({ id }) => id === 'r-real')
+
+    expect(report?.processed_image_urls).toEqual(keys.map((key) => `/api/media/private/${key}`))
+  })
+
   it('never puts an email address into the response', async () => {
     process.env[LEADERBOARD_EXCLUDED_EMAILS_ENV] = 'staff@corp.jp'
     const body = JSON.stringify(await getReportsWithProfiles())

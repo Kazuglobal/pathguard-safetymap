@@ -37,6 +37,10 @@ export interface AdminModerationReport {
   image_url?: string | null
   /** 写真が端末でぼかした(加工済みの)ものか。false の写真はほかの人には出ていない */
   image_masked?: boolean
+  /** 加工画像(もしも画像など)。公開すると、ぼかし済みの印があるものはほかの人にも見える */
+  processed_image_urls?: string[]
+  /** 前の作りの、1 枚だけの加工画像 */
+  processed_image_url?: string | null
   /**
    * 投稿者がデモ・テストアカウント(lib/leaderboard-exclusions.ts の判定)か。
    * サーバー(lib/admin-reports-service.ts)が付ける。メールアドレス自体は画面に渡さない。

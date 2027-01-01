@@ -10,6 +10,7 @@ import {
   User,
 } from "lucide-react"
 
+import { ReportModerationPhotos } from "@/components/admin/report-moderation-photos"
 import { useMaskedPhotoPicker } from "@/components/media/use-masked-photo-picker"
 
 import {
@@ -167,26 +168,23 @@ export function ReportModerationCard(props: {
             </p>
           )}
 
-          {report.image_url && (
-            <div className="mt-3 flex flex-wrap items-start gap-3" data-testid="admin-report-photo">
-              {/* 管理者だけに見える写真。ぼかしていない写真もここでは表示する */}
-              <img src={report.image_url} alt="報告の写真(管理者だけに表示)" loading="lazy" decoding="async" className="h-24 w-32 rounded object-cover" />
-              {report.image_masked === false && (
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-amber-800">ぼかし待ち(ほかの人には写真を出していません)</p>
-                  <button
-                    type="button"
-                    onClick={() => { void remask() }}
-                    disabled={remasking}
-                    className="inline-flex min-h-9 items-center rounded-full border border-border px-3 text-xs font-medium hover:bg-muted disabled:opacity-50"
-                  >
-                    {remasking ? "置き換え中…" : "写真をぼかし直す"}
-                  </button>
-                  {remaskError && <p role="alert" className="text-xs text-red-700">{remaskError}</p>}
-                </div>
-              )}
-            </div>
-          )}
+          <ReportModerationPhotos
+            report={report}
+            originalActions={report.image_masked === false && (
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-amber-800">ぼかし待ち(ほかの人には写真を出していません)</p>
+                <button
+                  type="button"
+                  onClick={() => { void remask() }}
+                  disabled={remasking}
+                  className="inline-flex min-h-9 items-center rounded-full border border-border px-3 text-xs font-medium hover:bg-muted disabled:opacity-50"
+                >
+                  {remasking ? "置き換え中…" : "写真をぼかし直す"}
+                </button>
+                {remaskError && <p role="alert" className="text-xs text-red-700">{remaskError}</p>}
+              </div>
+            )}
+          />
 
           {report.ai_moderation_reason && (
             <div className="mt-3 border-l-2 border-border pl-3">
