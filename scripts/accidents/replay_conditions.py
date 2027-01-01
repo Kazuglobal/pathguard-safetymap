@@ -8,11 +8,26 @@ Run with python scripts/accidents/replay_conditions.py INPUT.csv OUTPUT.json
 import csv
 import hashlib
 import json
+import math
 import sys
 from collections import defaultdict
 from pathlib import Path
 
-from normalize_npa import coordinate
+
+def coordinate(value, kind):
+    if kind == 'decimal':
+        result = float(value)
+    elif kind == 'dms':
+        n = int(value)
+        degrees, minutes, seconds = n // 10000000, n // 100000 % 100, n % 100000 / 1000
+        if n < 0 or minutes >= 60 or seconds >= 60:
+            raise ValueError('Invalid DMS coordinate')
+        result = degrees + minutes / 60 + seconds / 3600
+    else:
+        raise ValueError('Explicit coordinate format required')
+    if not math.isfinite(result):
+        raise ValueError('Invalid coordinate')
+    return result
 
 
 def build(source):

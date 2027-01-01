@@ -25,7 +25,7 @@ FIRST_YEAR, LAST_YEAR = 2019, 2025
 YEARS = range(FIRST_YEAR, LAST_YEAR + 1)
 PEDESTRIAN = {'61'}
 BICYCLE = {'51', '52'}
-# アプリの公開データ(national-current-rule-v1-20261014)と突き合わせた全国の件数。ずれたら書き出さずに止める
+# 全国の件数。rows・inPeriod は scripts/accidents/places/load.py、walk・bike は public/data/accidents/regions/jp.json と同じ値。ずれたら書き出さずに止める
 EXPECTED = {'rows': 2182298, 'inPeriod': 2171836, 'walk': 272311, 'bike': 493439}
 
 # 期間の中で番号が変わった市区町村
