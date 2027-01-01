@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react"
 import React from "react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 vi.mock("next/image", () => ({
   default: (props: React.ComponentProps<"img"> & { fill?: boolean; priority?: boolean }) => {
@@ -13,7 +13,10 @@ vi.mock("@/components/lp/six/font", () => ({ lpMincho: { variable: "" } }))
 
 const URL_OK = "https://ofuse.me/example"
 
-/** lib/brand.ts の URL を差しかえて、応援ページまわりを読み直す */
+/**
+ * lib/brand.ts の URL を差しかえて、応援ページまわりを読み直す。
+ * 呼ぶたびに差しかえ直すので、あとで vi.doUnmock はしない(次の差しかえと同時に処理され、順番しだいで本物の URL にもどる)
+ */
 async function load(ofuseUrl: string | null) {
   vi.resetModules()
   vi.doMock("@/lib/brand", async (original) => {
@@ -28,8 +31,6 @@ async function load(ofuseUrl: string | null) {
   ])
   return { ...page, ...footer, ...support, sitemap: sitemap.default }
 }
-
-afterEach(() => vi.doUnmock("@/lib/brand"))
 
 describe("応援ページ(/lp/support)", () => {
   it("OFUSE の URL があれば、ボタンが新しいタブで OFUSE を開き、LP とサイトマップから案内する", async () => {

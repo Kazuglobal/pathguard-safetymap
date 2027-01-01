@@ -1,5 +1,7 @@
 # 全国集計の隔離プレビュー登録
 
+> **この仕組みは 2026-12-30 に外した。** いまの集計は [accident-places.md](accident-places.md)。ここに出てくるスクリプトとワークフローは、外す前のコミット `bae13979b` に残っている。
+
 `Accident Preview Data Stage` は PR #250 の同一リポジトリ・
 `codex/accident-rankings` の更新だけを対象にする。現在の open PR の HEAD と
 checkout が一致してから、`cloudflare-preview` 環境の承認を経て実行する。

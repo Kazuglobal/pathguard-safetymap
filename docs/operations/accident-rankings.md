@@ -1,7 +1,9 @@
 # 公開事故ランキングの集計・更新
 
+> **この仕組みは 2026-12-30 に外した。** いまの集計は [accident-places.md](accident-places.md)。ここに出てくるスクリプトとワークフローは、外す前のコミット `bae13979b` に残っている。
+
 > 2026-12-24: 公開画面 `/accidents` は、この集計(`national-current-rule-v1`)から [accident-places.md](accident-places.md) の集計に切り替えた。
-> この文書は、前の集計の記録と、まだ D1 と CI に残っている仕組みの説明として残す。
+> この文書は、前の集計の記録として残す(D1 の表はまだある)。
 
 ## 今回確認できたこと（2026-10-10）
 
@@ -483,10 +485,4 @@ v3出力が正常終了し、producerの完了stdoutとqualityが一致した。
 
 ### 2026-12-23 紹介ページ(/lp)の「うちの町は、何時が多い？」
 
-紹介ページは順位の D1 を使わず、本票から直接数えた静的なファイル(`public/data/lp/town-hours/<都道府県>.json` と `lib/data/lp-town-hours.json`)を読む。新しい年の本票を取り込んだら、こちらも作り直す。
-
-1. `scripts/lp/build-town-hours.py` の `LAST_YEAR` と `EXPECTED`(全国の件数)を、公開した集計版に合わせて直す。
-2. `python scripts/lp/build-town-hours.py 2019=<honhyo_2019.csv> … ` を流す。`scripts/accidents/definitions/<年>.json` の原本ハッシュと違う CSV や、全国の件数が合わないときは書き出さずに止まる。
-3. `tests/unit/lib/lp-town.test.ts` の件数を直して流す。
-
-数えるのは市区町村と時刻ごとの件数だけで、地点は出さない。区の再編で番号だけでは振り分けられない浜松市は、市でまとめている。
+今も使う手順なので、[accident-places.md](accident-places.md) の「紹介ページ(/lp)の数字も作り直す」へ移した。
