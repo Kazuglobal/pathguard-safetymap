@@ -168,6 +168,11 @@ export function ReportModerationCard(props: {
             </p>
           )}
 
+          {report.photos_changed && (
+            <p role="alert" className="mt-3 text-xs font-medium text-amber-800">
+              一覧を開いたあとに、写真が変わりました。確かめてから、もう一度選んでください。
+            </p>
+          )}
           <ReportModerationPhotos
             report={report}
             originalActions={report.image_masked === false && (

@@ -7,7 +7,7 @@ import { ReportModerationQueue } from "@/components/admin/report-moderation-queu
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/components/ui/use-toast"
-import type { AdminModerationReport } from "@/lib/admin-report-moderation-queue"
+import { reportPhotoUrls, type AdminModerationReport } from "@/lib/admin-report-moderation-queue"
 
 export default function AdminReportsPage() {
   const [reports, setReports] = useState<AdminModerationReport[]>([])
@@ -40,24 +40,30 @@ export default function AdminReportsPage() {
 
   const handleStatusChange = useCallback(
     async (reportId: string, newStatus: string) => {
+      const replaceReport = (changes: Partial<AdminModerationReport>) => {
+        setReports((current) =>
+          current.map((report) => (report.id === reportId ? { ...report, ...changes } : report)),
+        )
+      }
+      const shown = reports.find((report) => report.id === reportId)
       setUpdatingIds((current) => new Set(current).add(reportId))
       try {
         const response = await fetch("/api/admin/reports", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ reportId, newStatus }),
+          // 公開するときは、このカードに出ている写真がいまの写真と同じかをサーバーが確かめる
+          body: JSON.stringify({ reportId, newStatus, seenPhotos: shown ? reportPhotoUrls(shown) : [] }),
         })
         if (!response.ok) {
           const data = await response.json()
+          if (response.status === 409 && data.report) {
+            replaceReport({ ...data.report, photos_changed: true })
+            toast({ title: "状態は変えていません", description: data.error, variant: "destructive" })
+            return
+          }
           throw new Error(data.error ?? "更新に失敗しました")
         }
-        setReports((current) =>
-          current.map((report) =>
-            report.id === reportId
-              ? { ...report, status: newStatus }
-              : report,
-          ),
-        )
+        replaceReport({ status: newStatus, photos_changed: false })
         toast({ title: "ステータスを更新しました", duration: 2000 })
       } catch (error) {
         toast({
@@ -74,7 +80,7 @@ export default function AdminReportsPage() {
         })
       }
     },
-    [toast],
+    [reports, toast],
   )
 
   return (

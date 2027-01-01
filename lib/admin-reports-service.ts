@@ -1,10 +1,12 @@
 import { inArray } from 'drizzle-orm'
 
 import { getActor } from '@/lib/auth/actor'
+import { reportPhotoUrls } from '@/lib/admin-report-moderation-queue'
 import { toDangerReportJson } from '@/lib/danger-report-api'
+import { PUBLIC_DANGER_REPORT_STATUSES } from '@/lib/danger-report-status'
 import { assertCan } from '@/lib/db/authz'
 import { getDb } from '@/lib/db/client'
-import { listDangerReports, updateDangerReportStatus } from '@/lib/db/repos/danger-reports.repo'
+import { getDangerReportById, listDangerReports, updateDangerReportStatus } from '@/lib/db/repos/danger-reports.repo'
 import { profiles } from '@/lib/db/schema'
 import { getLeaderboardExclusions, isLeaderboardExcludedEmail } from '@/lib/leaderboard-exclusions'
 
@@ -48,9 +50,34 @@ export async function getReportsWithProfiles(): Promise<ReportWithProfile[]> {
   }))
 }
 
+/** 審査した人が見ていない写真があるので、公開しなかった。report はいまの報告 */
+export class UnseenReportPhotosError extends Error {
+  constructor(readonly report: ReturnType<typeof toDangerReportJson>) {
+    super('The report has photos that the reviewer has not seen')
+  }
+}
+
+/**
+ * 審査の結果を記録する。ほかの人にも見える状態にするときは、いまの写真が全部 seenPhotos(審査した人の画面に
+ * 出ていた写真)にあることを確かめる。隠すほう(審査中・却下)は、いつでもできる。
+ */
 export async function updateReportStatus(
   reportId: string,
   status: 'pending' | 'approved' | 'published' | 'resolved' | 'rejected',
+  seenPhotos: readonly string[] = [],
 ): Promise<void> {
-  await updateDangerReportStatus(await requireAdminActor(), reportId, status)
+  const actor = await requireAdminActor()
+  if (!(PUBLIC_DANGER_REPORT_STATUSES as readonly string[]).includes(status)) {
+    await updateDangerReportStatus(actor, reportId, status)
+    return
+  }
+  // 確かめてから書くまでのあいだに報告が変わったら、読み直して確かめ直す
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const current = await getDangerReportById(actor, reportId)
+    if (!current) throw new Error('Danger report not found')
+    const report = toDangerReportJson(current)
+    if (reportPhotoUrls(report).some((url) => !seenPhotos.includes(url))) throw new UnseenReportPhotosError(report)
+    if (await updateDangerReportStatus(actor, reportId, status, current.updatedAt)) return
+  }
+  throw new Error('報告が続けて変わったため、更新できませんでした。もう一度お試しください。')
 }
