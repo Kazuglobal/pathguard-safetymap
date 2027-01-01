@@ -39,6 +39,7 @@ describe("プライバシーポリシーは実際の動きと同じことを書�
     const table = screen.getByTestId("privacy-retention-table")
 
     expect(within(table).getByText(`作成から${RETENTION_DAYS.unpublishedReport}日`)).toBeInTheDocument()
+    expect(within(table).getByText(`非公開に戻った日から${RETENTION_DAYS.unpublishedReport}日`)).toBeInTheDocument()
     expect(within(table).getByText(`公開から${RETENTION_DAYS.publishedReport / 365}年(解決済みは解決から${RETENTION_DAYS.resolvedReport}日)`)).toBeInTheDocument()
     // 作成の記録とバックアップは、どちらも30日
     expect(within(table).getAllByText(`${RETENTION_DAYS.backup}日`)).toHaveLength(RETENTION_DAYS.backup === RETENTION_DAYS.reportCreateHistory ? 2 : 1)

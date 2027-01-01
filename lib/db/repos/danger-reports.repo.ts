@@ -7,6 +7,13 @@ import { dangerReports, reportCreateHistory, reportImages } from '../schema'
 
 const IMAGE_REOPEN_REASON = 'AI承認後に画像が追加されたため、人間の確認に差し戻しました。'
 
+/**
+ * 報告を非公開にするときに unpublished_at へ書く値。公開中だったなら now、もともと非公開なら前の値のまま。
+ * 保持期間をこの時刻から数えるので(retention.repo.ts)、報告を非公開に戻す処理は必ず書く。書かないと作成から数え、
+ * 古い報告は次の掃除で写真ごと消える
+ */
+const unpublishedAtOnHide = (now: string) => sql<string | null>`case when ${dangerReports.status} in ('approved', 'published', 'resolved') then ${now} else ${dangerReports.unpublishedAt} end`
+
 export interface CreateDangerReportInput {
   title: string
   description?: string | null
@@ -283,6 +290,7 @@ export function createDangerReportsRepo(db: AppDb) {
         status: sql<string>`case when ${reopens} then 'pending' else ${dangerReports.status} end`,
         aiModerationStatus: sql<string | null>`case when ${reopens} then 'needs_review' else ${dangerReports.aiModerationStatus} end`,
         humanApprovedAt: sql<string | null>`case when ${reopens} then null else ${dangerReports.humanApprovedAt} end`,
+        unpublishedAt: sql<string | null>`case when ${reopens} then ${unpublishedAtOnHide(now)} else ${dangerReports.unpublishedAt} end`,
         aiModerationReason: sql<string | null>`case
           when ${reopens} then
             case when ${dangerReports.aiModerationReason} is null or ${dangerReports.aiModerationReason} = ''
@@ -350,7 +358,7 @@ export function createDangerReportsRepo(db: AppDb) {
         status,
         ...humanApprovedAt,
         ...leaveToPeople,
-        ...(!keepsNotificationState ? { pushNotifiedAt: null } : {}),
+        ...(!keepsNotificationState ? { pushNotifiedAt: null, unpublishedAt: unpublishedAtOnHide(now) } : {}),
         updatedAt: now,
       })
         .where(and(
