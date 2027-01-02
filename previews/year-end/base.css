@@ -1,0 +1,12 @@
+/* Minimal reset for the standalone page. No product styles or remote fonts. */
+*, ::before, ::after { box-sizing: border-box; border: 0 solid; }
+html { line-height: 1.5; -webkit-text-size-adjust: 100%; }
+body { background: #f8f8f3; color: #193839; }
+body, h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { font: inherit; }
+button, input, select { margin: 0; padding: 0; color: inherit; font: inherit; background: transparent; }
+a { color: inherit; }
+svg { display: block; }
+summary { display: list-item; }
+table { border-collapse: collapse; }
+#map > p { padding: 32px 16px; text-align: center; }

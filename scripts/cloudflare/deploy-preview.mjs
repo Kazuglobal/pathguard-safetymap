@@ -19,6 +19,9 @@ for (const arg of args) {
 }
 const dryRun = args.includes('--dry-run')
 const remove = args.includes('--delete')
+if (id === 'pr-376' && !remove) {
+  throw new Error('PR 376 is a map-only share. Use the year-end-preview job, not the product deployment.')
+}
 const wrangler = path.join(root, 'node_modules/wrangler/bin/wrangler.js')
 const run = (command, commandArgs, options = {}) => {
   const result = spawnSync(command, commandArgs, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...options })
